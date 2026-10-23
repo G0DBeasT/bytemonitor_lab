@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ByteMonitor — Interactive UI Preview</title>
+<meta name="description" content="Interactive, high-fidelity UI preview of ByteMonitor — the Android internet speed & data usage monitor built with Kotlin and Jetpack Compose." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/icon.png" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="stage">
+
+    <!-- Desktop-only preview chrome -->
+    <header class="preview-chrome">
+      <div class="brand">
+        <div class="brand-mark">
+          <img src="assets/icon.png" alt="ByteMonitor icon" />
+        </div>
+        <div class="brand-text">
+          <strong>ByteMonitor</strong>
+          <span>Interactive UI preview · Kotlin · Jetpack Compose</span>
+        </div>
+      </div>
+      <div class="chrome-actions">
+        <button class="chrome-btn" id="chromeTheme" title="Toggle light / dark">
+          <span class="chrome-ico" id="chromeThemeIco"></span>
+          <span id="chromeThemeLabel">Dark</span>
+        </button>
+        <button class="chrome-btn" id="chromeRestart" title="Replay onboarding">
+          <span class="chrome-ico" id="chromeRestartIco"></span>
+          <span>Replay intro</span>
+        </button>
+        <a class="chrome-btn" href="https://github.com/G0DBeasT/bytemonitor" target="_blank" rel="noopener" title="Open the repository">
+          <span class="chrome-ico" id="chromeGitIco"></span>
+          <span>Source</span>
+        </a>
+      </div>
+    </header>
+
+    <div class="device-shell">
+      <div class="device" id="device">
+        <div class="statusbar" id="statusbar">
+          <span class="sb-time">9:41</span>
+          <span class="sb-right">
+            <svg class="sb-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17h3v-6H3v6zm5 0h3V8H8v9zm5 0h3V4h-3v13zm5 0h3v-9h-3v9z"/></svg>
+            <svg class="sb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 8.5a14 14 0 0 1 19 0M5.5 12a10 10 0 0 1 13 0M8.5 15.4a5.6 5.6 0 0 1 7 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span class="sb-battery"><span class="sb-battery-fill"></span></span>
+          </span>
+        </div>
+
+        <div class="app" id="app">
+          <!-- Top app bar -->
+          <div class="topbar" id="topbar"></div>
+          <!-- Screen -->
+          <main class="screen" id="screen"></main>
+          <div id="fabHost"></div>
+          <!-- Bottom navigation -->
+          <nav class="bottomnav" id="bottomnav"></nav>
+        </div>
+
+        <!-- Full screen routes (widgets, onboarding) -->
+        <div class="overlay-route" id="overlayRoute" hidden></div>
+
+        <!-- Dialog / sheet host -->
+        <div class="scrim" id="scrim" hidden></div>
+        <div class="dialog-host" id="dialogHost" hidden></div>
+        <div class="sheet-host" id="sheetHost" hidden></div>
+        <div class="toast-host" id="toastHost"></div>
+      </div>
+
+      <div class="device-caption">
+        <span class="dot"></span>
+        <span>Android 10+ · Material 3 · 390 × 844 dp</span>
+        <span class="cap-sep">·</span>
+        <span>fully interactive — tap tabs, cards &amp; switches</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="icons.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
