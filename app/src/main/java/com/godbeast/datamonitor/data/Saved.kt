@@ -229,6 +229,9 @@ class UserPreferencesRepository(private val context: Context) {
         val APP_BLOCKING_MASTER_ENABLED = booleanPreferencesKey("app_blocking_master_enabled")
         val VPN_DISCLOSURE_ACCEPTED = booleanPreferencesKey("vpn_disclosure_accepted")
         val USAGE_CHART_TYPE = stringPreferencesKey("usage_chart_type")
+        val CHART_RANGE = stringPreferencesKey("chart_range")
+        val CHART_CUSTOM_START = longPreferencesKey("chart_custom_start")
+        val CHART_CUSTOM_END = longPreferencesKey("chart_custom_end")
         val ALERTS_CATEGORY = stringPreferencesKey("alerts_category")
         val MONTHLY_RESET_DAY = intPreferencesKey("monthly_reset_day")
         val LANGUAGE = stringPreferencesKey("language")
@@ -524,6 +527,22 @@ class UserPreferencesRepository(private val context: Context) {
     val usageChartType: Flow<String> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.USAGE_CHART_TYPE] ?: "COMBINED"
+        }.distinctUntilChanged()
+
+    // Selected bar-chart period for the Home screen (TODAY / WEEK / MONTH / YEAR / CUSTOM)
+    val chartRange: Flow<String> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.CHART_RANGE] ?: "WEEK"
+        }.distinctUntilChanged()
+
+    val chartCustomStart: Flow<Long?> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.CHART_CUSTOM_START]
+        }.distinctUntilChanged()
+
+    val chartCustomEnd: Flow<Long?> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.CHART_CUSTOM_END]
         }.distinctUntilChanged()
 
     val alertsCategory: Flow<String> = preferencesFlow
@@ -872,6 +891,19 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun saveUsageChartType(type: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.USAGE_CHART_TYPE] = type
+        }
+    }
+
+    suspend fun saveChartRange(range: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.CHART_RANGE] = range
+        }
+    }
+
+    suspend fun saveChartCustomRange(start: Long, end: Long) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.CHART_CUSTOM_START] = start
+            preferences[PreferencesKeys.CHART_CUSTOM_END] = end
         }
     }
 

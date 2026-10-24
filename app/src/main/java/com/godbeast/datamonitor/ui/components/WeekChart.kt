@@ -1,37 +1,44 @@
-// Custom Jetpack Compose chart using Canvas to render a styled weekly bar chart with relative y-axis labels.
+// Custom Jetpack Compose bar chart used by the Home screen. Renders any number of
+// buckets (hours, days, weeks or months) with relative y-axis labels, horizontal
+// scrolling for dense ranges and a dropdown that switches the displayed period.
 package com.godbeast.datamonitor.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.premiumSpring
-import java.util.Calendar
 import kotlin.math.pow
 
 object AppIcons {
@@ -66,29 +73,141 @@ enum class ChartType {
     }
 }
 
+/**
+ * Period displayed by the Home bar chart.
+ * The order of the entries is the order used by the dropdown menu.
+ */
+enum class ChartRange {
+    TODAY,
+    WEEK,
+    MONTH,
+    YEAR,
+    CUSTOM;
+
+    @Composable
+    fun getLabel(): String = when (this) {
+        TODAY -> stringResource(R.string.chart_range_today)
+        WEEK -> stringResource(R.string.chart_range_week)
+        MONTH -> stringResource(R.string.chart_range_month)
+        YEAR -> stringResource(R.string.chart_range_year)
+        CUSTOM -> stringResource(R.string.chart_range_custom)
+    }
+}
+
+/**
+ * Compact dropdown that lets the user pick the chart period from a single control.
+ * Selecting [ChartRange.CUSTOM] is delegated to the caller so it can open a
+ * date-range picker instead of applying the range immediately.
+ */
 @Composable
-fun WeeklyBarChart(
-    days: List<String>,
-    dates: List<Calendar>,
+fun ChartRangeSelector(
+    selected: ChartRange,
+    onSelect: (ChartRange) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .clickable { expanded = true }
+                .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = selected.getLabel(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Rounded.ArrowDropDown,
+                contentDescription = stringResource(R.string.cd_chart_range),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            ChartRange.entries.forEach { range ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = range.getLabel(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (range == selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    leadingIcon = {
+                        if (range == selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.size(18.dp))
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(range)
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Bar chart that renders [labels].size buckets. When the bucket count is large
+ * (a month of days, a year of months, an hourly "today" view, ...) the bars are
+ * laid out at a fixed width inside a horizontally scrollable row.
+ */
+@Composable
+fun UsageBarChart(
+    labels: List<String>,
     mobileData: List<Float>,
     wifiData: List<Float>,
     yLabels: List<String>,
     selectedType: ChartType,
-    onDayClick: (Calendar, Offset?) -> Unit,
+    highlightIndex: Int = -1,
+    onBarClick: (Int, Offset?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val animationProgress = remember { Animatable(0f) }
-    val isDataEmpty = mobileData.all { it < 0.001f } && wifiData.all { it < 0.001f }
+    val isDataEmpty = labels.isEmpty() ||
+            (mobileData.none { it > 0.001f } && wifiData.none { it > 0.001f })
 
     val selectedColor = selectedType.getColor()
 
-    LaunchedEffect(mobileData, wifiData, selectedType) {
+    LaunchedEffect(labels, mobileData, wifiData, selectedType) {
         animationProgress.snapTo(0f)
         animationProgress.animateTo(
             targetValue = 1f,
             animationSpec = premiumSpring()
         )
     }
+
+    val scrollable = labels.size > 9
+    val scrollState = rememberScrollState()
+
+    // Wide enough for the longest x-axis label so nothing is cropped while scrolling.
+    val columnWidth = when {
+        !scrollable -> 0.dp
+        (labels.maxOfOrNull { it.length } ?: 0) > 3 -> 50.dp
+        else -> 32.dp
+    }
+    val barWidth = if (scrollable) 18.dp else 26.dp
 
     Row(
         modifier = modifier
@@ -110,7 +229,8 @@ fun WeeklyBarChart(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    maxLines = 1
                 )
             }
         }
@@ -156,28 +276,34 @@ fun WeeklyBarChart(
             }
 
             Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .then(
+                        if (scrollable) {
+                            Modifier
+                                .horizontalScroll(scrollState)
+                                .width(columnWidth * labels.size)
+                        } else {
+                            Modifier.fillMaxWidth()
+                        }
+                    ),
+                horizontalArrangement = if (scrollable) Arrangement.Start else Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Bottom
             ) {
-                val todayStr = stringResource(R.string.label_today)
+                labels.forEachIndexed { index, label ->
+                    val isHighlighted = index == highlightIndex
 
-                days.forEachIndexed { index, day ->
-                    val isToday = day == todayStr
-
-                    var barCenter by remember { mutableStateOf(Offset.Zero) }
+                    var barCenter by remember(index) { mutableStateOf(Offset.Zero) }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxHeight()
-                            .weight(1f)
+                            .then(if (scrollable) Modifier.width(columnWidth) else Modifier.weight(1f))
                             .clip(RoundedCornerShape(12.dp))
                             .onGloballyPositioned { coordinates ->
                                 barCenter = coordinates.boundsInRoot().center
                             }
-                            .bounceClick {
-                                dates.getOrNull(index)?.let { onDayClick(it, barCenter) }
-                            }
+                            .bounceClick { onBarClick(index, barCenter) }
                     ) {
                         Box(
                             modifier = Modifier
@@ -185,7 +311,6 @@ fun WeeklyBarChart(
                                 .padding(bottom = 12.dp, start = 4.dp, end = 4.dp),
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            val barWidth = 26.dp
                             val barShape = RoundedCornerShape(16.dp)
 
                             // Background Track (Shadow/Inner glow effect)
@@ -203,16 +328,11 @@ fun WeeklyBarChart(
                             val rawVal = when (selectedType) {
                                 ChartType.MOBILE -> mRaw
                                 ChartType.WIFI -> wRaw
-                                ChartType.COMBINED -> mRaw + wRaw
+                                ChartType.COMBINED -> (mRaw + wRaw).coerceIn(0f, 1f)
                             }
 
-                            val heightProgress = rawVal * animationProgress.value
-
-                            if (heightProgress > 0f || (rawVal > 0f && animationProgress.value > 0.01f)) {
-                                val visualProgress = if (rawVal > 0f) {
-                                    (rawVal.toDouble().pow(0.75)).toFloat().coerceIn(0.1f, 1f)
-                                } else 0f
-                                
+                            if (rawVal > 0f) {
+                                val visualProgress = (rawVal.toDouble().pow(0.75)).toFloat().coerceIn(0.1f, 1f)
                                 val finalHeight = (visualProgress * animationProgress.value).coerceIn(0f, 1f)
 
                                 if (finalHeight > 0f) {
@@ -246,14 +366,14 @@ fun WeeklyBarChart(
                             }
                         }
 
-                        if (isToday) {
+                        if (isHighlighted) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primary,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.padding(bottom = 10.dp)
                             ) {
                                 Text(
-                                    text = day,
+                                    text = label,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     fontWeight = FontWeight.Black,
                                     color = MaterialTheme.colorScheme.onPrimary,
@@ -264,7 +384,7 @@ fun WeeklyBarChart(
                             }
                         } else {
                             Text(
-                                text = day,
+                                text = label,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),

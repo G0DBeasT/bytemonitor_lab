@@ -523,6 +523,59 @@ button { font-family: inherit; }
 .chart-card { padding: 20px; }
 .chart-head { display: flex; align-items: center; gap: 12px; }
 .chart-head .title { font-size: 17px; font-weight: 800; }
+.chart-head-text { flex: 1; min-width: 0; }
+.chart-caption {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--on-surface-variant) 70%, transparent);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.range-select { position: relative; flex: 0 0 auto; }
+.range-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 6px 4px 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform .16s ease, filter .18s ease;
+}
+.range-chip:active { transform: scale(.96); }
+.range-chip svg { width: 18px; height: 18px; }
+.range-chip.open { filter: brightness(1.06); }
+
+.range-menu { left: auto; right: 0; min-width: 176px; }
+.range-menu button { justify-content: flex-start; gap: 8px; }
+
+.chart-bars.scrollable {
+  justify-content: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.chart-bars.scrollable::-webkit-scrollbar { display: none; }
+.chart-bars.scrollable .chart-col { flex: 0 0 auto; }
+.chart-plot.has-scroll::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 40px;
+  width: 22px;
+  background: linear-gradient(to right, transparent, var(--sc-low));
+  pointer-events: none;
+}
 
 .chart-wrap { display: flex; gap: 8px; margin-top: 18px; }
 
@@ -1400,6 +1453,33 @@ html[data-theme="light"] .plan-card.enabled {
 }
 .dialog-actions button:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); }
 .dialog-actions button.danger { color: var(--error); }
+
+.date-inputs { display: flex; gap: 10px; margin-top: 18px; }
+.date-inputs label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+  color: var(--on-surface-variant);
+}
+.date-inputs input {
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  width: 100%;
+  color: var(--on-surface);
+  background: var(--sc);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 80%, transparent);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color-scheme: dark;
+}
+html[data-theme="light"] .date-inputs input { color-scheme: light; }
 
 .dialog-options { margin-top: 14px; display: flex; flex-direction: column; gap: 2px; }
 .dialog-option {

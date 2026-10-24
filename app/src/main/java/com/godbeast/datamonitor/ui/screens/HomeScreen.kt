@@ -30,8 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.AppIcons
+import com.godbeast.datamonitor.ui.components.ChartRange
+import com.godbeast.datamonitor.ui.components.ChartRangeSelector
 import com.godbeast.datamonitor.ui.components.ChartType
-import com.godbeast.datamonitor.ui.components.WeeklyBarChart
+import com.godbeast.datamonitor.ui.components.UsageBarChart
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.shimmer
@@ -47,6 +49,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.godbeast.datamonitor.utils.PermissionHelper
 import android.os.Build
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 fun HomeScreen(
@@ -72,6 +76,8 @@ fun HomeScreen(
             }
         )
     }
+
+    var showCustomRangeDialog by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -245,7 +251,7 @@ fun HomeScreen(
 
 
         item {
-            val isChartLoading = viewModel.weeklyDates.isEmpty()
+            val isChartLoading = viewModel.chartDates.isEmpty()
             StaggeredEntrance(index = 1) {
                 Card(
                     modifier = Modifier
@@ -277,24 +283,54 @@ fun HomeScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(R.string.label_usage_breakdown),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.label_chart_activity),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (viewModel.chartRangeCaption.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(1.dp))
+                                    Text(
+                                        text = viewModel.chartRangeCaption,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            ChartRangeSelector(
+                                selected = viewModel.chartRange,
+                                onSelect = { range ->
+                                    if (range == ChartRange.CUSTOM) {
+                                        showCustomRangeDialog = true
+                                    } else {
+                                        viewModel.setChartRange(range)
+                                    }
+                                }
                             )
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        WeeklyBarChart(
-                            days = viewModel.weekDays,
-                            dates = viewModel.weeklyDates,
-                            mobileData = viewModel.weeklyMobileData,
-                            wifiData = viewModel.weeklyWifiData,
-                            yLabels = viewModel.weeklyYAxisLabels,
+                        UsageBarChart(
+                            labels = viewModel.chartLabels,
+                            mobileData = viewModel.chartMobileData,
+                            wifiData = viewModel.chartWifiData,
+                            yLabels = viewModel.chartYAxisLabels,
                             selectedType = selectedChartType,
-                            onDayClick = onNavigateToUsage
+                            highlightIndex = viewModel.chartHighlightIndex,
+                            onBarClick = { index, origin ->
+                                viewModel.chartDates.getOrNull(index)?.let { date ->
+                                    onNavigateToUsage(date, origin)
+                                }
+                            }
                         )
 
                         Spacer(modifier = Modifier.height(20.dp))
@@ -334,6 +370,111 @@ fun HomeScreen(
                 onClick = { onNavigateToMonthUsage(monthCardCenter) },
                 staggerIndex = 2
             )
+        }
+    }
+
+    if (showCustomRangeDialog) {
+        CustomChartRangeDialog(
+            initialStartMillis = viewModel.chartCustomStartMillis,
+            initialEndMillis = viewModel.chartCustomEndMillis,
+            onDismiss = { showCustomRangeDialog = false },
+            onConfirm = { start, end ->
+                viewModel.setChartCustomRange(start, end)
+                showCustomRangeDialog = false
+            }
+        )
+    }
+}
+
+/**
+ * Date range picker used by the chart period selector when "Custom" is chosen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomChartRangeDialog(
+    initialStartMillis: Long,
+    initialEndMillis: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long) -> Unit,
+) {
+    val today = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+    }
+    val defaultStart = remember(initialStartMillis) {
+        if (initialStartMillis > 0L) initialStartMillis
+        else Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -29) }.timeInMillis
+    }
+    val defaultEnd = remember(initialEndMillis) {
+        if (initialEndMillis > 0L) initialEndMillis else System.currentTimeMillis()
+    }
+
+    val rangeState = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = defaultStart,
+        initialSelectedEndDateMillis = defaultEnd,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= today
+        }
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 3.dp
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResource(R.string.chart_custom_range),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                DateRangePicker(
+                    state = rangeState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp),
+                    showModeToggle = false,
+                    title = null,
+                    headline = null,
+                    colors = DatePickerDefaults.colors(
+                        containerColor = Color.Transparent
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.btn_cancel))
+                    }
+                    TextButton(
+                        enabled = rangeState.selectedStartDateMillis != null &&
+                                rangeState.selectedEndDateMillis != null,
+                        onClick = {
+                            val start = rangeState.selectedStartDateMillis
+                            val end = rangeState.selectedEndDateMillis
+                            if (start != null && end != null) {
+                                onConfirm(start, end)
+                            }
+                        }
+                    ) {
+                        Text(stringResource(R.string.btn_ok))
+                    }
+                }
+            }
         }
     }
 }

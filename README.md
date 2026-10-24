@@ -39,7 +39,7 @@ Stay in control of your data by downloading ByteMonitor from your preferred sour
 *   **Home Screen Widgets:** Monitor live network speeds, daily/monthly consumption, and data plan progress directly from your home screen with 6 customizable widgets.
 *   **App Blocking:** Advanced network control using Android's **VPN Service** to automatically restrict internet access for applications that reach their limit.
 *   **High Data Alerts:** Detects sustained high-traffic spikes and background data leaks with customizable speed and duration thresholds.
-*   **Weekly Activity Charts:** Visualize your data consumption with high-precision charts supporting **Soft-Scaling** and filtering by Combined, Wi-Fi, or Mobile data.
+*   **Activity Charts for Any Period:** Pick **Today, This Week, This Month, This Year or a Custom range** from a single dropdown. The chart re-buckets automatically — hourly for a day, daily for a week or month, weekly or monthly for longer ranges — with **Soft-Scaling** and filtering by Combined, Wi-Fi, or Mobile data.
 *   **Usage Insight & Forecast:** Get projected data consumption forecasts based on your current habits to stay ahead of your daily limits.
 *   **Comprehensive Data Plans:** Set flexible **Daily, Monthly, and Custom Period Plans** globally or configure granular **App Limits** for specific applications.
 *   **Alerts History:** Track all limit breaches and high-traffic detections in a filterable history log with categorized alerts.

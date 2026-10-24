@@ -23,7 +23,7 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 | Preview screen | Source of truth |
 | --- | --- |
 | Onboarding / permissions wizard | `ui/screens/OnboardingScreen.kt` |
-| Home: Today's usage, weekly chart, This month | `ui/screens/HomeScreen.kt`, `ui/components/WeekChart.kt` |
+| Home: Today's usage, period-selectable bar chart, This month | `ui/screens/HomeScreen.kt`, `ui/components/WeekChart.kt` |
 | App Usage: filters, date navigation, summary, expandable per-app rows, system apps | `ui/screens/AppUsageScreen.kt` |
 | Plans: System Plans cards, App Limits, Firewall | `ui/screens/DataPlansScreen.kt` |
 | Alerts History: category pills, empty states, clear history | `ui/screens/AlertsScreen.kt` |
@@ -36,8 +36,11 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 
 - **Onboarding** — grant permissions one by one, then *Get Started*; use
   *Replay intro* in the top bar to see it again.
-- **Home** — switch the weekly chart between Combined / Wi-Fi / Mobile; tap a
-  bar to jump into App Usage for that day.
+- **Home** — the chart period dropdown (Today / This Week / This Month / This
+  Year / Custom) re-buckets the bars: hours, days, weeks or months depending on
+  the span, with a horizontal scroll and a date-range picker for Custom. Switch
+  the metric between Combined / Wi-Fi / Mobile; tap a bar to jump into App Usage
+  for that day.
 - **Usage** — toggle the filter icon in the app bar, change time and network
   filters, step through dates, expand an app row, open *System apps*.
 - **Plans** — add/remove system plans, toggle limits, open App Limits,

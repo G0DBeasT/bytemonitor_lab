@@ -35,6 +35,7 @@ const state = {
   onboardingDone: false,
   permissions: { usage: false, notifications: false, battery: false },
   chartMetric: "combined",
+  chart: { range: "WEEK", customStart: null, customEnd: null, menuOpen: false },
   plans: clone(PLANS),
   appLimits: clone(APP_LIMITS),
   firewall: true,
@@ -248,29 +249,57 @@ function renderBottomNav() {
 
 /* ---------------- home ---------------- */
 
-function chartMaxMetric() {
-  return state.chartMetric;
+function chartRangeLabel() {
+  const found = CHART_RANGES.find((r) => r.id === state.chart.range);
+  return found ? found.label : "This Week";
+}
+
+function chartRangeSelector() {
+  const menu = state.chart.menuOpen
+    ? `<div class="dropdown range-menu">${CHART_RANGES.map(
+        (r) => `<button class="${state.chart.range === r.id ? "selected" : ""}" data-action="set-chart-range" data-range="${r.id}">
+          ${state.chart.range === r.id ? ico("check") : ""}<span>${r.label}</span>
+        </button>`
+      ).join("")}</div>`
+    : "";
+
+  return `<div class="range-select">
+    <button class="range-chip ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-label="Change chart period">
+      <span>${chartRangeLabel()}</span>${ico("chevronDown")}
+    </button>
+    ${menu}
+  </div>`;
 }
 
 function buildChart() {
+  const series = chartSeries(state.chart.range, state.chart.customStart, state.chart.customEnd);
+  const ceiling = chartCeiling(state.chart.range, series.values);
+  const yLabels = [1, 0.75, 0.5, 0.25, 0].map((f) => formatBytes(ceiling * f));
   const metric = state.chartMetric;
-  const { max, labels } = weekYAxis(metric === "combined" ? "combined" : metric);
   const color = metric === "combined" ? "var(--primary)" : metric === "wifi" ? "var(--secondary)" : "var(--tertiary)";
-  const values = WEEK.map((d) => (metric === "combined" ? d.total : metric === "wifi" ? d.wifi : d.mobile));
-  const isEmpty = values.every((v) => v < 1);
 
-  const bars = WEEK.map((d, i) => {
-    const raw = values[i];
-    const ratio = max > 0 ? Math.min(1, raw / max) : 0;
+  const raws = series.values.map((v) =>
+    metric === "combined" ? v.mobile + v.wifi : metric === "wifi" ? v.wifi : v.mobile
+  );
+  const isEmpty = raws.every((v) => v < 1);
+
+  const scrollable = series.labels.length > 9;
+  const longLabels = (series.labels.reduce((m, l) => Math.max(m, l.length), 0) > 3);
+  const colStyle = scrollable ? `style="flex:0 0 auto;width:${longLabels ? 50 : 32}px"` : "";
+
+  const bars = series.labels.map((label, i) => {
+    const raw = raws[i] || 0;
+    const ratio = ceiling > 0 ? Math.min(1, raw / ceiling) : 0;
     const visual = raw > 0 ? Math.max(0.1, Math.pow(ratio, 0.72)) : 0;
-    const height = Math.round(visual * 100);
-    return `<div class="chart-col" data-action="open-day" data-day="${i}" title="${formatBytes(raw)}">
+    const isHighlight = i === series.highlightIndex;
+    const dateIso = series.dates[i] ? isoDay(series.dates[i]) : "";
+    return `<div class="chart-col" ${colStyle} data-action="open-bar-day" data-date="${dateIso}" title="${formatBytes(raw)}">
       <div class="chart-bar-area">
         <div class="bar-track">
-          <div class="bar-fill" style="height:${height}%;--bar-color:${color}"></div>
+          <div class="bar-fill" style="height:${Math.round(visual * 100)}%;--bar-color:${color}"></div>
         </div>
       </div>
-      <div class="chart-day ${d.isToday ? "today" : ""}">${d.label}</div>
+      <div class="chart-day ${isHighlight ? "today" : ""}">${label}</div>
     </div>`;
   }).join("");
 
@@ -288,14 +317,18 @@ function buildChart() {
   return `<section class="card chart-card">
     <div class="chart-head">
       <div class="avatar-ico sm">${ico("chart")}</div>
-      <div class="title">Weekly Activity</div>
+      <div class="chart-head-text">
+        <div class="title">Network Activity</div>
+        <div class="chart-caption">${series.caption}</div>
+      </div>
+      ${chartRangeSelector()}
     </div>
     <div class="chart-wrap">
-      <div class="chart-yaxis">${labels.map((l) => `<span>${l}</span>`).join("")}</div>
-      <div class="chart-plot">
-        <div class="chart-grid">${labels.map(() => "<i></i>").join("")}</div>
+      <div class="chart-yaxis">${yLabels.map((l) => `<span>${l}</span>`).join("")}</div>
+      <div class="chart-plot ${scrollable ? "has-scroll" : ""}">
+        <div class="chart-grid">${yLabels.map(() => "<i></i>").join("")}</div>
         ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded yet</span></div>` : ""}
-        <div class="chart-bars">${bars}</div>
+        <div class="chart-bars ${scrollable ? "scrollable" : ""}">${bars}</div>
       </div>
     </div>
     <div class="legend-row">${legend}</div>
@@ -925,6 +958,37 @@ function renderOnboarding() {
 
 /* ---------------- dialogs ---------------- */
 
+function isoDay(date) {
+  const d = new Date(date);
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function offsetDaysFor(date) {
+  const now = new Date();
+  const a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const b = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((b - a) / 86400000);
+}
+
+function customRangeDialog() {
+  const today = new Date();
+  const startDate = state.chart.customStart ? new Date(state.chart.customStart) : addDays(today, -29);
+  const endDate = state.chart.customEnd ? new Date(state.chart.customEnd) : today;
+
+  openDialog(`<div class="dialog-title">Custom Date Range</div>
+    <div class="dialog-body">Pick the period to plot. The chart adapts its buckets automatically: up to 31 days is drawn per day, up to 120 days per week, and longer spans per month.</div>
+    <div class="date-inputs">
+      <label>From<input type="date" id="rangeStart" value="${isoDay(startDate)}" max="${isoDay(today)}"></label>
+      <label>To<input type="date" id="rangeEnd" value="${isoDay(endDate)}" max="${isoDay(today)}"></label>
+    </div>
+    <div class="dialog-actions">
+      <button data-action="close-dialog">Cancel</button>
+      <button data-action="apply-custom-range">Apply</button>
+    </div>`);
+}
+
 function openDialog(html) {
   $("#scrim").hidden = false;
   $("#dialogHost").hidden = false;
@@ -1298,12 +1362,46 @@ function handleAction(action, el) {
       state.chartMetric = el.dataset.metric;
       render();
       break;
-    case "open-day":
-      state.tab = "usage";
-      state.usage.offset = Number(el.dataset.day) - 6;
-      state.usage.filtersOpen = false;
+    case "toggle-chart-menu":
+      state.chart.menuOpen = !state.chart.menuOpen;
       render();
       break;
+    case "set-chart-range": {
+      const range = el.dataset.range;
+      state.chart.menuOpen = false;
+      if (range === "CUSTOM") {
+        customRangeDialog();
+        render();
+      } else {
+        state.chart.range = range;
+        render();
+      }
+      break;
+    }
+    case "apply-custom-range": {
+      const startEl = $("#rangeStart");
+      const endEl = $("#rangeEnd");
+      if (startEl && endEl && startEl.value && endEl.value) {
+        const start = new Date(startEl.value + "T00:00:00");
+        const end = new Date(endEl.value + "T00:00:00");
+        state.chart.customStart = Math.min(start.getTime(), end.getTime());
+        state.chart.customEnd = Math.max(start.getTime(), end.getTime());
+        state.chart.range = "CUSTOM";
+        closeDialog();
+        render();
+        toast("Custom range applied");
+      }
+      break;
+    }
+    case "open-bar-day": {
+      const iso = el.dataset.date;
+      if (!iso) break;
+      state.tab = "usage";
+      state.usage.offset = offsetDaysFor(new Date(iso + "T00:00:00"));
+      state.usage.filtersOpen = true;
+      render();
+      break;
+    }
     case "open-today-usage":
       state.tab = "usage";
       state.usage.offset = 0;

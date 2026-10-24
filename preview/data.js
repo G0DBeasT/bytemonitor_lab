@@ -268,3 +268,166 @@ const ACCENTS = [
   { name: "Teal", hex: "#00695C" },
   { name: "Cyan", hex: "#006874" },
 ];
+
+/* ---------- Chart periods (mirrors ui/components/WeekChart.kt -> ChartRange) ---------- */
+
+const CHART_RANGES = [
+  { id: "TODAY", label: "Today" },
+  { id: "WEEK", label: "This Week" },
+  { id: "MONTH", label: "This Month" },
+  { id: "YEAR", label: "This Year" },
+  { id: "CUSTOM", label: "Custom" },
+];
+
+function dayStart(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function addDays(date, days) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+function addMonths(date, months) {
+  const d = new Date(date.getFullYear(), date.getMonth() + months, 1);
+  return d;
+}
+
+/* Stable pseudo-random in [0,1) so the chart doesn't jitter between renders. */
+function noise(seed) {
+  const x = Math.sin(seed * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+const fmtDayMonth = (d) => d.toLocaleDateString("en-US", { day: "numeric", month: "short" });
+const fmtFull = (d) => d.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+const fmtMonth = (d) => d.toLocaleDateString("en-US", { month: "short" });
+const fmtMonthYear = (d) => d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+const fmtHour = (h) => (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? "a" : "p");
+
+/* Returns { labels, dates, values: [{mobile, wifi}], highlightIndex, caption } */
+function chartSeries(range, customStart, customEnd) {
+  const now = new Date();
+  const today = dayStart(now);
+  const seedBase = today.getTime() / 86400000;
+  let buckets = []; // { date, label, mobile, wifi }
+  let rangeEnd = null;
+
+  if (range === "TODAY") {
+    const currentHour = now.getHours();
+    for (let h = 0; h < 24; h++) {
+      const elapsed = h <= currentHour;
+      const weight = 0.35 + 0.9 * Math.sin(((h + 2) / 24) * Math.PI); // busier during the day
+      const total = elapsed ? (45 + noise(seedBase + h) * 55) * weight * MB : 0;
+      const mobileShare = 0.08 + noise(seedBase + h * 7) * 0.2;
+      buckets.push({
+        date: new Date(today.getTime() + h * 3600000),
+        label: fmtHour(h),
+        mobile: total * mobileShare,
+        wifi: total * (1 - mobileShare),
+      });
+    }
+  } else if (range === "WEEK") {
+    for (let i = 6; i >= 0; i--) {
+      const d = addDays(today, -i);
+      const total = (700 + noise(d.getTime() / 86400000) * 900) * MB;
+      const wifiShare = 0.64 + noise(d.getTime() / 86400000 + 3) * 0.26;
+      buckets.push({ date: d, label: i === 0 ? "Today" : d.toLocaleDateString("en-US", { weekday: "short" }), wifi: total * wifiShare, mobile: total * (1 - wifiShare) });
+    }
+  } else if (range === "MONTH") {
+    for (let day = 1; day <= now.getDate(); day++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), day);
+      const total = (500 + noise(d.getTime() / 86400000) * 1500) * MB;
+      const wifiShare = 0.6 + noise(d.getTime() / 86400000 + 9) * 0.3;
+      buckets.push({ date: d, label: String(day), wifi: total * wifiShare, mobile: total * (1 - wifiShare) });
+    }
+  } else if (range === "YEAR") {
+    for (let i = 11; i >= 0; i--) {
+      const d = addMonths(today, -i);
+      const total = (18 + noise(d.getTime() / 86400000 / 30) * 42) * GB;
+      const wifiShare = 0.55 + noise(d.getTime() / 86400000 / 30 + 4) * 0.3;
+      buckets.push({
+        date: d,
+        label: d.getMonth() === 0 ? fmtMonthYear(d) : fmtMonth(d),
+        wifi: total * wifiShare,
+        mobile: total * (1 - wifiShare),
+      });
+    }
+  } else {
+    // CUSTOM: pick a bucket size from the span, exactly like the ViewModel does.
+    const start = customStart ? dayStart(new Date(customStart)) : addDays(today, -29);
+    const end = customEnd ? dayStart(new Date(customEnd)) : today;
+    rangeEnd = end;
+    const dayCount = Math.max(1, Math.round((dayStart(end) - dayStart(start)) / 86400000) + 1);
+
+    if (dayCount <= 31) {
+      for (let i = 0; i < dayCount; i++) {
+        const d = addDays(start, i);
+        const total = (500 + noise(d.getTime() / 86400000) * 1500) * MB;
+        const wifiShare = 0.6 + noise(d.getTime() / 86400000 + 9) * 0.3;
+        buckets.push({ date: d, label: String(d.getDate()), wifi: total * wifiShare, mobile: total * (1 - wifiShare) });
+      }
+    } else if (dayCount <= 120) {
+      for (let i = 0; i < dayCount; i += 7) {
+        const d = addDays(start, i);
+        const total = (4 + noise(d.getTime() / 86400000) * 9) * GB;
+        const wifiShare = 0.6 + noise(d.getTime() / 86400000 + 2) * 0.25;
+        buckets.push({ date: d, label: fmtDayMonth(d), wifi: total * wifiShare, mobile: total * (1 - wifiShare) });
+      }
+    } else {
+      let d = new Date(start.getFullYear(), start.getMonth(), 1);
+      while (d <= end) {
+        const total = (18 + noise(d.getTime() / 86400000 / 30) * 42) * GB;
+        const wifiShare = 0.55 + noise(d.getTime() / 86400000 / 30 + 4) * 0.3;
+        buckets.push({
+          date: new Date(d),
+          label: d.getMonth() === 0 ? fmtMonthYear(d) : fmtMonth(d),
+          wifi: total * wifiShare,
+          mobile: total * (1 - wifiShare),
+        });
+        d = addMonths(d, 1);
+      }
+    }
+  }
+
+  if (!buckets.length) {
+    buckets.push({ date: today, label: "Today", mobile: 0, wifi: 0 });
+  }
+
+  const fmtMonthLong = (d) => d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  const lastDate = buckets[buckets.length - 1].date;
+  const endsToday = dayStart(lastDate).getTime() === today.getTime();
+  const caption =
+    range === "TODAY" ? fmtFull(today)
+      : range === "YEAR" ? fmtMonthLong(buckets[0].date) + " – " + fmtMonthLong(lastDate)
+        : range === "CUSTOM" ? fmtFull(buckets[0].date) + " – " + fmtFull(rangeEnd || lastDate)
+          : fmtDayMonth(buckets[0].date) + " – " + fmtFull(lastDate);
+
+  return {
+    labels: buckets.map((b) => b.label),
+    dates: buckets.map((b) => b.date),
+    values: buckets.map((b) => ({ mobile: b.mobile, wifi: b.wifi })),
+    highlightIndex:
+      range === "TODAY" ? new Date().getHours()
+        : range === "CUSTOM" && !endsToday ? -1
+          : buckets.length - 1,
+    caption,
+  };
+}
+
+/* Round ceiling so the tallest bar of the selected period fills the plot. */
+function chartCeiling(range, values) {
+  const max = values.reduce((m, v) => Math.max(m, v.mobile + v.wifi), 0);
+  const minByRange = {
+    TODAY: 100 * MB,
+    WEEK: 1 * GB,
+    MONTH: 2 * GB,
+    YEAR: 10 * GB,
+    CUSTOM: 2 * GB,
+  };
+  const target = Math.max(max, minByRange[range] || 1 * GB);
+  const steps = [100, 250, 500].map((n) => n * MB)
+    .concat([1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200].map((n) => n * GB));
+  return steps.find((s) => s >= target) || target * 1.2;
+}
