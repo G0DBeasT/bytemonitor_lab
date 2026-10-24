@@ -42,12 +42,21 @@
     <!-- Home chart period selector -->
     <string name="label_chart_activity">Network Activity</string>
     <string name="chart_range_today">Today</string>
-    <string name="chart_range_week">This Week</string>
-    <string name="chart_range_month">This Month</string>
-    <string name="chart_range_year">This Year</string>
+    <string name="chart_range_week">Week</string>
+    <string name="chart_range_month">Month</string>
+    <string name="chart_range_year">Year</string>
     <string name="chart_range_custom">Custom</string>
     <string name="chart_custom_range">Custom Date Range</string>
     <string name="cd_chart_range">Change chart period</string>
+    <string name="chart_network_all">Mobile and Wi-Fi</string>
+    <string name="chart_network_mobile">Mobile only</string>
+    <string name="chart_network_wifi">Wi-Fi only</string>
+    <string name="cd_chart_network">Change network filter</string>
+    <string name="cd_chart_previous">Previous period</string>
+    <string name="cd_chart_next">Next period</string>
+    <string name="chart_total_label">Total</string>
+    <string name="chart_apps_title">Apps</string>
+    <string name="label_see_all">See all</string>
 
     <!-- App Usage Screen -->
     <string name="filter_daily">Daily</string>

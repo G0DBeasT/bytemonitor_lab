@@ -35,7 +35,15 @@ const state = {
   onboardingDone: false,
   permissions: { usage: false, notifications: false, battery: false },
   chartMetric: "combined",
-  chart: { range: "WEEK", customStart: null, customEnd: null, menuOpen: false },
+  chart: {
+    range: "MONTH",
+    offset: 0,
+    selected: -1,
+    customStart: null,
+    customEnd: null,
+    menuOpen: false,
+    networkMenu: false,
+  },
   plans: clone(PLANS),
   appLimits: clone(APP_LIMITS),
   firewall: true,
@@ -251,7 +259,12 @@ function renderBottomNav() {
 
 function chartRangeLabel() {
   const found = CHART_RANGES.find((r) => r.id === state.chart.range);
-  return found ? found.label : "This Week";
+  return found ? found.label : "Week";
+}
+
+function networkFilterLabel() {
+  const found = NETWORK_FILTERS.find((f) => f.id === state.chartMetric);
+  return found ? found.label : "Mobile and Wi-Fi";
 }
 
 function chartRangeSelector() {
@@ -263,80 +276,205 @@ function chartRangeSelector() {
       ).join("")}</div>`
     : "";
 
-  return `<div class="range-select">
-    <button class="range-chip ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-label="Change chart period">
+  return `<div class="filter-chip-wrap">
+    <button class="filter-chip ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-label="Change chart period">
       <span>${chartRangeLabel()}</span>${ico("chevronDown")}
     </button>
     ${menu}
   </div>`;
 }
 
+function networkFilterSelector() {
+  const menu = state.chart.networkMenu
+    ? `<div class="dropdown range-menu right">${NETWORK_FILTERS.map(
+        (f) => `<button class="${state.chartMetric === f.id ? "selected" : ""}" data-action="set-chart-metric" data-metric="${f.id}">
+          ${state.chartMetric === f.id ? ico("check") : ""}<span>${f.label}</span>
+        </button>`
+      ).join("")}</div>`
+    : "";
+
+  return `<div class="filter-chip-wrap">
+    <button class="filter-chip ${state.chart.networkMenu ? "open" : ""}" data-action="toggle-chart-network" aria-haspopup="menu" aria-label="Change network filter">
+      <span>${networkFilterLabel()}</span>${ico("chevronDown")}
+    </button>
+    ${menu}
+  </div>`;
+}
+
+function metricColor() {
+  return state.chartMetric === "wifi" ? "var(--secondary)" : state.chartMetric === "mobile" ? "var(--tertiary)" : "var(--primary)";
+}
+
+/* Thin pill bars, dotted baseline, sparse axis — GlassWire-like. */
 function buildChart() {
-  const series = chartSeries(state.chart.range, state.chart.customStart, state.chart.customEnd);
+  const series = chartSeries(state.chart.range, state.chart.customStart, state.chart.customEnd, state.chart.offset);
   const ceiling = chartCeiling(state.chart.range, series.values);
-  const yLabels = [1, 0.75, 0.5, 0.25, 0].map((f) => formatBytes(ceiling * f));
   const metric = state.chartMetric;
-  const color = metric === "combined" ? "var(--primary)" : metric === "wifi" ? "var(--secondary)" : "var(--tertiary)";
+  const color = metricColor();
 
   const raws = series.values.map((v) =>
     metric === "combined" ? v.mobile + v.wifi : metric === "wifi" ? v.wifi : v.mobile
   );
   const isEmpty = raws.every((v) => v < 1);
-
-  // Every bucket is always drawn; only the x-axis labels are thinned out so
-  // 24 hours / 31 days still fit without scrolling or overlapping text.
   const count = series.labels.length;
-  const labelStep = count <= 14 ? 1 : count <= 18 ? 2 : count <= 26 ? 4 : count <= 32 ? 5 : 8;
+  const barSize = count <= 7 ? "wide" : count <= 12 ? "mid" : count <= 16 ? "slim" : "thin";
+  const selected = state.chart.selected;
 
   const bars = series.labels.map((label, i) => {
     const raw = raws[i] || 0;
     const ratio = ceiling > 0 ? Math.min(1, raw / ceiling) : 0;
-    const visual = raw > 0 ? Math.max(0.1, Math.pow(ratio, 0.72)) : 0;
-    const isHighlight = i === series.highlightIndex;
-    const dense = count > 14;
-    const nearHighlight = dense && series.highlightIndex >= 0 && Math.abs(i - series.highlightIndex) <= 1;
-    const showLabel = isHighlight || (i % labelStep === 0 && !nearHighlight);
-    const dateIso = series.dates[i] ? isoDay(series.dates[i]) : "";
-    return `<div class="chart-col" data-action="open-bar-day" data-date="${dateIso}" title="${formatBytes(raw)}">
-      <div class="chart-bar-area">
-        <div class="bar-track">
-          <div class="bar-fill" style="height:${Math.round(visual * 100)}%;--bar-color:${color}"></div>
-        </div>
+    // A visible stub for tiny buckets, like the reference screenshot.
+    const visual = raw > 0 ? Math.max(0.045, Math.pow(ratio, 0.7)) : 0;
+    const isSelected = i === selected;
+    const isCurrent = i === series.highlightIndex;
+    const dim = selected >= 0 && !isSelected;
+    return `<div class="chart-col ${isSelected ? "selected" : ""} ${isCurrent ? "current" : ""} ${dim ? "dim" : ""}"
+        data-action="select-bar" data-index="${i}" title="${series.labels[i]} · ${formatBytes(raw)}">
+      <div class="bar-area">
+        <div class="bar" style="height:${Math.round(visual * 100)}%;--bar-color:${isSelected ? "var(--secondary)" : color}"></div>
       </div>
-      <div class="chart-day ${isHighlight ? "today" : ""} ${showLabel ? "" : "blank"}">${showLabel ? label : ""}</div>
     </div>`;
   }).join("");
 
-  const legend = [
-    { id: "combined", label: "Combined", color: "var(--primary)" },
-    { id: "wifi", label: "Wi-Fi", color: "var(--secondary)" },
-    { id: "mobile", label: "Mobile", color: "var(--tertiary)" },
-  ].map(
-    (m) => `<button class="legend-pill ${metric === m.id ? "selected" : ""}" data-action="chart-metric" data-metric="${m.id}"
-      style="${metric === m.id ? `background:color-mix(in srgb, ${m.color} 12%, transparent);border-color:${m.color};color:${m.color};` : ""}">
-      <span class="dot" style="background:${m.color};opacity:${metric === m.id ? 1 : 0.4}"></span>${m.label}
-    </button>`
+  const axis = series.axis.map(
+    (label, i) => `<div class="axis-slot">${label ? `<span>${label}</span>` : ""}</div>`
   ).join("");
 
   return `<section class="card chart-card">
-    <div class="chart-head">
-      <div class="avatar-ico sm">${ico("chart")}</div>
-      <div class="chart-head-text">
-        <div class="title">Network Activity</div>
-        <div class="chart-caption">${series.caption}</div>
-      </div>
+    <div class="home-filters">
       ${chartRangeSelector()}
+      ${networkFilterSelector()}
     </div>
-    <div class="chart-wrap">
-      <div class="chart-yaxis">${yLabels.map((l) => `<span>${l}</span>`).join("")}</div>
+    <div class="period-nav">
+      <button class="period-arrow" data-action="chart-prev" ${series.canBack ? "" : "disabled"} aria-label="Previous period">${ico("chevronLeft")}</button>
+      <div class="period-title">
+        <span class="period-name">${series.title}</span>
+        <span class="period-sub">${series.subtitle}</span>
+      </div>
+      <button class="period-arrow" data-action="chart-next" ${series.canForward ? "" : "disabled"} aria-label="Next period">${ico("chevronRight")}</button>
+    </div>
+    <div class="chart-swipe">
+      <div class="chart-max">${formatBytes(ceiling)}</div>
       <div class="chart-plot">
-        <div class="chart-grid">${yLabels.map(() => "<i></i>").join("")}</div>
-        ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded yet</span></div>` : ""}
-        <div class="chart-bars">${bars}</div>
+        ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded</span></div>` : ""}
+        <div class="chart-bars ${barSize}">${bars}</div>
+        <div class="chart-baseline"></div>
+        <div class="chart-axis">${axis}</div>
       </div>
     </div>
-    <div class="legend-row">${legend}</div>
   </section>`;
+}
+
+/* Semi circular gauge: light arc = download, dark arc = upload. */
+function usageGauge(totals) {
+  const arcLength = Math.PI * 50;
+  const total = totals.total || 1;
+  const downLen = (totals.down / total) * arcLength;
+  const upLen = (totals.up / total) * arcLength;
+  const parts = formatBytesParts(totals.total);
+  const radius = 50;
+  const path = `M10 58 A${radius} ${radius} 0 0 1 110 58`;
+
+  return `<div class="gauge" aria-label="Total ${formatBytes(totals.total)}">
+    <svg class="gauge-svg" viewBox="0 0 120 66" role="img">
+      <path class="gauge-track" d="${path}" />
+      <path class="gauge-arc gauge-down" d="${path}"
+        stroke-dasharray="${downLen.toFixed(2)} ${arcLength.toFixed(2)}" />
+      <path class="gauge-arc gauge-up" d="${path}"
+        stroke-dasharray="${upLen.toFixed(2)} ${arcLength.toFixed(2)}"
+        stroke-dashoffset="${(-downLen).toFixed(2)}" />
+    </svg>
+    <div class="gauge-center">
+      <span class="gauge-value">${parts.value}</span>
+      <span class="gauge-unit">${parts.unit}</span>
+      <span class="gauge-label">Total</span>
+    </div>
+  </div>`;
+}
+
+function homeStatsRow(totals) {
+  return `<div class="stats-row">
+    <div class="stats-side left">
+      <div class="stat-item" data-action="open-upload-usage">
+        <span class="stat-ico down">${ico("download")}</span>
+        <div>
+          <span class="stat-label">Download</span>
+          <span class="stat-value">${formatBytes(totals.down)}</span>
+        </div>
+      </div>
+      <div class="stat-item">
+        <span class="stat-ico up">${ico("upload")}</span>
+        <div>
+          <span class="stat-label">Upload</span>
+          <span class="stat-value">${formatBytes(totals.up)}</span>
+        </div>
+      </div>
+    </div>
+    ${usageGauge(totals)}
+    <div class="stats-side right">
+      <div class="stat-item">
+        <span class="stat-ico">${ico("mobile")}</span>
+        <div>
+          <span class="stat-label">Mobile</span>
+          <span class="stat-value">${formatBytes(totals.mobile)}</span>
+        </div>
+      </div>
+      <div class="stat-item">
+        <span class="stat-ico">${ico("wifi")}</span>
+        <div>
+          <span class="stat-label">Wi-Fi</span>
+          <span class="stat-value">${formatBytes(totals.wifi)}</span>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* App breakdown that follows the chart: whole period, or the selected bar. */
+function homeApps(series, totals) {
+  const selected = state.chart.selected;
+  const seedKey = selected >= 0
+    ? `${isoDay(series.dates[selected])}#${state.chart.range}#${selected}`
+    : `${state.chart.range}:${series.offset}:${series.title}`;
+  const apps = appsForWindow(seedKey, totals);
+  const scopeTitle = selected >= 0 ? fmtSelectLabel(series.dates[selected]) : series.title;
+  const max = apps.length ? apps[0].total : 1;
+
+  const rows = apps.map((app) => {
+    const width = Math.max(3, (app.total / max) * 100);
+    const mobileShare = app.total > 0 ? (app.mobile / app.total) * 100 : 0;
+    return `<div class="home-app-row" data-action="open-app-usage">
+      <span class="app-badge" style="background:${app.color}1f;color:${app.color}">${app.initial}</span>
+      <div class="home-app-main">
+        <div class="home-app-text">
+          <span class="home-app-name">${app.name}</span>
+          <span class="home-app-value">${formatBytes(app.total)}</span>
+        </div>
+        <div class="home-app-track" style="width:${width.toFixed(1)}%">
+          <i style="flex:${Math.max(0.5, 100 - mobileShare)};background:var(--secondary)"></i>
+          <i style="flex:${Math.max(0.5, mobileShare)};background:var(--primary)"></i>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+
+  return `<section class="card home-apps-card">
+    <div class="home-apps-head">
+      <div class="home-apps-title">
+        <span>Apps</span>
+        <span class="home-apps-scope">${scopeTitle}</span>
+      </div>
+      <button class="text-btn" data-action="open-apps-usage">See all${ico("chevronRight")}</button>
+    </div>
+    ${rows}
+  </section>`;
+}
+
+function fmtSelectLabel(date) {
+  if (state.chart.range === "TODAY") return fmtHour(date.getHours());
+  if (state.chart.range === "WEEK") return date.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" });
+  if (state.chart.range === "YEAR") return fmtMonthName(date) + " " + date.getFullYear();
+  return fmtFull(date);
 }
 
 function renderHome() {
@@ -349,35 +487,25 @@ function renderHome() {
     warnings = banner;
   }
 
-  const today = HOME.today;
-  const month = HOME.month;
+  const series = chartSeries(state.chart.range, state.chart.customStart, state.chart.customEnd, state.chart.offset);
+  const selected = state.chart.selected;
+  const totals = chartTotals(series, selected, state.chartMetric);
 
-  return `<div class="stack">
+  return `<div class="stack home-stack">
     ${warnings}
-    ${summaryCard({
-      title: "Today's usage",
-      icon: "today",
-      total: formatBytes(today.total),
-      dataAttr: 'data-action="open-today-usage"',
-      items: [
-        subItem("Download", formatBytes(today.down), "download", "var(--primary)"),
-        subItem("Upload", formatBytes(today.up), "upload", "var(--secondary)"),
-        subItem("Wi-Fi", formatBytes(today.wifi), "wifi", "var(--primary)"),
-        subItem("Mobile", formatBytes(today.mobile), "mobile", "var(--secondary)"),
-      ],
-    })}
     ${buildChart()}
-    ${summaryCard({
-      title: "This Month",
-      icon: "calendar",
-      total: formatBytes(month.total),
-      dataAttr: 'data-action="open-month-usage"',
-      items: [
-        subItem("Wi-Fi", formatBytes(month.wifi), "wifi", "var(--primary)"),
-        subItem("Mobile", formatBytes(month.mobile), "mobile", "var(--secondary)"),
-      ],
-    })}
+    ${homeStatsRow(totals)}
+    ${homeApps(series, totals)}
   </div>`;
+}
+
+function shiftChartPeriod(delta) {
+  const maxBack = CHART_MAX_BACK[state.chart.range] ?? 0;
+  const next = Math.min(0, Math.max(-maxBack, state.chart.offset + delta));
+  if (next === state.chart.offset) return;
+  state.chart.offset = next;
+  state.chart.selected = -1;
+  render();
 }
 
 /* ---------------- usage ---------------- */
@@ -1362,12 +1490,46 @@ function handleAction(action, el) {
       break;
 
     /* home */
-    case "chart-metric":
-      state.chartMetric = el.dataset.metric;
-      render();
-      break;
     case "toggle-chart-menu":
       state.chart.menuOpen = !state.chart.menuOpen;
+      state.chart.networkMenu = false;
+      render();
+      break;
+    case "toggle-chart-network":
+      state.chart.networkMenu = !state.chart.networkMenu;
+      state.chart.menuOpen = false;
+      render();
+      break;
+    case "set-chart-metric":
+      state.chartMetric = el.dataset.metric;
+      state.chart.networkMenu = false;
+      render();
+      break;
+    case "chart-prev":
+      shiftChartPeriod(-1);
+      break;
+    case "chart-next":
+      shiftChartPeriod(1);
+      break;
+    case "select-bar": {
+      const index = Number(el.dataset.index);
+      if (Number.isNaN(index)) break;
+      state.chart.selected = state.chart.selected === index ? -1 : index;
+      render();
+      break;
+    }
+    case "open-apps-usage":
+      state.tab = "usage";
+      state.usage.offset = 0;
+      state.usage.expanded = null;
+      state.usage.timeFilter =
+        state.chart.range === "MONTH" ? "month" : state.chart.range === "YEAR" ? "month" : "day";
+      render();
+      break;
+    case "open-app-usage":
+    case "open-upload-usage":
+      state.tab = "usage";
+      state.usage.offset = 0;
       render();
       break;
     case "set-chart-range": {
@@ -1378,6 +1540,8 @@ function handleAction(action, el) {
         render();
       } else {
         state.chart.range = range;
+        state.chart.offset = 0;
+        state.chart.selected = -1;
         render();
       }
       break;
@@ -1391,6 +1555,8 @@ function handleAction(action, el) {
         state.chart.customStart = Math.min(start.getTime(), end.getTime());
         state.chart.customEnd = Math.max(start.getTime(), end.getTime());
         state.chart.range = "CUSTOM";
+        state.chart.offset = 0;
+        state.chart.selected = -1;
         closeDialog();
         render();
         toast("Custom range applied");
@@ -1704,6 +1870,34 @@ document.addEventListener("click", (e) => {
 });
 
 $("#scrim").addEventListener("click", closeDialog);
+
+/* Horizontal swipe on the chart walks to the previous / next period. */
+(function chartSwipe() {
+  let start = null;
+  const scroller = $("#screen");
+  if (!scroller) return;
+
+  const down = (e) => {
+    const zone = e.target.closest && e.target.closest(".chart-swipe");
+    if (!zone) { start = null; return; }
+    const point = e.touches ? e.touches[0] : e;
+    start = { x: point.clientX, y: point.clientY };
+  };
+  const up = (e) => {
+    if (!start) return;
+    const point = e.changedTouches ? e.changedTouches[0] : e;
+    const dx = point.clientX - start.x;
+    const dy = point.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    shiftChartPeriod(dx > 0 ? -1 : 1);
+  };
+
+  scroller.addEventListener("pointerdown", down);
+  scroller.addEventListener("pointerup", up);
+  scroller.addEventListener("touchstart", down, { passive: true });
+  scroller.addEventListener("touchend", up);
+})();
 
 $("#chromeTheme").addEventListener("click", () => {
   state.themeMode = resolvedTheme() === "dark" ? "light" : "dark";

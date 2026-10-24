@@ -532,7 +532,7 @@ class UserPreferencesRepository(private val context: Context) {
     // Selected bar-chart period for the Home screen (TODAY / WEEK / MONTH / YEAR / CUSTOM)
     val chartRange: Flow<String> = preferencesFlow
         .map { preferences ->
-            preferences[PreferencesKeys.CHART_RANGE] ?: "WEEK"
+            preferences[PreferencesKeys.CHART_RANGE] ?: "MONTH"
         }.distinctUntilChanged()
 
     val chartCustomStart: Flow<Long?> = preferencesFlow
