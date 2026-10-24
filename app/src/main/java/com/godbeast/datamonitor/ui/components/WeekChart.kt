@@ -122,7 +122,7 @@ fun ChartRangeSelector(
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .clickable { expanded = true }
-                .padding(start = 10.dp, end = 4.dp),
+                .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -137,8 +137,8 @@ fun ChartRangeSelector(
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_range),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(16.dp)
+                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
+                modifier = Modifier.size(13.dp)
             )
         }
 
@@ -205,7 +205,7 @@ fun ChartNetworkSelector(
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .clickable { expanded = true }
-                .padding(start = 10.dp, end = 4.dp),
+                .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -220,8 +220,8 @@ fun ChartNetworkSelector(
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_network),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(16.dp)
+                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
+                modifier = Modifier.size(13.dp)
             )
         }
 

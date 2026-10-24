@@ -115,6 +115,11 @@ html[data-amoled="true"] {
 
 * { box-sizing: border-box; }
 
+/* Icons: every <svg> gets a sane size by default so a missing per-component
+   rule can never blow an icon up to the SVG default (300px wide). Individual
+   components override this with their own class rules. */
+svg { width: 16px; height: 16px; flex: 0 0 auto; }
+
 [hidden] { display: none !important; }
 
 html, body {
@@ -914,7 +919,7 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   justify-content: space-between;
   gap: 4px;
   height: 26px;
-  padding: 0 6px 0 10px;
+  padding: 0 8px 0 10px;
   border: none;
   border-radius: 8px;
   background: var(--secondary-container);
@@ -927,9 +932,22 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   transition: transform .16s ease, filter .18s ease;
 }
 .filter-chip:active { transform: scale(.98); }
-.filter-chip .chev { display: grid; place-items: center; opacity: .8; }
-.filter-chip .chev svg { width: 14px; height: 14px; }
-.filter-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-chip .chev {
+  width: 13px;
+  height: 13px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  opacity: .75;
+}
+.filter-chip .chev svg { width: 13px; height: 13px; display: block; }
+.filter-chip > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .dropdown {
   position: absolute;

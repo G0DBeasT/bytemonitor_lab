@@ -259,7 +259,7 @@ function chartRangeSelector() {
 
   return `<div class="filter-chip-wrap">
     <button class="filter-chip ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-label="Change chart period">
-      <span>${chartRangeLabel()}</span>${ico("chevronDown")}
+      <span>${chartRangeLabel()}</span><span class="chev">${ico("chevronDown")}</span>
     </button>
     ${menu}
   </div>`;
@@ -276,7 +276,7 @@ function networkFilterSelector() {
 
   return `<div class="filter-chip-wrap">
     <button class="filter-chip ${state.chart.networkMenu ? "open" : ""}" data-action="toggle-chart-network" aria-haspopup="menu" aria-label="Change network filter">
-      <span>${networkFilterLabel()}</span>${ico("chevronDown")}
+      <span>${networkFilterLabel()}</span><span class="chev">${ico("chevronDown")}</span>
     </button>
     ${menu}
   </div>`;
