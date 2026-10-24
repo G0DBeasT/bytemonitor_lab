@@ -1081,10 +1081,10 @@ fun AppUsageItem(
     ) {
         Column(modifier = Modifier
             .fillMaxWidth()
-            .padding(12.dp)) {
+            .padding(9.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (appUsage.iconBitmap != null) {
-                    Image(bitmap = appUsage.iconBitmap, contentDescription = null, modifier = Modifier.size(40.dp))
+                    Image(bitmap = appUsage.iconBitmap, contentDescription = null, modifier = Modifier.size(34.dp))
                 } else {
                     val fallbackIcon = when {
                         appUsage.packageName.startsWith("removed") -> Icons.Default.Delete
@@ -1093,7 +1093,7 @@ fun AppUsageItem(
                     }
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(34.dp)
                             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1101,28 +1101,28 @@ fun AppUsageItem(
                             imageVector = fallbackIcon,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(9.dp))
                 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = appUsage.appName,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.85f)
-                            .height(6.dp)
+                            .height(5.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                     ) {
@@ -1139,7 +1139,7 @@ fun AppUsageItem(
 
                 Text(
                     text = formatUsage(displayUsage),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1151,9 +1151,9 @@ fun AppUsageItem(
                 exit = fadeOut(premiumSpring()) + shrinkVertically(premiumSpring())
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(11.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(11.dp))
 
                     val downloadColor = MaterialTheme.colorScheme.primary
                     val uploadColor = MaterialTheme.colorScheme.tertiary
@@ -1174,7 +1174,7 @@ fun AppUsageItem(
                                     icon = AppIcons.Download,
                                     color = downloadColor
                                 )
-                                Spacer(modifier = Modifier.height(20.dp))
+                                Spacer(modifier = Modifier.height(13.dp))
                                 ModernUsageSubItem(
                                     label = stringResource(R.string.label_wifi_usage),
                                     value = formatUsage(appUsage.wifiUsage),
@@ -1202,7 +1202,7 @@ fun AppUsageItem(
                                     icon = AppIcons.Upload,
                                     color = uploadColor
                                 )
-                                Spacer(modifier = Modifier.height(20.dp))
+                                Spacer(modifier = Modifier.height(13.dp))
                                 ModernUsageSubItem(
                                     label = stringResource(R.string.label_mobile_usage),
                                     value = formatUsage(appUsage.cellUsage),

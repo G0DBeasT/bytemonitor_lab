@@ -1075,7 +1075,7 @@ fun AppLimitItem(
                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
         )
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(13.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -1085,18 +1085,18 @@ fun AppLimitItem(
                         bitmap = appIcon.toBitmap(width = 96, height = 96).asImageBitmap(),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp)),
                         contentScale = ContentScale.Fit,
                         alpha = if (limit.isEnabled) 1f else 0.5f,
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(36.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.06f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(10.dp)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1104,7 +1104,7 @@ fun AppLimitItem(
                             imageVector = Icons.Rounded.Apps,
                             contentDescription = null,
                             tint = if (limit.isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -1118,7 +1118,7 @@ fun AppLimitItem(
                     ) {
                         Text(
                             text = limit.appName,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1592,9 +1592,9 @@ fun SystemPlanCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(145.dp)
+            .height(120.dp)
             .bounceClick { onCardClick() },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         border = BorderStroke(
             width = if (enabled) 2.dp else 1.dp,
             color = if (enabled) accentColor.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
@@ -1606,7 +1606,7 @@ fun SystemPlanCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(backgroundBrush)
-                .padding(20.dp)
+                .padding(14.dp)
         ) {
             if (enabled) {
                 Box(
@@ -1632,11 +1632,11 @@ fun SystemPlanCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(30.dp)
                                 .background(
                                     color = if (enabled) Color.White.copy(alpha = 0.15f)
                                             else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = RoundedCornerShape(9.dp)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1644,14 +1644,14 @@ fun SystemPlanCard(
                                 imageVector = if (isWifi) Icons.Rounded.Wifi else Icons.Rounded.SignalCellularAlt,
                                 contentDescription = null,
                                 tint = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (enabled) Color.White else MaterialTheme.colorScheme.onSurface
                             )
@@ -1688,7 +1688,7 @@ fun SystemPlanCard(
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = formatUsage(usage),
-                                    style = MaterialTheme.typography.titleLarge,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Black,
                                     color = Color.White
                                 )

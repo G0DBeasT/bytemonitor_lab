@@ -470,16 +470,12 @@ class HomeViewModel(
                         .lowercase(locale)
                 ChartRange.WEEK -> if (index == dates.lastIndex) todayLabel else weekdayFormat.format(cal.time)
                 ChartRange.MONTH -> dayNumberFormat.format(cal.time)
-                ChartRange.YEAR ->
-                    if (cal[Calendar.MONTH] == Calendar.JANUARY) monthYearFormat.format(cal.time)
-                    else monthFormat.format(cal.time)
+                ChartRange.YEAR -> monthFormat.format(cal.time)
 
                 ChartRange.CUSTOM -> when (unit) {
                     BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
                     BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
-                    BucketUnit.MONTHLY ->
-                        if (cal[Calendar.MONTH] == Calendar.JANUARY) monthYearFormat.format(cal.time)
-                        else monthFormat.format(cal.time)
+                    BucketUnit.MONTHLY -> monthFormat.format(cal.time)
 
                     BucketUnit.HOURLY ->
                         hourFormat.format(cal.time)

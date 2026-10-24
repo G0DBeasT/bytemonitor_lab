@@ -405,16 +405,16 @@ private fun AlertItem(alert: AppAlert, speedUnit: String) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // App Icon / Indicator
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(38.dp)
                     .background(
                         color = statusColor.copy(alpha = 0.08f),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(11.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -422,7 +422,7 @@ private fun AlertItem(alert: AppAlert, speedUnit: String) {
                     Image(
                         bitmap = appIcon.toBitmap(width = 96, height = 96).asImageBitmap(),
                         contentDescription = null,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(26.dp),
                         contentScale = ContentScale.Fit
                     )
                 } else {
@@ -439,12 +439,12 @@ private fun AlertItem(alert: AppAlert, speedUnit: String) {
                         imageVector = icon,
                         contentDescription = null,
                         tint = statusColor,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(11.dp))
 
             // Title & Subtitle (Left-aligned Column)
             Column(

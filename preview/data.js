@@ -349,7 +349,7 @@ function chartSeries(range, customStart, customEnd) {
       const wifiShare = 0.55 + noise(d.getTime() / 86400000 / 30 + 4) * 0.3;
       buckets.push({
         date: d,
-        label: d.getMonth() === 0 ? fmtMonthYear(d) : fmtMonth(d),
+        label: fmtMonth(d),
         wifi: total * wifiShare,
         mobile: total * (1 - wifiShare),
       });
@@ -382,7 +382,7 @@ function chartSeries(range, customStart, customEnd) {
         const wifiShare = 0.55 + noise(d.getTime() / 86400000 / 30 + 4) * 0.3;
         buckets.push({
           date: new Date(d),
-          label: d.getMonth() === 0 ? fmtMonthYear(d) : fmtMonth(d),
+          label: fmtMonth(d),
           wifi: total * wifiShare,
           mobile: total * (1 - wifiShare),
         });

@@ -36,9 +36,15 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 
 - **Onboarding** — grant permissions one by one, then *Get Started*; use
   *Replay intro* in the top bar to see it again.
+- **Density** — the whole UI uses a compact Material 3 scale (12px screen
+  gutter, 10px card spacing, 24px corner radii, smaller type) so the chart gets
+  the maximum plot width.
 - **Home** — the chart period dropdown (Today / This Week / This Month / This
   Year / Custom) re-buckets the bars: hours, days, weeks or months depending on
-  the span, with a horizontal scroll and a date-range picker for Custom. Switch
+  the span. Every bucket is always drawn inside the card width — bars simply
+  get thinner (22px down to ~5px) and the x-axis labels thin out, so a 24-hour
+  day and a 12-month year are both fully visible with no sideways scrolling.
+  Custom opens a date-range picker. Switch
   the metric between Combined / Wi-Fi / Mobile; tap a bar to jump into App Usage
   for that day.
 - **Usage** — toggle the filter icon in the app bar, change time and network

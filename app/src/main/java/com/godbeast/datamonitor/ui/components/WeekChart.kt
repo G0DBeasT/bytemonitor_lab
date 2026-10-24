@@ -6,9 +6,7 @@ package com.godbeast.datamonitor.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -169,9 +167,11 @@ fun ChartRangeSelector(
 }
 
 /**
- * Bar chart that renders [labels].size buckets. When the bucket count is large
- * (a month of days, a year of months, an hourly "today" view, ...) the bars are
- * laid out at a fixed width inside a horizontally scrollable row.
+ * Bar chart that renders [labels].size buckets inside the available width.
+ *
+ * Bars are measured from the plot width, so a 24 hour day, a 31 day month or a
+ * 12 month year all fit without horizontal scrolling: the bars simply get
+ * thinner (never below 2.5dp) and the x-axis labels are thinned out.
  */
 @Composable
 fun UsageBarChart(
@@ -189,6 +189,16 @@ fun UsageBarChart(
             (mobileData.none { it > 0.001f } && wifiData.none { it > 0.001f })
 
     val selectedColor = selectedType.getColor()
+    val bucketCount = labels.size.coerceAtLeast(1)
+
+    // Only some x-axis labels are drawn once the buckets get dense.
+    val labelStep = when {
+        bucketCount <= 14 -> 1
+        bucketCount <= 18 -> 2
+        bucketCount <= 26 -> 4
+        bucketCount <= 32 -> 5
+        else -> 8
+    }
 
     LaunchedEffect(labels, mobileData, wifiData, selectedType) {
         animationProgress.snapTo(0f)
@@ -198,27 +208,16 @@ fun UsageBarChart(
         )
     }
 
-    val scrollable = labels.size > 9
-    val scrollState = rememberScrollState()
-
-    // Wide enough for the longest x-axis label so nothing is cropped while scrolling.
-    val columnWidth = when {
-        !scrollable -> 0.dp
-        (labels.maxOfOrNull { it.length } ?: 0) > 3 -> 50.dp
-        else -> 32.dp
-    }
-    val barWidth = if (scrollable) 18.dp else 26.dp
-
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(180.dp)
-            .padding(top = 16.dp)
+            .height(150.dp)
+            .padding(top = 10.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .padding(bottom = 54.dp, end = 8.dp),
+                .padding(bottom = 16.dp, end = 6.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End
         ) {
@@ -226,20 +225,24 @@ fun UsageBarChart(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
                     maxLines = 1
                 )
             }
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            val columnWidth = maxWidth / bucketCount.toFloat()
+            // Thin bars with a small, constant gap between them.
+            val barWidth = (columnWidth * 0.62f).coerceIn(2.5.dp, 16.dp)
+
             Column(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .padding(bottom = 54.dp),
+                    .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 repeat(yLabels.size) {
@@ -255,7 +258,7 @@ fun UsageBarChart(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = 54.dp),
+                        .padding(bottom = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -263,12 +266,12 @@ fun UsageBarChart(
                             AppIcons.ChartMain,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f),
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(34.dp)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             stringResource(R.string.msg_no_usage_recorded),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         )
                     }
@@ -276,30 +279,27 @@ fun UsageBarChart(
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .then(
-                        if (scrollable) {
-                            Modifier
-                                .horizontalScroll(scrollState)
-                                .width(columnWidth * labels.size)
-                        } else {
-                            Modifier.fillMaxWidth()
-                        }
-                    ),
-                horizontalArrangement = if (scrollable) Arrangement.Start else Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
+                val dense = bucketCount > 14
+
                 labels.forEachIndexed { index, label ->
                     val isHighlighted = index == highlightIndex
+                    // Keep a small breathing space around the highlighted bucket
+                    // when there is not much room between labels.
+                    val nearHighlight = dense && highlightIndex >= 0 &&
+                            kotlin.math.abs(index - highlightIndex) <= 1
+                    val showLabel = isHighlighted || (index % labelStep == 0 && !nearHighlight)
 
                     var barCenter by remember(index) { mutableStateOf(Offset.Zero) }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
+                            .weight(1f)
                             .fillMaxHeight()
-                            .then(if (scrollable) Modifier.width(columnWidth) else Modifier.weight(1f))
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .onGloballyPositioned { coordinates ->
                                 barCenter = coordinates.boundsInRoot().center
                             }
@@ -308,10 +308,10 @@ fun UsageBarChart(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(bottom = 12.dp, start = 4.dp, end = 4.dp),
+                                .fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            val barShape = RoundedCornerShape(16.dp)
+                            val barShape = RoundedCornerShape(6.dp)
 
                             // Background Track (Shadow/Inner glow effect)
                             Box(
@@ -354,7 +354,7 @@ fun UsageBarChart(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(10.dp)
+                                                .height(7.dp)
                                                 .background(
                                                     Brush.verticalGradient(
                                                         listOf(Color.White.copy(alpha = 0.3f), Color.Transparent)
@@ -369,28 +369,36 @@ fun UsageBarChart(
                         if (isHighlighted) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.padding(bottom = 10.dp)
+                                shape = RoundedCornerShape(5.dp),
+                                modifier = Modifier
+                                    .widthIn(max = columnWidth)
+                                    .padding(bottom = 2.dp)
                             ) {
                                 Text(
                                     text = label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.sp,
+                                        letterSpacing = 0.sp
+                                    ),
                                     fontWeight = FontWeight.Black,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 3.dp)
                                 )
                             }
                         } else {
                             Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                text = if (showLabel) label else "",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 8.sp,
+                                    letterSpacing = 0.sp
+                                ),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.padding(bottom = 12.dp)
+                                modifier = Modifier.padding(bottom = 3.dp)
                             )
                         }
                     }

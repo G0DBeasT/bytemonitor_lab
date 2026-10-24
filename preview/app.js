@@ -283,23 +283,27 @@ function buildChart() {
   );
   const isEmpty = raws.every((v) => v < 1);
 
-  const scrollable = series.labels.length > 9;
-  const longLabels = (series.labels.reduce((m, l) => Math.max(m, l.length), 0) > 3);
-  const colStyle = scrollable ? `style="flex:0 0 auto;width:${longLabels ? 50 : 32}px"` : "";
+  // Every bucket is always drawn; only the x-axis labels are thinned out so
+  // 24 hours / 31 days still fit without scrolling or overlapping text.
+  const count = series.labels.length;
+  const labelStep = count <= 14 ? 1 : count <= 18 ? 2 : count <= 26 ? 4 : count <= 32 ? 5 : 8;
 
   const bars = series.labels.map((label, i) => {
     const raw = raws[i] || 0;
     const ratio = ceiling > 0 ? Math.min(1, raw / ceiling) : 0;
     const visual = raw > 0 ? Math.max(0.1, Math.pow(ratio, 0.72)) : 0;
     const isHighlight = i === series.highlightIndex;
+    const dense = count > 14;
+    const nearHighlight = dense && series.highlightIndex >= 0 && Math.abs(i - series.highlightIndex) <= 1;
+    const showLabel = isHighlight || (i % labelStep === 0 && !nearHighlight);
     const dateIso = series.dates[i] ? isoDay(series.dates[i]) : "";
-    return `<div class="chart-col" ${colStyle} data-action="open-bar-day" data-date="${dateIso}" title="${formatBytes(raw)}">
+    return `<div class="chart-col" data-action="open-bar-day" data-date="${dateIso}" title="${formatBytes(raw)}">
       <div class="chart-bar-area">
         <div class="bar-track">
           <div class="bar-fill" style="height:${Math.round(visual * 100)}%;--bar-color:${color}"></div>
         </div>
       </div>
-      <div class="chart-day ${isHighlight ? "today" : ""}">${label}</div>
+      <div class="chart-day ${isHighlight ? "today" : ""} ${showLabel ? "" : "blank"}">${showLabel ? label : ""}</div>
     </div>`;
   }).join("");
 
@@ -325,10 +329,10 @@ function buildChart() {
     </div>
     <div class="chart-wrap">
       <div class="chart-yaxis">${yLabels.map((l) => `<span>${l}</span>`).join("")}</div>
-      <div class="chart-plot ${scrollable ? "has-scroll" : ""}">
+      <div class="chart-plot">
         <div class="chart-grid">${yLabels.map(() => "<i></i>").join("")}</div>
         ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded yet</span></div>` : ""}
-        <div class="chart-bars ${scrollable ? "scrollable" : ""}">${bars}</div>
+        <div class="chart-bars">${bars}</div>
       </div>
     </div>
     <div class="legend-row">${legend}</div>
