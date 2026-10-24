@@ -186,7 +186,7 @@ const CHART_RANGES = [
 const CHART_MAX_BACK = { TODAY: 90, WEEK: 52, MONTH: 36, YEAR: 20, CUSTOM: 0 };
 
 const NETWORK_FILTERS = [
-  { id: "combined", label: "Mobile & Wi-Fi" },
+  { id: "combined", label: "Both" },
   { id: "mobile", label: "Mobile Only" },
   { id: "wifi", label: "Wi-Fi Only" },
 ];

@@ -39,7 +39,7 @@
     <string name="filter_daily">День</string>
     <string name="filter_monthly">Месяц</string>
     <string name="filter_custom">Период</string>
-    <string name="filter_mobile_wifi">Моб. и Wi-Fi</string>
+    <string name="filter_both">Оба</string>
     <string name="filter_mobile_only">Только моб.</string>
     <string name="filter_wifi_only">Только Wi-Fi</string>
     <string name="btn_ok">ОК</string>

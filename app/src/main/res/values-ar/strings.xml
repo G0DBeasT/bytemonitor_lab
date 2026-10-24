@@ -39,7 +39,7 @@
     <string name="filter_daily">يومي</string>
     <string name="filter_monthly">شهري</string>
     <string name="filter_custom">مخصص</string>
-    <string name="filter_mobile_wifi">بيانات وجوال</string>
+    <string name="filter_both">كلاهما</string>
     <string name="filter_mobile_only">الهاتف فقط</string>
     <string name="filter_wifi_only">واي فاي فقط</string>
     <string name="btn_delete">حذف</string>

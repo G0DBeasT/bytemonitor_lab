@@ -81,7 +81,7 @@ fun AppUsageScreen(
     val (showTimeDropdown, setShowTimeDropdown) = remember { mutableStateOf(value = false) }
     val timeOptions = listOf(dayFilterLabel, monthFilterLabel, customFilterLabel)
 
-    val mobileWifiFilterLabel = stringResource(R.string.filter_mobile_wifi)
+    val mobileWifiFilterLabel = stringResource(R.string.filter_both)
     val mobileOnlyFilterLabel = stringResource(R.string.filter_mobile_only)
     val wifiOnlyFilterLabel = stringResource(R.string.filter_wifi_only)
 
@@ -984,18 +984,22 @@ fun AppUsageFilterChip(
 
     Box(modifier = modifier) {
         val containerColor by animateColorAsState(
-            targetValue = MaterialTheme.colorScheme.secondaryContainer,
+            targetValue = MaterialTheme.colorScheme.surfaceContainerHigh,
             label = "ChipContainerColor"
         )
         val contentColor by animateColorAsState(
-            targetValue = MaterialTheme.colorScheme.onSecondaryContainer,
+            targetValue = MaterialTheme.colorScheme.onSurface,
             label = "ChipContentColor"
         )
 
         Surface(
             onClick = { onExpandedChange(true) },
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(9.dp),
             color = containerColor,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { coordinates ->
@@ -1005,24 +1009,25 @@ fun AppUsageFilterChip(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(26.dp)
-                    .padding(start = 10.dp, end = 4.dp),
+                    .height(30.dp)
+                    .padding(start = 11.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = selectedText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 13.sp),
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = contentColor
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
             }
         }

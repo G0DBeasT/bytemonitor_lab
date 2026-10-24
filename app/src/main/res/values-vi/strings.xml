@@ -39,7 +39,7 @@
     <string name="filter_daily">Hàng ngày</string>
     <string name="filter_monthly">Hàng tháng</string>
     <string name="filter_custom">Tùy chỉnh</string>
-    <string name="filter_mobile_wifi">Di động &amp; Wi-Fi</string>
+    <string name="filter_both">Cả hai</string>
     <string name="filter_mobile_only">Chỉ Di động</string>
     <string name="filter_wifi_only">Chỉ Wi-Fi</string>
     <string name="btn_ok">OK</string>

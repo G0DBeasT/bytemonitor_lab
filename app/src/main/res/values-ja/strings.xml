@@ -39,7 +39,7 @@
     <string name="filter_daily">日次</string>
     <string name="filter_monthly">月次</string>
     <string name="filter_custom">カスタム</string>
-    <string name="filter_mobile_wifi">モバイルとWi-Fi</string>
+    <string name="filter_both">両方</string>
     <string name="filter_mobile_only">モバイルのみ</string>
     <string name="filter_wifi_only">Wi-Fiのみ</string>
     <string name="btn_ok">OK</string>

@@ -39,7 +39,7 @@
     <string name="filter_daily">按天</string>
     <string name="filter_monthly">按月</string>
     <string name="filter_custom">自定义</string>
-    <string name="filter_mobile_wifi">移动与 Wi-Fi</string>
+    <string name="filter_both">全部</string>
     <string name="filter_mobile_only">仅移动网络</string>
     <string name="filter_wifi_only">仅 Wi-Fi</string>
     <string name="btn_ok">确定</string>

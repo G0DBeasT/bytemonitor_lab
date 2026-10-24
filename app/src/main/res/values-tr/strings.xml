@@ -39,7 +39,7 @@
     <string name="filter_daily">Günlük</string>
     <string name="filter_monthly">Aylık</string>
     <string name="filter_custom">Özel</string>
-    <string name="filter_mobile_wifi">Mobil &amp; Wi-Fi</string>
+    <string name="filter_both">Her ikisi</string>
     <string name="filter_mobile_only">Yalnızca Mobil</string>
     <string name="filter_wifi_only">Yalnızca Wi-Fi</string>
     <string name="btn_ok">Tamam</string>

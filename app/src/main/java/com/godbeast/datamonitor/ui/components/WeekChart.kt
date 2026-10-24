@@ -6,6 +6,7 @@ package com.godbeast.datamonitor.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -118,27 +119,35 @@ fun ChartRangeSelector(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(26.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .height(30.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(9.dp)
+                )
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(9.dp)
+                )
                 .clickable { expanded = true }
-                .padding(start = 10.dp, end = 6.dp),
+                .padding(start = 11.dp, end = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = selected.getLabel(),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp),
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 13.sp),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            Spacer(modifier = Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_range),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
-                modifier = Modifier.size(13.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(15.dp)
             )
         }
 
@@ -192,7 +201,7 @@ fun ChartNetworkSelector(
     var expanded by remember { mutableStateOf(false) }
 
     val label = when (selected) {
-        ChartType.COMBINED -> stringResource(R.string.filter_mobile_wifi)
+        ChartType.COMBINED -> stringResource(R.string.filter_both)
         ChartType.MOBILE -> stringResource(R.string.filter_mobile_only)
         ChartType.WIFI -> stringResource(R.string.filter_wifi_only)
     }
@@ -201,27 +210,35 @@ fun ChartNetworkSelector(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(26.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .height(30.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(9.dp)
+                )
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(9.dp)
+                )
                 .clickable { expanded = true }
-                .padding(start = 10.dp, end = 6.dp),
+                .padding(start = 11.dp, end = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp),
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 13.sp),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            Spacer(modifier = Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_network),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
-                modifier = Modifier.size(13.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(15.dp)
             )
         }
 
@@ -232,7 +249,7 @@ fun ChartNetworkSelector(
         ) {
             ChartType.entries.forEach { type ->
                 val itemLabel = when (type) {
-                    ChartType.COMBINED -> stringResource(R.string.filter_mobile_wifi)
+                    ChartType.COMBINED -> stringResource(R.string.filter_both)
                     ChartType.MOBILE -> stringResource(R.string.filter_mobile_only)
                     ChartType.WIFI -> stringResource(R.string.filter_wifi_only)
                 }

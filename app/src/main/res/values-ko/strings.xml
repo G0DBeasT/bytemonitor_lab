@@ -39,7 +39,7 @@
     <string name="filter_daily">일간</string>
     <string name="filter_monthly">월간</string>
     <string name="filter_custom">사용자 정의</string>
-    <string name="filter_mobile_wifi">모바일 및 Wi-Fi</string>
+    <string name="filter_both">둘 다</string>
     <string name="filter_mobile_only">모바일 전용</string>
     <string name="filter_wifi_only">Wi-Fi 전용</string>
     <string name="btn_ok">확인</string>

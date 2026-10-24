@@ -908,39 +908,48 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 .filter-bar { display: flex; gap: 6px; padding: 0 0 4px; }
 
 .chip-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
-.chip-wrap .filter-chip { flex: 1; }
+.chip-wrap .filter-chip { flex: 1 1 auto; min-width: 0; }
 
 .filter-chip {
   position: relative;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px 0 10px;
-  border: none;
-  border-radius: 8px;
-  background: var(--secondary-container);
-  color: var(--on-secondary-container);
-  font-size: 11px;
+  gap: 6px;
+  height: 30px;
+  padding-block: 0;
+  padding-inline: 11px 7px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  border-radius: 9px;
+  background: var(--sc-high);
+  color: var(--on-surface);
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .1px;
   line-height: 1;
+  text-align: start;
   cursor: pointer;
-  transition: transform .16s ease, filter .18s ease;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
 }
+.filter-chip:hover { background: var(--sc-highest); }
 .filter-chip:active { transform: scale(.98); }
+.filter-chip.open {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  background: color-mix(in srgb, var(--primary) 10%, var(--sc-high));
+}
 .filter-chip .chev {
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  opacity: .75;
+  opacity: .7;
+  transition: transform .18s ease;
 }
-.filter-chip .chev svg { width: 13px; height: 13px; display: block; }
+.filter-chip.open .chev { transform: rotate(180deg); }
+.filter-chip .chev svg { width: 15px; height: 15px; display: block; }
 .filter-chip > span:first-child {
   flex: 1 1 auto;
   min-width: 0;

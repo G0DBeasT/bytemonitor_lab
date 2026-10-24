@@ -39,7 +39,7 @@
     <string name="filter_daily">दैनिक</string>
     <string name="filter_monthly">मासिक</string>
     <string name="filter_custom">कस्टम</string>
-    <string name="filter_mobile_wifi">मोबाइल और वाई-फाई</string>
+    <string name="filter_both">दोनों</string>
     <string name="filter_mobile_only">केवल मोबाइल</string>
     <string name="filter_wifi_only">केवल वाई-फाई</string>
     <string name="btn_ok">ठीक है</string>

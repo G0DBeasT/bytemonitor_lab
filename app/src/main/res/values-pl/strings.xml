@@ -39,7 +39,7 @@
     <string name="filter_daily">Dziennie</string>
     <string name="filter_monthly">Miesięcznie</string>
     <string name="filter_custom">Niestandardowe</string>
-    <string name="filter_mobile_wifi">Komórkowe i Wi-Fi</string>
+    <string name="filter_both">Oba</string>
     <string name="filter_mobile_only">Tylko komórkowe</string>
     <string name="filter_wifi_only">Tylko Wi-Fi</string>
     <string name="btn_ok">OK</string>

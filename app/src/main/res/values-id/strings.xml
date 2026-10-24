@@ -39,7 +39,7 @@
     <string name="filter_daily">Harian</string>
     <string name="filter_monthly">Bulanan</string>
     <string name="filter_custom">Kustom</string>
-    <string name="filter_mobile_wifi">Seluler &amp; Wi-Fi</string>
+    <string name="filter_both">Keduanya</string>
     <string name="filter_mobile_only">Hanya Seluler</string>
     <string name="filter_wifi_only">Hanya Wi-Fi</string>
     <string name="btn_ok">OK</string>

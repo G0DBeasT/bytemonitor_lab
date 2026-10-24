@@ -39,7 +39,7 @@
     <string name="filter_daily">Giornaliero</string>
     <string name="filter_monthly">Mensile</string>
     <string name="filter_custom">Personalizzato</string>
-    <string name="filter_mobile_wifi">Mobile e Wi-Fi</string>
+    <string name="filter_both">Entrambi</string>
     <string name="filter_mobile_only">Solo Mobile</string>
     <string name="filter_wifi_only">Solo Wi-Fi</string>
     <string name="btn_ok">OK</string>
