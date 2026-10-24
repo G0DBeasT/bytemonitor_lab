@@ -1,7 +1,7 @@
 /* ============================================================
    ByteMonitor — interactive UI preview (vanilla JS)
-   Mirrors MainScreen / HomeScreen / AppUsageScreen / AppLimitsScreen /
-   AlertsScreen / SettingsScreen / WidgetsScreen / OnboardingScreen.
+   Mirrors MainScreen / HomeScreen / AppUsageScreen / SettingsScreen /
+   WidgetsScreen / OnboardingScreen.
    ============================================================ */
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -10,8 +10,6 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const TABS = [
   { id: "home", label: "Home", icon: "home", title: "ByteMonitor" },
   { id: "usage", label: "Usage", icon: "assessment", title: "App Usage" },
-  { id: "limits", label: "Plans", icon: "timer", title: "Plan Limits" },
-  { id: "alerts", label: "Alerts", icon: "bell", title: "Alerts History" },
   { id: "settings", label: "Settings", icon: "settings", title: "Settings" },
 ];
 
@@ -44,11 +42,6 @@ const state = {
     menuOpen: false,
     networkMenu: false,
   },
-  plans: clone(PLANS),
-  appLimits: clone(APP_LIMITS),
-  firewall: true,
-  alerts: clone(ALERTS),
-  alertCategory: "ALL",
   usage: {
     timeFilter: "day",
     networkFilter: "all",
@@ -58,7 +51,6 @@ const state = {
     networkMenu: false,
     filtersOpen: true,
   },
-  alertsFiltersOpen: true,
   settings: {
     monitoring: true,
     resetTime: "12:00 AM",
@@ -70,7 +62,6 @@ const state = {
     showNotification: true,
     highPriority: true,
     hideOffline: false,
-    highDataAlerts: true,
     autoUpdate: true,
   },
   dialogPick: null,
@@ -231,16 +222,6 @@ function renderTopbar() {
     actions = iconBtn("filter", "toggle-usage-filters", {
       cls: state.usage.filtersOpen ? "is-on" : "",
       title: "Toggle Filters",
-    });
-  } else if (state.tab === "alerts") {
-    actions = iconBtn("filter", "toggle-alert-filters", {
-      cls: state.alertsFiltersOpen ? "is-on" : "",
-      title: "Toggle Filters",
-    });
-  } else if (state.tab === "limits") {
-    actions = iconBtn("shield", "toggle-firewall", {
-      cls: state.firewall ? "is-on" : "",
-      title: "Firewall",
     });
   }
   $("#topbar").innerHTML = `<div class="topbar-title">${tab.title}</div><div class="topbar-actions">${actions}</div>`;
@@ -647,185 +628,6 @@ function renderUsage() {
   </div>`;
 }
 
-/* ---------------- plans ---------------- */
-
-function planCard(plan, index) {
-  const progress = plan.limit > 0 ? Math.min(1, plan.usage / plan.limit) : 0;
-  const pct = plan.limit > 0 ? Math.round((plan.usage / plan.limit) * 100) : 0;
-  const over = plan.usage >= plan.limit;
-
-  if (!plan.enabled) {
-    return `<div class="card plan-card" data-action="edit-plan" data-index="${index}">
-      <div class="plan-inner">
-        <div class="plan-top">
-          <div class="plan-id">
-            <div class="plan-badge">${ico(plan.icon)}</div>
-            <div>
-              <div class="plan-name">${plan.title}</div>
-              ${plan.range ? `<div class="plan-sub">${plan.range}</div>` : ""}
-            </div>
-          </div>
-          <button class="switch sm" data-action="toggle-plan" data-index="${index}" role="switch" aria-checked="false" aria-label="toggle"></button>
-        </div>
-        <div class="plan-inactive">
-          <span class="lbl">Inactive</span>
-          <span class="icon-btn" data-action="delete-plan" data-index="${index}" style="display:grid">${ico("trash")}</span>
-        </div>
-      </div>
-    </div>`;
-  }
-
-  return `<div class="card plan-card enabled" data-action="edit-plan" data-index="${index}">
-    <div class="blob" style="width:100px;height:100px;right:-18px;top:-38px"></div>
-    <div class="blob" style="width:60px;height:60px;right:26px;bottom:14px"></div>
-    <div class="plan-inner">
-      <div class="plan-top">
-        <div class="plan-id">
-          <div class="plan-badge">${ico(plan.icon)}</div>
-          <div>
-            <div class="plan-name">${plan.title}</div>
-            ${plan.range ? `<div class="plan-sub">${plan.range}</div>` : ""}
-          </div>
-        </div>
-        <button class="switch on sm" data-action="toggle-plan" data-index="${index}" role="switch" aria-checked="true" aria-label="toggle"></button>
-      </div>
-      <div class="plan-metrics">
-        <div class="plan-usage-line">
-          <div class="plan-usage"><strong>${formatBytes(plan.usage)}</strong><span>/ ${formatBytes(plan.limit)}</span></div>
-          <div class="plan-pct ${over ? "over" : ""}">${pct}%</div>
-        </div>
-        <div class="plan-track"><i class="${over ? "over" : ""}" style="width:${progress * 100}%"></i></div>
-      </div>
-    </div>
-  </div>`;
-}
-
-function appLimitCard(limit, index) {
-  const off = !limit.enabled;
-  const hasWifi = limit.wifiLimit > 0;
-  const hasMobile = limit.mobileLimit > 0;
-  const wifiPct = hasWifi ? Math.min(1, limit.wifiUsed / limit.wifiLimit) : 0;
-  const mobilePct = hasMobile ? Math.min(1, limit.mobileUsed / limit.mobileLimit) : 0;
-  const over = limit.over && limit.enabled && state.firewall;
-
-  return `<div class="card r24 app-limit-card ${off ? "off" : ""}" data-action="edit-app-limit" data-index="${index}">
-    <div class="app-limit-head">
-      <div class="app-icon" style="background:${limit.color};opacity:${off ? 0.5 : 1}">${limit.initial}</div>
-      <div class="app-limit-id">
-        <div class="app-limit-name">${limit.name}</div>
-        ${over ? `<span class="badge-reached ${state.firewall ? "badge-blocked" : ""}">${state.firewall ? "Blocked" : "Limit Reached"}</span>` : ""}
-      </div>
-      <button class="switch sm ${limit.enabled ? "on" : ""}" data-action="toggle-app-limit" data-index="${index}" role="switch" aria-checked="${limit.enabled}" aria-label="toggle"></button>
-    </div>
-    ${limit.enabled ? `
-      ${hasWifi ? `<div class="limit-metric">
-        <div class="limit-metric-head" style="color:var(--secondary)">${ico("wifi")}<span>Wi-Fi</span><span class="val">${formatBytes(limit.wifiUsed)} / ${formatBytes(limit.wifiLimit)}</span></div>
-        <div class="limit-track"><i style="width:${wifiPct * 100}%;background:var(--secondary)"></i></div>
-      </div>` : ""}
-      ${hasMobile ? `<div class="limit-metric">
-        <div class="limit-metric-head" style="color:var(--tertiary)">${ico("mobile")}<span>Mobile</span><span class="val">${formatBytes(limit.mobileUsed)} / ${formatBytes(limit.mobileLimit)}</span></div>
-        <div class="limit-track"><i style="width:${mobilePct * 100}%;background:${mobilePct >= 1 ? "var(--error)" : "var(--tertiary)"}"></i></div>
-      </div>` : ""}
-    ` : ""}
-  </div>`;
-}
-
-function renderLimits() {
-  const plans = state.plans;
-  return `<div class="stack" style="padding-top:6px">
-    <div class="plan-head">
-      <div class="title">System Plans</div>
-      <button class="text-btn" data-action="add-plan">${ico("plus")}Add Plan</button>
-    </div>
-    ${plans.length ? plans.map((p, i) => planCard(p, i)).join("") : `<div class="placeholder-plan" data-action="add-plan">
-      <div class="ph-ico">${ico("plus")}</div>
-      <div class="ph-title">No system plans configured.</div>
-      <div class="ph-sub">Set a device-wide data plan to stay in control.</div>
-    </div>`}
-
-    <div class="plan-head" style="margin-top:6px">
-      <div class="title">App Limits</div>
-      <button class="text-btn" data-action="add-app-limit">${ico("plus")}Add App Limit</button>
-    </div>
-
-    <div class="card r24 firewall-card ${state.firewall ? "on" : ""}">
-      <div class="fw-ico">${ico("security")}</div>
-      <div class="fw-text">
-        <div class="fw-title">Firewall</div>
-        <div class="fw-sub">Blocks internet access when limits are exceeded</div>
-      </div>
-      ${switchEl(state.firewall, "toggle-firewall", "sm")}
-    </div>
-
-    ${state.appLimits.length
-      ? state.appLimits.map((l, i) => appLimitCard(l, i)).join("")
-      : `<div class="placeholder-plan" data-action="add-app-limit">
-          <div class="ph-ico">${ico("apps")}</div>
-          <div class="ph-title">No Restricted Apps</div>
-          <div class="ph-sub">Restrict specific applications from utilizing data in the background.</div>
-        </div>`}
-  </div>`;
-}
-
-/* ---------------- alerts ---------------- */
-
-function alertIcon(a) {
-  if (a.type === "APP_LIMIT") return a.initial;
-  if (a.type === "DAILY_LIMIT" || a.type === "MONTHLY_LIMIT") return a.initial;
-  return a.initial;
-}
-
-function alertCard(a) {
-  const color =
-    a.type === "HIGH_TRAFFIC" ? "var(--primary)" :
-    a.type === "APP_LIMIT" || a.type === "DAILY_LIMIT" || a.type === "MONTHLY_LIMIT" ? "var(--error)" : "var(--secondary)";
-  const icon = a.type === "HIGH_TRAFFIC" ? "bolt" : a.type === "MONTHLY_LIMIT" ? "calendar" : a.type === "DAILY_LIMIT" ? "history" : "block";
-  return `<div class="card r16 alert-card" style="opacity:${a.muted ? 0.62 : 1}">
-    <div class="alert-ico" style="background:color-mix(in srgb, ${color} 10%, transparent);color:${color}">
-      ${ico(icon)}
-    </div>
-    <div class="alert-body">
-      <div class="alert-name">${a.name}</div>
-      <div class="alert-sub">${a.subtitle}</div>
-    </div>
-    <div class="alert-right">
-      <div class="alert-value">${formatBytes(a.value)}</div>
-      <div class="alert-time">${a.time}</div>
-    </div>
-  </div>`;
-}
-
-function renderAlerts() {
-  const cat = state.alertCategory;
-  const list = state.alerts.filter((a) => cat === "ALL" || a.type === cat);
-
-  const pills = state.alertsFiltersOpen
-    ? `<div class="pill-row">${ALERT_CATEGORIES.map(
-        (c) => `<button class="pill ${cat === c.id ? "selected" : ""}" data-action="set-alert-category" data-value="${c.id}">${c.label}</button>`
-      ).join("")}</div>`
-    : `<div style="height:8px"></div>`;
-
-  const emptyTitle =
-    cat === "ALL" ? "No alerts recorded." :
-    cat === "APP_LIMIT" ? "No app limit alerts recorded." :
-    cat === "DAILY_LIMIT" ? "No daily limit alerts recorded." :
-    cat === "MONTHLY_LIMIT" ? "No monthly limit alerts recorded." : "No high traffic alerts recorded.";
-
-  const emptyIcon = cat === "APP_LIMIT" ? "block" : cat === "DAILY_LIMIT" ? "history" : cat === "MONTHLY_LIMIT" ? "calendar" : "bell";
-
-  const body = list.length
-    ? `<div class="stack" style="padding:0 0 110px">${list.map(alertCard).join("")}</div>`
-    : `<div class="empty-state" style="padding-top:56px">
-        <div class="avatar-ico" style="width:120px;height:120px;background:color-mix(in srgb, var(--surface-variant) 55%, transparent);color:color-mix(in srgb, var(--outline) 70%, transparent)">
-          <div style="transform:scale(2.4)">${ico(emptyIcon)}</div>
-        </div>
-        <div style="font-size:22px;font-weight:900;margin-top:20px">${emptyTitle}</div>
-        <div class="muted" style="font-size:13.5px;margin-top:6px">No alert history found.</div>
-      </div>`;
-
-  return `<div>${pills}${body}</div>`;
-}
-
 /* ---------------- settings ---------------- */
 
 function settingsRow({ icon, title, sub, action, sw, danger, attrs = "" }) {
@@ -908,25 +710,13 @@ function renderSettings() {
     }),
   ], 2);
 
-  const alertsGroup = settingsGroup("Alerts & Limits", [
-    settingsRow({
-      icon: "warning", title: "High Data Alerts", sub: "Get notified when apps consume excessive background data",
-      action: "toggle-setting", sw: switchEl(s.highDataAlerts, "toggle-setting", "sm"),
-    }),
-    settingsRow({ icon: "speed", title: "Advanced Settings", sub: "Configure speed and duration limits for alerts", action: "dlg-traffic" }),
-    settingsRow({
-      icon: "security", title: "Firewall", sub: "Blocks internet access when limits are exceeded",
-      action: "toggle-firewall", sw: switchEl(state.firewall, "toggle-firewall", "sm"),
-    }),
-  ], 3);
-
   const support = settingsGroup("Support & Feedback", [
     settingsRow({ icon: "star", title: "Rate ByteMonitor", sub: "Share your experience and help us improve", action: "dlg-rate" }),
     settingsRow({ icon: "share", title: "Share with Friends", sub: "Recommend ByteMonitor to others", action: "act-share" }),
     settingsRow({ icon: "help", title: "Help & Feedback", sub: "Get updates on Telegram or reach out via Email", action: "dlg-help" }),
     settingsRow({ icon: "apps", title: "More Apps", sub: "Explore other apps by the developer", action: "dlg-more-apps" }),
     settingsRow({ icon: "heart", title: "Donate", sub: "Contribute to keeping ByteMonitor ad-free and open source", action: "dlg-donate" }),
-  ], 4);
+  ], 3);
 
   const about = settingsGroup("About", [
     settingsRow({ icon: "description", title: "Privacy Policy", action: "dlg-privacy" }),
@@ -939,10 +729,10 @@ function renderSettings() {
     }),
     settingsRow({ icon: "sync", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
     settingsRow({ icon: "info", title: "Version", sub: "2.4.0 (42)", action: "dlg-version" }),
-  ], 5);
+  ], 4);
 
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
-    ${general}${appearance}${notifications}${alertsGroup}${support}${about}
+    ${general}${appearance}${notifications}${support}${about}
     <div class="version-block">
       <div class="logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
       <div class="v">ByteMonitor 2.4.0</div>
@@ -1204,7 +994,7 @@ const DIALOGS = {
   }),
   "dlg-reset-day": () => optionsDialog({
     title: "Select Reset Day of Month",
-    body: "All monthly data usage and limit notifications will start counting from this day of the month.",
+    body: "All monthly data usage will start counting from this day of the month.",
     options: [1, 5, 10, 15, 20, 25, 28].map((d) => ({ label: `Day ${d}` })),
     selected: [1, 5, 10, 15, 20, 25, 28].indexOf(state.settings.resetDay),
     action: "pick-reset-day",
@@ -1233,14 +1023,12 @@ const DIALOGS = {
     selected: ["Speed Only", "Daily Stats Only", "Speed & Daily Stats"].indexOf(state.settings.notificationContent),
     action: "pick-notif-content",
   }),
-  "dlg-traffic": () => infoDialog("High Data Alert Settings",
-    "Trigger Speed: 10 MB/s\nDuration Above Speed: 30 Secs\nTime Between Alerts: 15 Mins\nReset Speed: 2 MB/s\nDuration Below Reset Speed: 1 Min\n\nAlerts fire only while monitoring is enabled."),
   "dlg-privacy": () => infoDialog("Privacy Policy",
-    "Effective Date: April 29, 2026\n\nByteMonitor monitors your device's network speeds and data usage (Wi-Fi and cellular) to help you stay in control of your internet. All monitoring, data usage calculations, and blocking actions are performed locally on your device. We do not collect, store, or transmit any personal data, including browsing history, network traffic content, IP address, or any personally identifiable information.\n\nRequired permissions\n• Usage Access — used to calculate download/upload speeds and track per-app usage.\n• Foreground Service — keeps monitoring running in the background.\n• VPN Service (local) — manages internet access for apps that exceed their limits. 100% local; traffic never leaves your device.\n\nContact: support.godbeast@gmail.com"),
+    "Effective Date: April 29, 2026\n\nByteMonitor monitors your device's network speeds and data usage (Wi-Fi and cellular) to help you stay in control of your internet. All monitoring and data usage calculations are performed locally on your device. We do not collect, store, or transmit any personal data, including browsing history, network traffic content, IP address, or any personally identifiable information.\n\nRequired permissions\n• Usage Access — used to calculate download/upload speeds and track per-app usage.\n• Foreground Service — keeps monitoring running in the background."),
   "dlg-terms": () => infoDialog("Terms and Conditions",
     "1. Acceptance of Terms\nBy using ByteMonitor, you agree to these terms. If you do not agree, please do not use the app.\n\n2. Service Disclaimer\nByteMonitor provides network statistics for informational purposes. Speed measurements and data usage calculations are estimates and may vary from your ISP's official billing records.\n\n3. Battery and Performance\nThis app runs a background service to monitor network traffic and may have a minor impact on battery life.\n\n4. Limitation of Liability\nWe are not responsible for any data overages, loss of data, or device issues resulting from the use of this application."),
   "dlg-licenses": () => infoDialog("Open Source Licenses",
-    "• Jetpack Compose — Apache License 2.0\n• Kotlin Coroutines — Apache License 2.0\n• Android Jetpack (Room, DataStore, Lifecycle) — Apache License 2.0\n• Material Components for Android — Apache License 2.0\n• Kotlin Standard Library — Apache License 2.0\n\nThis software is provided \"as is\" without warranty of any kind."),
+    "• Jetpack Compose — Apache License 2.0\n• Kotlin Coroutines — Apache License 2.0\n• Android Jetpack (DataStore, Lifecycle) — Apache License 2.0\n• Material Components for Android — Apache License 2.0\n• Kotlin Standard Library — Apache License 2.0\n\nThis software is provided \"as is\" without warranty of any kind."),
   "dlg-help": () => optionsDialog({
     title: "Help & Feedback",
     options: [
@@ -1287,86 +1075,6 @@ const DIALOGS = {
     selected: 2,
     action: "pick-widget-interval",
   }),
-  "dlg-add-plan": () => {
-    const available = AVAILABLE_PLAN_TYPES.filter((t) => !state.plans.some((p) => p.id === t.id));
-    if (!available.length) {
-      infoDialog("System Plans", "Every system plan is already configured. Open an existing plan to adjust its limit.");
-      return;
-    }
-    optionsDialog({
-      title: "Choose Limit Type",
-      body: "Set a device-wide data plan to stay in control.",
-      options: available.map((t) => ({ label: t.title, icon: t.icon })),
-      selected: -1,
-      action: "pick-plan",
-      actions: `<button data-action="close-dialog">Cancel</button>`,
-    });
-    state.dialogPick = (i) => {
-      const t = available[i];
-      state.plans.push({
-        id: t.id, title: t.title.replace(" Limit", ""), icon: t.icon, isWifi: t.isWifi,
-        limit: t.limit, usage: t.usage, enabled: true, period: t.period, range: t.range,
-      });
-      closeDialog();
-      render();
-      toast(`${t.title} added`);
-    };
-  },
-  "dlg-add-app-limit": () => {
-    const pool = ["WhatsApp", "Telegram", "Google Maps", "Gmail", "Netflix", "UC Browser"];
-    const existing = new Set(state.appLimits.map((l) => l.name));
-    const available = pool.filter((n) => !existing.has(n));
-    const colors = { WhatsApp: "#25D366", Telegram: "#229ED9", "Google Maps": "#EA4335", Gmail: "#EA4335", Netflix: "#E50914", "UC Browser": "#FF6A00" };
-    if (!available.length) {
-      infoDialog("App Limits", "All suggested apps already have a limit. Delete one to add it again.");
-      return;
-    }
-    optionsDialog({
-      title: "Select Application",
-      body: "Add an application to start managing its data usage.",
-      options: available.map((n) => ({ label: n, icon: "apps" })),
-      selected: -1,
-      action: "pick-app-limit",
-      actions: `<button data-action="close-dialog">Cancel</button>`,
-    });
-    state.dialogPick = (i) => {
-      const name = available[i];
-      state.appLimits.push({
-        name, initial: name[0], color: colors[name] || "#607D8B", enabled: true,
-        wifiLimit: 500 * MB, wifiUsed: 120 * MB, mobileLimit: 250 * MB, mobileUsed: 40 * MB, over: false,
-      });
-      closeDialog();
-      render();
-      toast(`Limit added for ${name}`);
-    };
-  },
-  "dlg-clear-history": () => confirmDialog({
-    title: "Clear History",
-    body: "Are you sure you want to permanently clear your alert history?",
-    confirm: "Delete",
-    danger: true,
-    action: "confirm-clear-history",
-  }),
-  "dlg-delete-plan": () => {
-    const plan = state.plans[state.dialogData];
-    confirmDialog({
-      title: "Delete Plan",
-      body: `Are you sure you want to remove the limit for ${plan.title}?`,
-      confirm: "Delete",
-      danger: true,
-      action: "confirm-delete-plan",
-    });
-  },
-  "dlg-edit-app-limit": () => {
-    const limit = state.appLimits[state.dialogData];
-    openDialog(`<div class="dialog-title">Edit App Limit</div>
-      <div class="dialog-body">${limit.name} · Wi-Fi ${formatBytes(limit.wifiUsed)} of ${formatBytes(limit.wifiLimit)} · Mobile ${formatBytes(limit.mobileUsed)} of ${formatBytes(limit.mobileLimit)}</div>
-      <div class="dialog-options">
-        <button class="dialog-option" data-action="toggle-app-limit-dialog">${ico(limit.enabled ? "close" : "check")}<span>${limit.enabled ? "Disable limit" : "Enable limit"}</span></button>
-        <button class="dialog-option" data-action="delete-app-limit">${ico("trash")}<span>Remove limit</span></button>
-      </div>
-      <div class="dialog-actions"><button data-action="close-dialog">Cancel</button></div>`);
-  },
   "dlg-date": () => optionsDialog({
     title: "Select Date",
     options: [
@@ -1387,8 +1095,6 @@ function screenHTML() {
   switch (state.tab) {
     case "home": return renderHome();
     case "usage": return renderUsage();
-    case "limits": return renderLimits();
-    case "alerts": return renderAlerts();
     case "settings": return renderSettings();
     default: return renderHome();
   }
@@ -1407,11 +1113,6 @@ function render() {
   $("#screen").innerHTML = screenHTML();
   $("#fabHost").innerHTML = "";
 
-  // alerts FAB needs a fresh host after rendering the screen
-  if (state.tab === "alerts" && state.route === null && state.onboardingDone) {
-    renderAlertsFab();
-  }
-
   if (!state.lastKey || state.lastKey !== key) {
     $("#screen").classList.remove("screen-enter");
     void $("#screen").offsetWidth;
@@ -1423,11 +1124,6 @@ function render() {
 
   renderOverlay();
   state.lastKey = key;
-}
-
-function renderAlertsFab() {
-  if (!state.alerts.length) return;
-  $("#fabHost").innerHTML = `<button class="fab" data-action="clear-history" aria-label="Clear History">${ico("trash")}</button>`;
 }
 
 function renderOverlay() {
@@ -1640,87 +1336,6 @@ function handleAction(action, el) {
       render();
       break;
 
-    /* plans */
-    case "toggle-plan": {
-      const p = state.plans[idx];
-      p.enabled = !p.enabled;
-      render();
-      break;
-    }
-    case "delete-plan": {
-      state.dialogData = idx;
-      DIALOGS["dlg-delete-plan"]();
-      break;
-    }
-    case "confirm-delete-plan": {
-      state.plans.splice(state.dialogData, 1);
-      closeDialog();
-      render();
-      toast("Plan removed");
-      break;
-    }
-    case "edit-plan":
-      toast("Plan editor is part of the native app");
-      break;
-    case "add-plan":
-      DIALOGS["dlg-add-plan"]();
-      break;
-    case "add-app-limit":
-      DIALOGS["dlg-add-app-limit"]();
-      break;
-    case "pick-plan":
-    case "pick-app-limit":
-      if (state.dialogPick) state.dialogPick(Number(el.dataset.index));
-      break;
-    case "toggle-app-limit": {
-      const l = state.appLimits[idx];
-      l.enabled = !l.enabled;
-      render();
-      break;
-    }
-    case "edit-app-limit":
-      state.dialogData = idx;
-      DIALOGS["dlg-edit-app-limit"]();
-      break;
-    case "toggle-app-limit-dialog": {
-      const l = state.appLimits[state.dialogData];
-      l.enabled = !l.enabled;
-      closeDialog();
-      render();
-      break;
-    }
-    case "delete-app-limit": {
-      state.appLimits.splice(state.dialogData, 1);
-      closeDialog();
-      render();
-      toast("App limit removed");
-      break;
-    }
-    case "toggle-firewall":
-      state.firewall = !state.firewall;
-      render();
-      toast(state.firewall ? "Firewall enabled" : "Firewall disabled");
-      break;
-
-    /* alerts */
-    case "toggle-alert-filters":
-      state.alertsFiltersOpen = !state.alertsFiltersOpen;
-      render();
-      break;
-    case "set-alert-category":
-      state.alertCategory = el.dataset.value;
-      render();
-      break;
-    case "clear-history":
-      DIALOGS["dlg-clear-history"]();
-      break;
-    case "confirm-clear-history":
-      state.alerts = [];
-      closeDialog();
-      render();
-      toast("Alert history cleared");
-      break;
-
     /* settings */
     case "toggle-setting": {
       const row = el.closest(".settings-row");
@@ -1731,7 +1346,6 @@ function handleAction(action, el) {
       else if (title.includes("Show Notification")) state.settings.showNotification = !state.settings.showNotification;
       else if (title.includes("High Priority")) state.settings.highPriority = !state.settings.highPriority;
       else if (title.includes("Hide When Offline")) state.settings.hideOffline = !state.settings.hideOffline;
-      else if (title.includes("High Data Alerts")) state.settings.highDataAlerts = !state.settings.highDataAlerts;
       else if (title.includes("Auto Update")) state.settings.autoUpdate = !state.settings.autoUpdate;
       render();
       break;

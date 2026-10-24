@@ -5,11 +5,7 @@
     <string name="title_app_usage">Uygulama Kullanımı</string>
     <string name="title_settings">Ayarlar</string>
     <string name="title_home">Ana Sayfa</string>
-    <string name="title_limits">Plan Limitleri</string>
-    <string name="title_alerts">Uyarı Geçmişi</string>
     <string name="label_usage">Kullanım</string>
-    <string name="label_plans">Planlar</string>
-    <string name="label_alerts">Uyarılar</string>
 
     <!-- Accessibility Descriptions -->
     <string name="cd_back">Geri git</string>
@@ -90,7 +86,7 @@
     <string name="settings_monthly_reset_day">Aylık Sıfırlama Günü</string>
     <string name="settings_monthly_reset_day_desc">Fatura döngüsü ayın %d. gününde sıfırlanır</string>
     <string name="dialog_reset_day_title">Ayın Sıfırlama Gününü Seçin</string>
-    <string name="msg_reset_day_explanation">Tüm aylık veri kullanımı ve limit bildirimleri ayın bu gününden itibaren sayılmaya başlar.</string>
+    <string name="msg_reset_day_explanation">Tüm aylık veri kullanımı ayın bu gününden itibaren sayılmaya başlar.</string>
 
     <!-- Settings: Notifications & Status Bar -->
     <string name="settings_section_notifications">Bildirimler &amp; Durum Çubuğu</string>
@@ -110,16 +106,6 @@
     <string name="settings_widget_show_speed_desc">Araç takımında gerçek zamanlı indirme ve yükleme hızlarını gösterin</string>
     <string name="settings_widget_usage_type">Araç Takımı Kullanım Görünümü</string>
 
-    <!-- Settings: Alerts & Limits -->
-    <string name="settings_section_alerts">Uyarılar &amp; Limitler</string>
-    <string name="settings_data_alerts">Yüksek Veri Uyarıları</string>
-    <string name="settings_data_alerts_desc">Uygulamalar arka planda aşırı veri tükettiğinde bildirim alın</string>
-    <string name="settings_mobile_limit">Mobil Veri Limiti</string>
-    <string name="settings_wifi_limit">Wi-Fi Veri Limiti</string>
-
-    <string name="label_plan_duration">Plan Süresi</string>
-    <string name="msg_alert_muted">Uyarı Sessize Alındı</string>
-    <string name="title_select_plan_type">Plan Türünü Seçin</string>
     <string name="settings_indicator_size">Simge Boyutu</string>
 
     <!-- Settings: Appearance -->
@@ -213,24 +199,11 @@
     <string name="settings_terms_conditions">Şartlar &amp; Koşullar</string>
     <string name="settings_licenses">Açık Kaynak Lisansları</string>
 
-    <!-- Alerts History -->
-    <string name="msg_no_alerts_history">Uyarı geçmişi bulunamadı.</string>
-    <string name="btn_clear_history">Geçmişi Temizle</string>
-    <string name="msg_confirm_clear_history">Uyarı geçmişinizi kalıcı olarak silmek istediğinizden emin misiniz?</string>
-
     <!-- Code Strings -->
     <string name="label_advanced_settings">Gelişmiş Ayarlar</string>
-    <string name="title_mute_app">%s Sessize Al</string>
-    <string name="desc_mute_app">Bu uygulama için yüksek veri uyarıları almayı durdurun.</string>
-    <string name="btn_mute">Sessize Al</string>
     <string name="title_whats_new">Neler Yeni</string>
     <string name="desc_whats_new">En son özellikleri ve iyileştirmeleri inceleyin.</string>
     <string name="btn_done">Tamamlandı</string>
-    <string name="title_vpn_disclosure">Uygulama Engellemeyi Etkinleştir</string>
-    <string name="desc_vpn_disclosure">ByteMonitor, limitlerini aşan uygulamaların internet erişimini yönetmek için yerel bir VPN kullanır.</string>
-    <string name="msg_vpn_feature_local">%100 Yerel: Trafiğiniz asla cihazınızdan dışarı çıkmaz.</string>
-    <string name="msg_vpn_feature_privacy">Önce Gizlilik: Verilerinizi asla toplamıyoruz veya izlemiyoruz.</string>
-    <string name="msg_vpn_feature_focused">Hedefli: Yalnızca sınırlamayı seçtiğiniz uygulamaları etkiler.</string>
     <string name="btn_not_now">Şimdi Değil</string>
     <string name="btn_continue">Devam Et</string>
     <string name="title_custom_color">Rengi Özelleştir</string>
@@ -247,89 +220,14 @@
     <string name="desc_battery_optimization">Hız izleyicinin arka planda çalışmasını sağlamak için gereklidir.</string>
     <string name="label_granted">İzin Verildi</string>
     <string name="btn_grant">İzin Ver</string>
-    <string name="title_traffic_settings">Yüksek Veri Uyarısı Ayarları</string>
-    <string name="label_speed_threshold">Tetikleme Hızı</string>
-    <string name="desc_speed_threshold">Ağ hızı bu sınırı aştığında uyarı tetiklenir.</string>
-    <string name="label_time_above_threshold">Hız Üzerindeki Süre</string>
-    <string name="desc_time_above_threshold">Bildirim gönderilmeden önce hızın bu sınırın üzerinde kalması gereken süre.</string>
-    <string name="label_alert_cooldown">Uyarılar Arası Süre</string>
-    <string name="desc_alert_cooldown">Başka bir uyarı gönderilmeden önce beklenecek minimum süre.</string>
-    <string name="label_reset_speed_threshold">Sıfırlama Hızı</string>
-    <string name="desc_reset_speed_threshold">Hız bu seviyenin altına düştüğünde uyarı sistemi sıfırlanır.</string>
-    <string name="label_time_below_reset">Sıfırlama Hızı Altındaki Süre</string>
-    <string name="desc_time_below_reset">Uyarının temizlenmesi için hızın sıfırlama seviyesinin altında kalması gereken süre.</string>
-    <string name="btn_save_config">Kaydet</string>
-    <string name="label_app_limits">Uygulama Limitleri</string>
     <string name="filter_all">Tümü</string>
-    <string name="label_daily_limits">Günlük Limitler</string>
-    <string name="label_monthly_limits">Aylık Limitler</string>
-    <string name="label_high_traffic">Yüksek Trafik</string>
-    <string name="msg_no_alerts_all">Kayıtlı uyarı yok.</string>
-    <string name="msg_no_alerts_app">Kayıtlı uygulama limiti uyarısı yok.</string>
-    <string name="msg_no_alerts_daily">Kayıtlı günlük limit uyarısı yok.</string>
-    <string name="msg_no_alerts_monthly">Kayıtlı aylık limit uyarısı yok.</string>
-    <string name="msg_no_alerts_traffic">Kayıtlı yüksek trafik uyarısı yok.</string>
-    <string name="label_app_limit_reached">Uygulama Limitine Ulaşıldı</string>
-    <string name="label_daily_limit_reached">Günlük Limite Ulaşıldı</string>
-    <string name="label_monthly_limit_reached">Aylık Limite Ulaşıldı</string>
-    <string name="label_custom_limit_reached">Özel Limite Ulaşıldı</string>
-    <string name="label_start_date_select">Başlangıç Tarihi: %s</string>
-    <string name="label_end_date_select">Bitiş Tarihi: %s</string>
-    <string name="msg_invalid_date_range">Bitiş Tarihi Başlangıç Tarihinde veya sonrasında olmalıdır</string>
-    <string name="label_trigger_speed_header">TETİKLEME HIZI</string>
-    <string name="label_limit_set_header">AYARLANAN LİMİT</string>
-    <string name="label_usage_recorded_header">KAYDEDİLEN KULLANIM</string>
-    <string name="msg_no_app_limits">Yapılandırılmış uygulama limiti yok.</string>
-    <string name="desc_restrict_app_subtitle">Veri kullanımını yönetmeye başlamak için bir uygulama ekleyin.</string>
-    <string name="cd_add_app_limit">Uygulama limiti ekle</string>
-    <string name="label_block_apps">Güvenlik Duvarı</string>
-    <string name="desc_block_apps">Limitler aşıldığında internet erişimini engeller</string>
-    <string name="msg_firewall_enabled">Güvenlik duvarı etkinleştirildi</string>
-    <string name="msg_firewall_disabled">Güvenlik duvarı devre dışı bırakıldı</string>
-    <string name="title_edit_app_limit">Uygulama Limitini Düzenle</string>
-    <string name="btn_create_app_limit">Limit Oluştur</string>
-    <string name="label_app_limit_selection">Uygulama Limiti</string>
-    <string name="desc_app_limit_selection">Belirli bir uygulama için kısıtlamalar ayarlayın</string>
-    <string name="title_delete_limit">Limiti Sil</string>
-    <string name="msg_confirm_delete_limit">%s için limiti kaldırmak istediğinizden emin misiniz?</string>
-    <string name="msg_no_apps_found">Uygulama bulunamadı.</string>
-    <string name="placeholder_search_apps">Uygulamalarda Ara</string>
-    <string name="title_select_application">Uygulama Seçin</string>
-    <string name="title_configure_limit">Limiti Yapılandır</string>
-    <string name="title_general_limits">Sistem Planları</string>
-    <string name="btn_add_plan">Plan Ekle</string>
-    <string name="btn_add_app_limit">Uygulama Limiti Ekle</string>
-    <string name="msg_no_restricted_apps">Kısıtlanmış Uygulama Yok</string>
-    <string name="desc_restrict_app_placeholder">Belirli uygulamaların arka planda veri kullanmasını kısıtlayın.</string>
-    <string name="label_inactive">Pasif</string>
-    <string name="cd_delete_plan">Planı Sil</string>
-    <string name="label_configure_network_plan">Ağ Planını Yapılandır</string>
-    <string name="desc_prevent_overages">Ağ kullanımı aşımlarını önleyin.</string>
-    <string name="msg_no_general_limits">Yapılandırılmış sistem planı yok.</string>
-    <string name="desc_add_general_limit_subtitle">Kontrolü elinizde tutmak için cihaz genelinde bir veri planı ayarlayın.</string>
-    <string name="label_general_limit_selection">Sistem Planı</string>
-    <string name="desc_general_limit_selection">Cihaz genelinde günlük veri limitlerini yapılandırın</string>
-    <string name="title_choose_limit_type">Limit Türünü Seçin</string>
 
     <!-- Notification Strings -->
     <string name="status_not_supported">Hız izleme bu cihazda desteklenmiyor</string>
     <string name="channel_speed_monitor_name">Hız İzleyici</string>
     <string name="channel_speed_monitor_desc">Gerçek zamanlı ağ hızı göstergeleri</string>
-    <string name="channel_usage_alerts_name">Yüksek Veri Uyarıları</string>
-    <string name="channel_usage_alerts_desc">Veri limiti eşikleri için bildirimler</string>
-    <string name="notification_high_usage_app_msg">%1$s önemli miktarda veri tüketiyor: %2$s (%3$s kullanıldı).</string>
-    <string name="notification_high_usage_title">Yüksek Veri Kullanımı</string>
-    <string name="notification_summary_title">Yüksek Veri Uyarıları</string>
-    <string name="notification_summary_msg">Yüksek veri uyarı geçmişinizi görüntülemek için dokunun.</string>
-    <string name="notification_summary_text">ByteMonitor Uyarıları</string>
-    <string name="notification_app_limit_msg">%1$s, %2$s veri limitine ulaştı.</string>
-    <string name="notification_app_limit_title">%s Limitine Ulaşıldı</string>
-    <string name="msg_reached_limit">%1$s %2$s limitine ulaştınız (%3$s tüketildi).</string>
-    <string name="btn_silence">Sessize Al</string>
 
     <!-- Badges -->
-    <string name="badge_limit_reached">Limite Ulaşıldı</string>
-    <string name="badge_blocked">Engellendi</string>
 
     <!-- App Review Dialog -->
     <string name="review_dialog_title">ByteMonitor Hoşunuza Gitti mi?</string>
@@ -345,41 +243,10 @@
     <string name="review_play_store_description">Google Play\'de kısa bir inceleme yazabilirseniz çok seviniriz. Gerçekten çok yardımcı olur!</string>
     <string name="review_toast_feedback_submitted">Geri bildirim başarıyla gönderildi. Teşekkür ederiz!</string>
 
-    <string name="label_network_type">Ağ Türü</string>
-    <string name="label_limit_period">Limit Dönemi</string>
-    <string name="label_daily_wifi">Günlük Wi-Fi</string>
-    <string name="label_daily_mobile">Günlük Mobil</string>
-    <string name="label_monthly_wifi">Aylık Wi-Fi</string>
-    <string name="label_monthly_mobile">Aylık Mobil</string>
-    <string name="label_custom_wifi">Özel Wi-Fi</string>
-    <string name="label_custom_mobile">Özel Mobil</string>
-    <string name="settings_traffic_threshold_subtitle">Uyarılar için hız ve süre limitlerini yapılandırın</string>
-    <string name="whats_new_custom_limits_title">Özel Tarih Aralığı Limitleri</string>
-    <string name="whats_new_custom_limits_desc">Artık hem Mobil hem de Wi-Fi ağlarında belirli tarih aralıkları için veri limitleri ayarlayabilirsiniz.</string>
     <string name="whats_new_reset_day_title">Aylık Sıfırlama Günü</string>
     <string name="whats_new_reset_day_desc">Özel fatura döngüleri desteği. Kullanımınızın sıfırlanması için ayın belirli bir gününü seçin.</string>
 
-    <string name="label_daily_wifi_limit">Günlük Wi-Fi Limiti</string>
-    <string name="label_monthly_wifi_limit">Aylık Wi-Fi Limiti</string>
-    <string name="label_daily_mobile_limit">Günlük Mobil Limit</string>
-    <string name="label_monthly_mobile_limit">Aylık Mobil Limit</string>
-    <string name="label_custom_wifi_limit">Özel Wi-Fi Limiti</string>
-    <string name="label_custom_mobile_limit">Özel Mobil Limit</string>
     <string name="label_unknown">Bilinmeyen</string>
-    <string name="desc_configure_limit_format">%1$s planınız için limiti yapılandırın.</string>
-    <string name="label_select_date">Tarih Seçin</string>
-    <string name="btn_configure">Yapılandır</string>
-    <string name="label_selected_count">%1$d seçildi</string>
-    <string name="label_app_limits_pending">Bekleyen uygulama limitleri</string>
-    <string name="cd_clear_selection">Seçimi Temizle</string>
-    <string name="title_configure_limits">Limitleri Yapılandır</string>
-    <string name="desc_configure_limits_count">%1$d seçilen uygulama için limitleri yapılandırın.</string>
-    <string name="title_global_settings">Genel Ayarlar</string>
-    <string name="desc_global_settings_subtitle">Tüm seçili uygulamalar için temel ağ türünü ve dönemini ayarlayın.</string>
-    <string name="title_default_limits">Varsayılan Limitler (Hızlı Doldur)</string>
-    <string name="desc_default_limits_subtitle">Bunları ayarlamak aşağıdaki tüm uygulama düzenleyicilerini otomatik doldurur.</string>
-    <string name="title_individual_app_limits">Bireysel Uygulama Limitleri</string>
-    <string name="desc_individual_app_limits_subtitle">Her uygulama için ağ türlerini, dönemlerini veya limit değerlerini özelleştirin.</string>
 
     <!-- Widgets Screen -->
     <string name="title_homescreen_widgets">Ana Ekran Araç Takımları</string>
@@ -394,13 +261,7 @@
     <string name="title_todays_data_widget">Bugünün Veri Araç Takımı</string>
     <string name="desc_todays_data_size">2x2 Dairesel İlerleme</string>
     <string name="label_todays_data_caps">BUGÜNÜN VERİSİ</string>
-    <string name="title_daily_limit_widget">Günlük Ağ Limiti Araç Takımı</string>
     <string name="desc_detailed_status_size">4x2 Detaylı Durum</string>
-    <string name="label_daily_limit_caps">GÜNLÜK AĞ LİMİTİ</string>
-    <string name="title_monthly_limit_widget">Aylık Ağ Limiti Araç Takımı</string>
-    <string name="label_monthly_limit_caps">AYLIK AĞ LİMİTİ</string>
-    <string name="title_custom_limit_widget">Özel Ağ Limiti Araç Takımı</string>
-    <string name="label_custom_limit_caps">ÖZEL AĞ LİMİTİ</string>
     <string name="title_speed_monitor_widget">Hız İzleyici Araç Takımı</string>
     <string name="desc_live_graphs_size">4x2 Canlı Grafikler</string>
     <string name="label_speed_monitor_caps">HIZ İZLEYİCİ</string>
@@ -441,16 +302,13 @@
     <string name="cd_switch_to_picker_mode">Seçici moduna geç</string>
     <string name="msg_billing_service_not_ready">Faturalandırma servisi hazır değil. Birazdan tekrar deneyin.</string>
     <string name="msg_billing_error_format">Google Play Faturalandırma hatası (Kod: %1$s)</string>
-    <string name="vpn_session_name">ByteMonitor Engelleme</string>
     <string name="msg_product_details_not_found">Ürün detayları bulunamadı. Uygulamanın Google Play\'den yüklendiğinden emin olun.</string>
-    <string name="widget_title_network_limit">Ağ Limiti</string>
     <string name="widget_title_speed_monitor">Hız İzleyici</string>
     <string name="widget_title_todays_data">Bugünün Verisi</string>
     <string name="desc_download_speed_graph">İndirme Hızı Grafiği</string>
     <string name="desc_upload_speed_graph">Yükleme Hızı Grafiği</string>
     <string name="cd_previous">Önceki</string>
     <string name="cd_next">Sonraki</string>
-    <string name="label_limit_prefix">Limit: %1$s</string>
     <string name="unit_secs">Sn</string>
     <string name="unit_mins">Dak</string>
     <string name="unit_hours">Saat</string>

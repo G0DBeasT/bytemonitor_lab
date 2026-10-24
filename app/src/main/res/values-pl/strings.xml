@@ -5,11 +5,7 @@
     <string name="title_app_usage">Zużycie aplikacji</string>
     <string name="title_settings">Ustawienia</string>
     <string name="title_home">Główna</string>
-    <string name="title_limits">Limity planu</string>
-    <string name="title_alerts">Historia alertów</string>
     <string name="label_usage">Zużycie</string>
-    <string name="label_plans">Plany</string>
-    <string name="label_alerts">Alerty</string>
 
     <!-- Accessibility Descriptions -->
     <string name="cd_back">Wstecz</string>
@@ -90,7 +86,7 @@
     <string name="settings_monthly_reset_day">Dzień miesięcznego resetu</string>
     <string name="settings_monthly_reset_day_desc">Cykl rozliczeniowy resetuje się %d. dnia miesiąca</string>
     <string name="dialog_reset_day_title">Wybierz dzień resetu w miesiącu</string>
-    <string name="msg_reset_day_explanation">Wszystkie miesięczne dane i powiadomienia o limitach będą naliczane od tego dnia miesiąca.</string>
+    <string name="msg_reset_day_explanation">Wszystkie miesięczne zużycie danych będzie liczone od tego dnia miesiąca.</string>
 
     <!-- Settings: Notifications & Status Bar -->
     <string name="settings_section_notifications">Powiadomienia i pasek stanu</string>
@@ -110,16 +106,6 @@
     <string name="settings_widget_show_speed_desc">Wyświetlaj prędkość pobierania i wysyłania na widżecie</string>
     <string name="settings_widget_usage_type">Wyświetlanie zużycia na widżecie</string>
 
-    <!-- Settings: Alerts & Limits -->
-    <string name="settings_section_alerts">Alerty i limity</string>
-    <string name="settings_data_alerts">Alerty wysokiego zużycia</string>
-    <string name="settings_data_alerts_desc">Otrzymuj powiadomienia, gdy aplikacje zużywają zbyt dużo danych w tle</string>
-    <string name="settings_mobile_limit">Limit danych komórkowych</string>
-    <string name="settings_wifi_limit">Limit danych Wi-Fi</string>
-
-    <string name="label_plan_duration">Czas trwania planu</string>
-    <string name="msg_alert_muted">Alert wyciszony</string>
-    <string name="title_select_plan_type">Wybierz typ planu</string>
     <string name="settings_indicator_size">Rozmiar ikony</string>
 
     <!-- Settings: Appearance -->
@@ -213,24 +199,11 @@
     <string name="settings_terms_conditions">Regulamin i warunki</string>
     <string name="settings_licenses">Licencje open source</string>
 
-    <!-- Alerts History -->
-    <string name="msg_no_alerts_history">Brak historii alertów.</string>
-    <string name="btn_clear_history">Wyczyść historię</string>
-    <string name="msg_confirm_clear_history">Czy na pewno chcesz trwale usunąć historię alertów?</string>
-
     <!-- Code Strings -->
     <string name="label_advanced_settings">Ustawienia zaawansowane</string>
-    <string name="title_mute_app">Wycisz %s</string>
-    <string name="desc_mute_app">Przestań otrzymywać alerty o wysokim zużyciu danych dla tej aplikacji.</string>
-    <string name="btn_mute">Wycisz</string>
     <string name="title_whats_new">Co nowego</string>
     <string name="desc_whats_new">Zobacz najnowsze funkcje i ulepszenia.</string>
     <string name="btn_done">Gotowe</string>
-    <string name="title_vpn_disclosure">Włącz blokowanie aplikacji</string>
-    <string name="desc_vpn_disclosure">ByteMonitor używa lokalnego VPN do zarządzania dostępem do Internetu dla aplikacji przekraczających limity.</string>
-    <string name="msg_vpn_feature_local">100% lokalnie: Twój ruch nigdy nie opuszcza urządzenia.</string>
-    <string name="msg_vpn_feature_privacy">Prywatność przede wszystkim: Nie zbieramy ani nie śledzimy Twoich danych.</string>
-    <string name="msg_vpn_feature_focused">Precyzyjne: Wpływa tylko na aplikacje wybrana przez Ciebie.</string>
     <string name="btn_not_now">Nie teraz</string>
     <string name="btn_continue">Kontynuuj</string>
     <string name="title_custom_color">Dostosuj kolor</string>
@@ -247,89 +220,14 @@
     <string name="desc_battery_optimization">Wymagane do utrzymania monitora prędkości działającego w tle.</string>
     <string name="label_granted">Przyznano</string>
     <string name="btn_grant">Przyznaj</string>
-    <string name="title_traffic_settings">Ustawienia alertów wysokiego zużycia</string>
-    <string name="label_speed_threshold">Prędkość aktywacji</string>
-    <string name="desc_speed_threshold">Alert jest wyzwalany, gdy prędkość sieci przekroczy ten limit.</string>
-    <string name="label_time_above_threshold">Czas utrzymywania prędkości</string>
-    <string name="desc_time_above_threshold">Prędkość musi utrzymywać się powyżej limitu przez ten czas przed powiadomieniem.</string>
-    <string name="label_alert_cooldown">Czas między alertami</string>
-    <string name="desc_alert_cooldown">Minimalny czas oczekiwania przed wysłaniem kolejnego alertu.</string>
-    <string name="label_reset_speed_threshold">Prędkość resetowania</string>
-    <string name="desc_reset_speed_threshold">System alertów resetuje się, gdy prędkość spadnie poniżej tego poziomu.</string>
-    <string name="label_time_below_reset">Czas poniżej prędkości resetu</string>
-    <string name="desc_time_below_reset">Prędkość musi pozostać poniżej poziomu resetu przez ten czas, aby wyczyścić alert.</string>
-    <string name="btn_save_config">Zapisz</string>
-    <string name="label_app_limits">Limity aplikacji</string>
     <string name="filter_all">Wszystkie</string>
-    <string name="label_daily_limits">Limity dzienne</string>
-    <string name="label_monthly_limits">Limity miesięczne</string>
-    <string name="label_high_traffic">Wysoki ruch</string>
-    <string name="msg_no_alerts_all">Brak zarejestrowanych alertów.</string>
-    <string name="msg_no_alerts_app">Brak alertów limitów aplikacji.</string>
-    <string name="msg_no_alerts_daily">Brak alertów limitów dziennych.</string>
-    <string name="msg_no_alerts_monthly">Brak alertów limitów miesięcznych.</string>
-    <string name="msg_no_alerts_traffic">Brak alertów wysokiego ruchu.</string>
-    <string name="label_app_limit_reached">Osiągnięto limit aplikacji</string>
-    <string name="label_daily_limit_reached">Osiągnięto limit dzienny</string>
-    <string name="label_monthly_limit_reached">Osiągnięto limit miesięczny</string>
-    <string name="label_custom_limit_reached">Osiągnięto limit niestandardowy</string>
-    <string name="label_start_date_select">Data początkowa: %s</string>
-    <string name="label_end_date_select">Data końcowa: %s</string>
-    <string name="msg_invalid_date_range">Data końcowa musi być równa lub późniejsza niż data początkowa</string>
-    <string name="label_trigger_speed_header">PRĘDKOŚĆ AKTYWACJI</string>
-    <string name="label_limit_set_header">USTAWIONY LIMIT</string>
-    <string name="label_usage_recorded_header">ZAREJESTROWANE ZUŻYCIE</string>
-    <string name="msg_no_app_limits">Brak skonfigurowanych limitów aplikacji.</string>
-    <string name="desc_restrict_app_subtitle">Dodaj aplikację, aby zacząć zarządzać jej zużyciem danych.</string>
-    <string name="cd_add_app_limit">Dodaj limit aplikacji</string>
-    <string name="label_block_apps">Zapora sieciowa (Firewall)</string>
-    <string name="desc_block_apps">Blokuje dostęp do Internetu po przekroczeniu limitów</string>
-    <string name="msg_firewall_enabled">Zapora sieciowa włączona</string>
-    <string name="msg_firewall_disabled">Zapora sieciowa wyłączona</string>
-    <string name="title_edit_app_limit">Edytuj limit aplikacji</string>
-    <string name="btn_create_app_limit">Utwórz limit</string>
-    <string name="label_app_limit_selection">Limit aplikacji</string>
-    <string name="desc_app_limit_selection">Ustaw ograniczenia dla określonej aplikacji</string>
-    <string name="title_delete_limit">Usuń limit</string>
-    <string name="msg_confirm_delete_limit">Czy na pewno chcesz usunąć limit dla %s?</string>
-    <string name="msg_no_apps_found">Nie znaleziono aplikacji.</string>
-    <string name="placeholder_search_apps">Szukaj aplikacji</string>
-    <string name="title_select_application">Wybierz aplikację</string>
-    <string name="title_configure_limit">Skonfiguruj limit</string>
-    <string name="title_general_limits">Plany systemowe</string>
-    <string name="btn_add_plan">Dodaj plan</string>
-    <string name="btn_add_app_limit">Dodaj limit aplikacji</string>
-    <string name="msg_no_restricted_apps">Brak ograniczonych aplikacji</string>
-    <string name="desc_restrict_app_placeholder">Ogranicz wybranym aplikacjom możliwość korzystania z danych w tle.</string>
-    <string name="label_inactive">Nieaktywny</string>
-    <string name="cd_delete_plan">Usuń plan</string>
-    <string name="label_configure_network_plan">Skonfiguruj plan sieciowy</string>
-    <string name="desc_prevent_overages">Zapobiegaj przekraczaniu limitów danych.</string>
-    <string name="msg_no_general_limits">Brak skonfigurowanych planów systemowych.</string>
-    <string name="desc_add_general_limit_subtitle">Ustaw plan danych dla całego urządzenia, aby zachować kontrolę.</string>
-    <string name="label_general_limit_selection">Plan systemowy</string>
-    <string name="desc_general_limit_selection">Skonfiguruj dzienne limity danych dla całego urządzenia</string>
-    <string name="title_choose_limit_type">Wybierz typ limitu</string>
 
     <!-- Notification Strings -->
     <string name="status_not_supported">Monitorowanie prędkości nie jest obsługiwane na tym urządzeniu</string>
     <string name="channel_speed_monitor_name">Monitor prędkości</string>
     <string name="channel_speed_monitor_desc">Wskaźniki prędkości sieci w czasie rzeczywistym</string>
-    <string name="channel_usage_alerts_name">Alerty wysokiego zużycia</string>
-    <string name="channel_usage_alerts_desc">Powiadomienia o przekroczeniu progów zużycia danych</string>
-    <string name="notification_high_usage_app_msg">%1$s zużywa znaczną ilość danych: %2$s (zużyto %3$s).</string>
-    <string name="notification_high_usage_title">Wysokie zużycie danych</string>
-    <string name="notification_summary_title">Alerty wysokiego zużycia</string>
-    <string name="notification_summary_msg">Dotknij, aby wyświetlić historię alertów.</string>
-    <string name="notification_summary_text">Alerty ByteMonitor</string>
-    <string name="notification_app_limit_msg">%1$s osiągnęła swój limit danych %2$s.</string>
-    <string name="notification_app_limit_title">Osiągnięto limit %s</string>
-    <string name="msg_reached_limit">Osiągnięto limit %1$s %2$s (zużyto %3$s).</string>
-    <string name="btn_silence">Wycisz</string>
 
     <!-- Badges -->
-    <string name="badge_limit_reached">Osiągnięto limit</string>
-    <string name="badge_blocked">Zablokowano</string>
 
     <!-- App Review Dialog -->
     <string name="review_dialog_title">Podoba Ci się ByteMonitor?</string>
@@ -345,41 +243,10 @@
     <string name="review_play_store_description">Będziemy wdzięczni za napisanie krótkiej opinii w Sklepie Google Play!</string>
     <string name="review_toast_feedback_submitted">Opinia została pomyślnie wysłana. Dziękujemy!</string>
 
-    <string name="label_network_type">Typ sieci</string>
-    <string name="label_limit_period">Okres limitu</string>
-    <string name="label_daily_wifi">Dzienne Wi-Fi</string>
-    <string name="label_daily_mobile">Dzienne dane komórkowe</string>
-    <string name="label_monthly_wifi">Miesięczne Wi-Fi</string>
-    <string name="label_monthly_mobile">Miesięczne dane komórkowe</string>
-    <string name="label_custom_wifi">Niestandardowe Wi-Fi</string>
-    <string name="label_custom_mobile">Niestandardowe dane komórkowe</string>
-    <string name="settings_traffic_threshold_subtitle">Skonfiguruj limity prędkości i czasu dla alertów</string>
-    <string name="whats_new_custom_limits_title">Niestandardowe zakresy dat</string>
-    <string name="whats_new_custom_limits_desc">Możesz teraz ustawiać limity danych dla określonych zakresów dat w sieciach komórkowych i Wi-Fi.</string>
     <string name="whats_new_reset_day_title">Dzień miesięcznego resetu</string>
     <string name="whats_new_reset_day_desc">Obsługa niestandardowych cykli rozliczeniowych. Wybierz konkretny dzień miesiąca do resetowania zużycia.</string>
 
-    <string name="label_daily_wifi_limit">Dzienny limit Wi-Fi</string>
-    <string name="label_monthly_wifi_limit">Miesięczny limit Wi-Fi</string>
-    <string name="label_daily_mobile_limit">Dzienny limit danych komórkowych</string>
-    <string name="label_monthly_mobile_limit">Miesięczny limit danych komórkowych</string>
-    <string name="label_custom_wifi_limit">Niestandardowy limit Wi-Fi</string>
-    <string name="label_custom_mobile_limit">Niestandardowy limit danych komórkowych</string>
     <string name="label_unknown">Nieznany</string>
-    <string name="desc_configure_limit_format">Skonfiguruj limit dla swojego planu %1$s.</string>
-    <string name="label_select_date">Wybierz datę</string>
-    <string name="btn_configure">Skonfiguruj</string>
-    <string name="label_selected_count">Wybrano: %1$d</string>
-    <string name="label_app_limits_pending">Oczekujące limity aplikacji</string>
-    <string name="cd_clear_selection">Wyczyść wybór</string>
-    <string name="title_configure_limits">Skonfiguruj limity</string>
-    <string name="desc_configure_limits_count">Skonfiguruj limity dla %1$d wybranych aplikacji.</string>
-    <string name="title_global_settings">Ustawienia globalne</string>
-    <string name="desc_global_settings_subtitle">Ustaw podstawowy typ sieci i okres dla wszystkich wybranych aplikacji.</string>
-    <string name="title_default_limits">Domyślne limity (Szybkie wypełnianie)</string>
-    <string name="desc_default_limits_subtitle">Ustawienie tego automatycznie wypełni pola poniżej.</string>
-    <string name="title_individual_app_limits">Indywidualne limity aplikacji</string>
-    <string name="desc_individual_app_limits_subtitle">Dostosuj typy sieci, okresy lub wartości limitów dla każdej aplikacji.</string>
 
     <!-- Widgets Screen -->
     <string name="title_homescreen_widgets">Widżety ekranu głównego</string>
@@ -394,13 +261,7 @@
     <string name="title_todays_data_widget">Widżet dzisiejszych danych</string>
     <string name="desc_todays_data_size">2x2 Okrągły postęp</string>
     <string name="label_todays_data_caps">DZISIEJSZE DANE</string>
-    <string name="title_daily_limit_widget">Widżet dziennego limitu sieci</string>
     <string name="desc_detailed_status_size">4x2 Szczegółowy stan</string>
-    <string name="label_daily_limit_caps">DZIENNY LIMIT SIECI</string>
-    <string name="title_monthly_limit_widget">Widżet miesięcznego limitu sieci</string>
-    <string name="label_monthly_limit_caps">MIESIĘCZNY LIMIT SIECI</string>
-    <string name="title_custom_limit_widget">Widżet niestandardowego limitu sieci</string>
-    <string name="label_custom_limit_caps">NIESTANDARDOWY LIMIT SIECI</string>
     <string name="title_speed_monitor_widget">Widżet monitora prędkości</string>
     <string name="desc_live_graphs_size">4x2 Wykresy na żywo</string>
     <string name="label_speed_monitor_caps">MONITOR PRĘDKOŚCI</string>
@@ -441,16 +302,13 @@
     <string name="cd_switch_to_picker_mode">Przełącz na tryb wyboru</string>
     <string name="msg_billing_service_not_ready">Usługa płatności nie jest gotowa. Spróbuj ponownie za chwilę.</string>
     <string name="msg_billing_error_format">Błąd płatności Google Play (Kod: %1$s)</string>
-    <string name="vpn_session_name">Blokada ByteMonitor</string>
     <string name="msg_product_details_not_found">Nie znaleziono szczegółów produktu. Upewnij się, że aplikacja została zainstalowana z Google Play.</string>
-    <string name="widget_title_network_limit">Limit sieci</string>
     <string name="widget_title_speed_monitor">Monitor prędkości</string>
     <string name="widget_title_todays_data">Dzisiejsze dane</string>
     <string name="desc_download_speed_graph">Wykres prędkości pobierania</string>
     <string name="desc_upload_speed_graph">Wykres prędkości wysyłania</string>
     <string name="cd_previous">Poprzedni</string>
     <string name="cd_next">Następny</string>
-    <string name="label_limit_prefix">Limit: %1$s</string>
     <string name="unit_secs">Sek</string>
     <string name="unit_mins">Min</string>
     <string name="unit_hours">Godz</string>

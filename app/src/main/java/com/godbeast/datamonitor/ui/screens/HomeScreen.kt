@@ -1,5 +1,5 @@
-// Main dashboard screen displaying daily/monthly usage progress rings,
-// data limit statistics, and a weekly usage chart.
+// Main dashboard screen displaying usage highlights, the usage chart,
+// the download/upload gauge, and the selection-aware app breakdown.
 package com.godbeast.datamonitor.ui.screens
 
 import androidx.compose.foundation.Image

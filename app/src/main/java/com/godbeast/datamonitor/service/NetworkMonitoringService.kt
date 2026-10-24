@@ -13,7 +13,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -26,17 +25,11 @@ import android.net.NetworkCapabilities
 import android.net.TrafficStats
 import android.os.Build
 import android.os.IBinder
-import android.os.Process
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
-import com.godbeast.datamonitor.data.AlertRepository
-import com.godbeast.datamonitor.data.AppAlert
-import com.godbeast.datamonitor.data.AppLimit
-import com.godbeast.datamonitor.data.AppLimitRepository
-import com.godbeast.datamonitor.data.FlowMeterDatabase
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.receiver.NetworkWakeupReceiver
 import com.godbeast.datamonitor.utils.SpeedFormatter
@@ -56,27 +49,13 @@ import java.util.Calendar
 class NetworkMonitoringService : Service() {
 
     companion object {
-        const val ACTION_IGNORE_APP = "com.godbeast.datamonitor.IGNORE_APP"
-        const val ACTION_SET_MUTE_DURATION = "com.godbeast.datamonitor.SET_MUTE_DURATION"
-        const val EXTRA_APP_NAME = "extra_app_name"
-        const val EXTRA_MUTE_DURATION_MS = "extra_mute_duration_ms"
-        const val EXTRA_NAVIGATE_TO_ALERTS = "extra_navigate_to_alerts"
-        const val EXTRA_NAVIGATE_TO_LIMITS = "extra_navigate_to_limits"
-        const val EXTRA_MUTE_APP_NAME = "extra_mute_app_name"
-        const val EXTRA_DISMISS_NOTIFICATION_ID = "extra_dismiss_notification_id"
-        
+
         @Volatile
         var isRunning = false
 
         private const val CHANNEL_ACTIVE = "NetworkMonitoringActive"
-        private const val CHANNEL_ALERTS = "NetworkUsageAlerts"
 
         private const val NOTIFICATION_ID = 1
-        private const val ALERT_NOTIFICATION_ID = 100
-        private const val TRAFFIC_ALERT_ID = 500
-        private const val SUMMARY_ID = 99
-
-        private const val ALERT_GROUP_KEY = "high_traffic_group"
     }
 
     private var lastRxBytes: Long = 0
@@ -93,16 +72,7 @@ class NetworkMonitoringService : Service() {
     private var cachedMobileUsage: Long = 0
     private var cachedMonthlyWifiUsage: Long = 0
     private var cachedMonthlyMobileUsage: Long = 0
-    private var cachedCustomWifiUsage: Long = 0
-    private var cachedCustomMobileUsage: Long = 0
     private var lastUsageQueryTime: Long = 0
-
-    private var hasAlertedData = false
-    private var hasAlertedWifi = false
-    private var hasAlertedMonthlyData = false
-    private var hasAlertedMonthlyWifi = false
-    private var hasAlertedCustomData = false
-    private var hasAlertedCustomWifi = false
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -124,7 +94,6 @@ class NetworkMonitoringService : Service() {
     private var resetMinute = 0
     private var monthlyResetDay = 1
     private var showOnlyWhenConnected = false
-    private var highTrafficDetectionEnabled = false
     private var widgetUsageType = "DAILY"
     private var widgetShowSpeed = true
     private var speedUnitStr = "BYTES"
@@ -145,22 +114,7 @@ class NetworkMonitoringService : Service() {
         }
     }
 
-    private var trafficTimer: Long = 0
-    private var uidSnapshot: Map<Int, Pair<Long, Long>> = emptyMap()
-    private var lastTrafficNotificationTime: Long = 0
-
-    private var trafficThresholdSpeed: Long = 1_000_000L
-    private var trafficThresholdTime: Long = 60_000L
-    private var trafficAlertCooldown: Long = 600_000L
-    private var trafficResetBelowThresholdTime: Long = 5_000L
-    private var trafficResetSpeed: Long = 200_000L
-
-    private val alertRepository: AlertRepository by lazy { AlertRepository(FlowMeterDatabase.getDatabase(applicationContext).appAlertDao()) }
-    private val appLimitRepository: AppLimitRepository by lazy { AppLimitRepository(FlowMeterDatabase.getDatabase(applicationContext).appLimitDao()) }
-
     private val statsMutex = Mutex()
-
-    private val ignoredApps = mutableMapOf<String, Long>()
 
     // Wrap context to apply the selected language to notifications and service elements.
     override fun attachBaseContext(newBase: Context) {
@@ -231,12 +185,6 @@ class NetworkMonitoringService : Service() {
                 isFirst = false
             } 
         }
-        serviceScope.launch { repository.highTrafficDetectionEnabled.collect { highTrafficDetectionEnabled = it } }
-        serviceScope.launch { repository.trafficThresholdSpeed.collect { trafficThresholdSpeed = it } }
-        serviceScope.launch { repository.trafficThresholdTime.collect { trafficThresholdTime = it } }
-        serviceScope.launch { repository.trafficAlertCooldown.collect { trafficAlertCooldown = it } }
-        serviceScope.launch { repository.trafficResetBelowThresholdTime.collect { trafficResetBelowThresholdTime = it } }
-        serviceScope.launch { repository.trafficResetSpeed.collect { trafficResetSpeed = it } }
 
         // Initialize baseline immediately for instant first measurement
         lastRxBytes = TrafficStats.getTotalRxBytes()
@@ -251,7 +199,6 @@ class NetworkMonitoringService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Ignore app actions are handled in MainActivity's intent callbacks.
         if (!isForeground) {
             val initialLayout = RemoteViews(packageName, R.layout.notification_compact_speed)
             initialLayout.setTextViewText(R.id.text_down, "0 KB/s")
@@ -269,21 +216,6 @@ class NetworkMonitoringService : Service() {
             }
         }
 
-        // Ignore app actions are handled in MainActivity's intent callbacks.
-        if (intent?.action == ACTION_IGNORE_APP) {
-            return START_STICKY
-        }
-
-        // Handle temporary muting durations specified by notification action buttons.
-        if (intent?.action == ACTION_SET_MUTE_DURATION) {
-            val appName = intent.getStringExtra(EXTRA_MUTE_APP_NAME)
-            val durationMs = intent.getLongExtra(EXTRA_MUTE_DURATION_MS, 0L)
-            if ((appName != null) && (durationMs > 0)) {
-                ignoredApps[appName] = System.currentTimeMillis() + durationMs
-            }
-            return START_STICKY
-        }
-
         cancelNetworkWakeup()
         startMonitoring()
 
@@ -298,7 +230,6 @@ class NetworkMonitoringService : Service() {
                 val now = System.currentTimeMillis()
                 if ((now - lastUsageQueryTime) > 2000) {
                     updateDailyUsage()
-                    checkAppLimits()
                 }
 
                 if (isScreenOn) {
@@ -390,172 +321,10 @@ class NetworkMonitoringService : Service() {
             cachedMonthlyWifiUsage = getSumUsage(NetworkCapabilities.TRANSPORT_WIFI, "monthly")
             cachedMonthlyMobileUsage = getSumUsage(NetworkCapabilities.TRANSPORT_CELLULAR, "monthly")
 
-            val dataCustomStart = repository.dataCustomLimitStart.first()
-            val dataCustomEnd = repository.dataCustomLimitEnd.first()
-            val wifiCustomStart = repository.wifiCustomLimitStart.first()
-            val wifiCustomEnd = repository.wifiCustomLimitEnd.first()
-
-            fun getCustomSumUsage(transportType: Int, start: Long, end: Long): Long {
-                var total = 0L
-                try {
-                    val queryEnd = end.coerceAtMost(currentTime)
-                    val queryStart = start.coerceAtMost(queryEnd)
-                    val stats = networkStatsManager.querySummary(transportType, null, queryStart, queryEnd)
-                    val bucket = NetworkStats.Bucket()
-                    while (stats.hasNextBucket()) {
-                        stats.getNextBucket(bucket)
-                        total += bucket.rxBytes + bucket.txBytes
-                    }
-                    stats.close()
-                } catch (_: Exception) {
-                    // ignore
-                }
-                return total
-            }
-
-            cachedCustomMobileUsage = getCustomSumUsage(NetworkCapabilities.TRANSPORT_CELLULAR, dataCustomStart, dataCustomEnd)
-            cachedCustomWifiUsage = getCustomSumUsage(NetworkCapabilities.TRANSPORT_WIFI, wifiCustomStart, wifiCustomEnd)
-
-            checkLimits()
             lastUsageQueryTime = System.currentTimeMillis()
         } catch (e: Exception) {
             e.printStackTrace()
         }
-    }
-
-    private suspend fun checkLimits() {
-        val dataDailyEnabled = repository.dataDailyLimitEnabled.first()
-        val dataMonthlyEnabled = repository.dataMonthlyLimitEnabled.first()
-        val wifiDailyEnabled = repository.wifiDailyLimitEnabled.first()
-        val wifiMonthlyEnabled = repository.wifiMonthlyLimitEnabled.first()
-
-        val dataDailyLimit = repository.dataDailyLimit.first()
-        val dataMonthlyLimit = repository.dataMonthlyLimit.first()
-        val wifiDailyLimit = repository.wifiDailyLimit.first()
-        val wifiMonthlyLimit = repository.wifiMonthlyLimit.first()
-
-        // 1. Check Daily Mobile
-        if (dataDailyEnabled && (cachedMobileUsage > dataDailyLimit) && !hasAlertedData) {
-            sendLimitAlert("mobile", cachedMobileUsage, "daily", dataDailyLimit)
-            hasAlertedData = true
-        } else if (cachedMobileUsage < dataDailyLimit) {
-            hasAlertedData = false
-        }
-
-        // 2. Check Monthly Mobile
-        if (dataMonthlyEnabled && (cachedMonthlyMobileUsage > dataMonthlyLimit) && !hasAlertedMonthlyData) {
-            sendLimitAlert("mobile", cachedMonthlyMobileUsage, "monthly", dataMonthlyLimit)
-            hasAlertedMonthlyData = true
-        } else if (cachedMonthlyMobileUsage < dataMonthlyLimit) {
-            hasAlertedMonthlyData = false
-        }
-
-        // 3. Check Daily Wi-Fi
-        if (wifiDailyEnabled && (cachedWifiUsage > wifiDailyLimit) && !hasAlertedWifi) {
-            sendLimitAlert("wifi", cachedWifiUsage, "daily", wifiDailyLimit)
-            hasAlertedWifi = true
-        } else if (cachedWifiUsage < wifiDailyLimit) {
-            hasAlertedWifi = false
-        }
-
-        // 4. Check Monthly Wi-Fi
-        if (wifiMonthlyEnabled && (cachedMonthlyWifiUsage > wifiMonthlyLimit) && !hasAlertedMonthlyWifi) {
-            sendLimitAlert("wifi", cachedMonthlyWifiUsage, "monthly", wifiMonthlyLimit)
-            hasAlertedMonthlyWifi = true
-        } else if (cachedMonthlyWifiUsage < wifiMonthlyLimit) {
-            hasAlertedMonthlyWifi = false
-        }
-
-        // 5. Check Custom Mobile
-        val dataCustomEnabled = repository.dataCustomLimitEnabled.first()
-        val dataCustomLimit = repository.dataCustomLimit.first()
-        if (dataCustomEnabled && (cachedCustomMobileUsage > dataCustomLimit) && !hasAlertedCustomData) {
-            sendLimitAlert("mobile", cachedCustomMobileUsage, "custom", dataCustomLimit)
-            hasAlertedCustomData = true
-        } else if (cachedCustomMobileUsage < dataCustomLimit) {
-            hasAlertedCustomData = false
-        }
-
-        // 6. Check Custom Wi-Fi
-        val wifiCustomEnabled = repository.wifiCustomLimitEnabled.first()
-        val wifiCustomLimit = repository.wifiCustomLimit.first()
-        if (wifiCustomEnabled && (cachedCustomWifiUsage > wifiCustomLimit) && !hasAlertedCustomWifi) {
-            sendLimitAlert("wifi", cachedCustomWifiUsage, "custom", wifiCustomLimit)
-            hasAlertedCustomWifi = true
-        } else if (cachedCustomWifiUsage < wifiCustomLimit) {
-            hasAlertedCustomWifi = false
-        }
-    }
-
-    private fun sendLimitAlert(networkType: String, currentUsage: Long, period: String, limitValue: Long) {
-        val manager = getSystemService(NotificationManager::class.java)
-        val alertType = when (period) {
-            "monthly" -> "MONTHLY_LIMIT"
-            "custom" -> "CUSTOM_LIMIT"
-            else -> "DAILY_LIMIT"
-        }
-        
-        val appNameForAlert = when {
-            networkType == "wifi" && period == "daily" -> getString(R.string.label_daily_wifi_limit)
-            networkType == "wifi" && period == "monthly" -> getString(R.string.label_monthly_wifi_limit)
-            networkType == "wifi" -> getString(R.string.label_custom_wifi_limit)
-            period == "daily" -> getString(R.string.label_daily_mobile_limit)
-            period == "monthly" -> getString(R.string.label_monthly_mobile_limit)
-            else -> getString(R.string.label_custom_mobile_limit)
-        }
-        val packageNameForAlert = "system.$networkType.$period"
-
-        serviceScope.launch(Dispatchers.IO) {
-            alertRepository.insert(
-                AppAlert(
-                    timestamp = System.currentTimeMillis(),
-                    appName = appNameForAlert,
-                    packageName = packageNameForAlert,
-                    rxBytes = currentUsage,
-                    txBytes = 0L,
-                    speed = 0L,
-                    alertType = alertType,
-                    limitValue = limitValue,
-                ),
-            )
-        }
-
-        val intent = Intent(this, MainActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            (networkType + period).hashCode(),
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-
-        val periodLabel = when (period) {
-            "daily" -> getString(R.string.filter_daily).lowercase()
-            "monthly" -> getString(R.string.filter_monthly).lowercase()
-            else -> getString(R.string.filter_custom).lowercase()
-        }
-        val typeLabel = if (networkType == "wifi") getString(R.string.label_wifi) else getString(R.string.label_mobile)
-        val message = getString(R.string.msg_reached_limit, periodLabel, typeLabel, formatDataUsage(currentUsage))
-
-        val title = when (period) {
-            "daily" -> getString(R.string.label_daily_limit_reached)
-            "monthly" -> getString(R.string.label_monthly_limit_reached)
-            else -> getString(R.string.label_custom_limit_reached)
-        }
-
-        val notification = NotificationCompat.Builder(this, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .setGroup(ALERT_GROUP_KEY)
-            .build()
-
-        manager.safeNotify(ALERT_NOTIFICATION_ID + (networkType + period).hashCode(), notification)
-        sendSummaryNotification()
     }
 
     private suspend fun updateStats(force: Boolean = false) {
@@ -696,10 +465,6 @@ class NetworkMonitoringService : Service() {
                 lastTime = currentTime
             }
 
-            if (highTrafficDetectionEnabled && currentTotalSpeed > 0) {
-                checkHighTraffic(currentTotalSpeed)
-            }
-
             customLayout.setTextViewText(R.id.text_down, formatSpeed(currentRxSpeed))
             customLayout.setTextViewText(R.id.text_combined, formatSpeed(currentTotalSpeed))
             customLayout.setTextViewText(R.id.text_up, formatSpeed(currentTxSpeed))
@@ -811,19 +576,8 @@ class NetworkMonitoringService : Service() {
                 description = getString(R.string.channel_speed_monitor_desc)
             }
 
-            val alertChannel = NotificationChannel(
-                CHANNEL_ALERTS,
-                getString(R.string.channel_usage_alerts_name),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = getString(R.string.channel_usage_alerts_desc)
-                enableLights(true)
-                lightColor = Color.RED
-            }
-
             manager.createNotificationChannel(highChannel)
             manager.createNotificationChannel(defaultChannel)
-            manager.createNotificationChannel(alertChannel)
         } catch (e: Exception) {
             Log.e("NetworkMonitoringService", "Failed to create/delete notification channels", e)
         }
@@ -927,256 +681,6 @@ class NetworkMonitoringService : Service() {
         }
     }
 
-    // Monitor for sustained high traffic and alert if needed
-    private fun checkHighTraffic(totalSpeed: Long) {
-        val currentTime = System.currentTimeMillis()
-
-        if (totalSpeed > trafficThresholdSpeed) {
-            if (trafficTimer == 0L) {
-                trafficTimer = currentTime
-                uidSnapshot = captureUidStats()
-            } else if (currentTime - trafficTimer > trafficThresholdTime) {
-                if (currentTime - lastTrafficNotificationTime > trafficAlertCooldown) {
-                    serviceScope.launch {
-                        val trafficInfo = withContext(Dispatchers.IO) {
-                            findHighTrafficAppFromSnapshot()
-                        } ?: return@launch
-
-                        val appName = trafficInfo.appName
-                        val muteExpiry = ignoredApps[appName]
-
-                        if (muteExpiry != null && System.currentTimeMillis() < muteExpiry) {
-                            return@launch
-                        }
-
-                        if (muteExpiry != null && System.currentTimeMillis() >= muteExpiry) {
-                            ignoredApps.remove(appName)
-                        }
-
-                        sendTrafficAlert(totalSpeed, trafficInfo)
-                    }
-                    lastTrafficNotificationTime = currentTime
-                }
-            }
-        } else if (totalSpeed < trafficResetSpeed) {
-            if (trafficTimer != 0L &&
-                currentTime - lastTrafficNotificationTime > trafficResetBelowThresholdTime
-            ) {
-                trafficTimer = 0L
-                uidSnapshot = emptyMap()
-            }
-        }
-    }
-
-    private fun captureUidStats(): Map<Int, Pair<Long, Long>> {
-        val stats = mutableMapOf<Int, Pair<Long, Long>>()
-        val networkStatsManager = getSystemService(NetworkStatsManager::class.java)
-
-        val endTime = System.currentTimeMillis()
-        val startTime = endTime - (24L * 60 * 60 * 1000)
-
-        val networks = listOf(
-            NetworkCapabilities.TRANSPORT_CELLULAR,
-            NetworkCapabilities.TRANSPORT_WIFI
-        )
-
-        try {
-            for (transport in networks) {
-                val networkStats = networkStatsManager.querySummary(transport, null, startTime, endTime)
-                val bucket = NetworkStats.Bucket()
-                while (networkStats.hasNextBucket()) {
-                    networkStats.getNextBucket(bucket)
-                    val uid = bucket.uid
-
-                    if (
-                        (uid == Process.SYSTEM_UID) ||
-                        (uid == Process.SHELL_UID)
-                    ) continue
-
-                    val current = stats.getOrDefault(uid, 0L to 0L)
-                    stats[uid] = Pair(
-                        current.first + bucket.rxBytes,
-                        current.second + bucket.txBytes
-                    )
-                }
-                networkStats.close()
-            }
-        } catch (_: SecurityException) {
-            // Ignore
-        } catch (_: Exception) {
-            // Ignore
-        }
-        return stats
-    }
-
-    private fun findHighTrafficAppFromSnapshot(): AppTrafficInfo? {
-        val currentStats = captureUidStats()
-        var maxUsage = 0L
-        var topUid = -1
-        var topRx = 0L
-        var topTx = 0L
-
-        for ((uid, currentUsage) in currentStats) {
-            val startUsage = uidSnapshot[uid] ?: Pair(0L, 0L)
-
-            val rxDiff = (currentUsage.first - startUsage.first).coerceAtLeast(0L)
-            val txDiff = (currentUsage.second - startUsage.second).coerceAtLeast(0L)
-            val totalDiff = rxDiff + txDiff
-
-            if (totalDiff > maxUsage) {
-                maxUsage = totalDiff
-                topUid = uid
-                topRx = rxDiff
-                topTx = txDiff
-            }
-        }
-
-        if (topUid != -1) {
-            val pm = packageManager
-            val packages = try {
-                pm.getPackagesForUid(topUid)
-            } catch (_: SecurityException) {
-                null
-            } catch (_: Exception) {
-                null
-            }
-            
-            if (!packages.isNullOrEmpty()) {
-                for (pkg in packages) {
-                    try {
-                        val info = pm.getApplicationInfo(pkg, 0)
-                        // Match the logic in AppLimitsViewModel to only show "selectable" apps
-                        val isSelectable = ((info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) || 
-                                           ((info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) ||
-                                           (pm.getLaunchIntentForPackage(pkg) != null)
-                        
-                        if (isSelectable) {
-                            return AppTrafficInfo(
-                                appName = pm.getApplicationLabel(info).toString(),
-                                packageName = pkg,
-                                rxBytes = topRx,
-                                txBytes = topTx
-                            )
-                        }
-                    } catch (_: Exception) {}
-                }
-            }
-        }
-        return null
-    }
-
-    data class AppTrafficInfo(
-        val appName: String,
-        val packageName: String,
-        val rxBytes: Long,
-        val txBytes: Long
-    )
-
-    private fun sendTrafficAlert(speed: Long, trafficInfo: AppTrafficInfo) {
-        val manager = getSystemService(NotificationManager::class.java)
-        
-        serviceScope.launch(Dispatchers.IO) {
-            alertRepository.insert(
-                AppAlert(
-                    timestamp = System.currentTimeMillis(),
-                    appName = trafficInfo.appName,
-                    packageName = trafficInfo.packageName,
-                    rxBytes = trafficInfo.rxBytes,
-                    txBytes = trafficInfo.txBytes,
-                    speed = speed,
-                    alertType = "HIGH_TRAFFIC",
-                )
-            )
-        }
-
-        val intent = Intent(this, MainActivity::class.java).apply {
-            putExtra(EXTRA_NAVIGATE_TO_ALERTS, true)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        }
-        
-        val requestCode = trafficInfo.appName.hashCode()
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val contentText = getString(R.string.notification_high_usage_app_msg, trafficInfo.appName, formatSpeed(speed), formatDataUsage(trafficInfo.rxBytes + trafficInfo.txBytes))
-
-        val titleText = getString(R.string.notification_high_usage_title)
-
-        val builder = NotificationCompat.Builder(this, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(titleText)
-            .setContentText(contentText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .setGroup(ALERT_GROUP_KEY)
-            .setContentIntent(pendingIntent)
-
-        val notificationId = TRAFFIC_ALERT_ID + trafficInfo.appName.hashCode()
-        
-        val ignoreIntent = Intent(this, MainActivity::class.java).apply {
-            action = ACTION_IGNORE_APP
-            putExtra(EXTRA_APP_NAME, trafficInfo.appName)
-            putExtra(EXTRA_MUTE_APP_NAME, trafficInfo.appName)
-            putExtra(EXTRA_NAVIGATE_TO_ALERTS, true)
-            putExtra(EXTRA_DISMISS_NOTIFICATION_ID, notificationId)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-
-        val ignorePendingIntent = PendingIntent.getActivity(
-            this,
-            trafficInfo.appName.hashCode(),
-            ignoreIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        builder.addAction(
-            0,
-            getString(R.string.btn_silence),
-            ignorePendingIntent
-        )
-
-        manager.safeNotify(notificationId, builder.build())
-        sendSummaryNotification()
-    }
-
-    private fun sendSummaryNotification() {
-        val manager = getSystemService(NotificationManager::class.java)
-
-        val intent = Intent(this, MainActivity::class.java).apply {
-            putExtra(EXTRA_NAVIGATE_TO_ALERTS, true)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            SUMMARY_ID,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val summary = NotificationCompat.Builder(this, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(getString(R.string.notification_summary_title))
-            .setContentText(getString(R.string.notification_summary_msg))
-            .setStyle(
-                NotificationCompat.InboxStyle()
-                    .setSummaryText(getString(R.string.notification_summary_text))
-            )
-            .setGroup(ALERT_GROUP_KEY)
-            .setGroupSummary(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
-
-        manager.safeNotify(SUMMARY_ID, summary)
-    }
-
     private fun scheduleNetworkWakeup() {
         val cm = getSystemService(ConnectivityManager::class.java)
         val request = android.net.NetworkRequest.Builder()
@@ -1208,188 +712,6 @@ class NetworkMonitoringService : Service() {
             cm.unregisterNetworkCallback(pendingIntent)
         } catch (_: Exception) {
         }
-    }
-
-    private suspend fun checkAppLimits() {
-        val limits = appLimitRepository.getAllAppLimitsList()
-        if (limits.isEmpty()) return
-
-        val networkStatsManager = getSystemService(NetworkStatsManager::class.java)
-        val calendar = Calendar.getInstance()
-        val currentTime = System.currentTimeMillis()
-
-        val pm = packageManager
-
-        for (limit in limits) {
-            try {
-                if (!limit.isEnabled) {
-                    if (limit.isBlocked || limit.isWifiBlocked || limit.isMobileBlocked) {
-                        appLimitRepository.update(
-                            limit.copy(
-                                isBlocked = false,
-                                isWifiBlocked = false,
-                                isMobileBlocked = false,
-                            ),
-                        )
-                    }
-                    continue
-                }
-
-                if (limit.isAlwaysBlocked) {
-                    val wifiOver = limit.networkType == "both" || limit.networkType == "wifi"
-                    val mobileOver = limit.networkType == "both" || limit.networkType == "mobile"
-                    if (limit.isWifiBlocked != wifiOver || limit.isMobileBlocked != mobileOver || !limit.isBlocked) {
-                        appLimitRepository.update(
-                            limit.copy(
-                                isBlocked = true,
-                                isWifiBlocked = wifiOver,
-                                isMobileBlocked = mobileOver
-                            )
-                        )
-                    }
-                    continue
-                }
-
-                calendar.timeInMillis = currentTime
-                if (limit.limitType == "monthly") {
-                    val clampedDay = monthlyResetDay.coerceAtMost(calendar.getActualMaximum(Calendar.DAY_OF_MONTH))
-                    calendar[Calendar.DAY_OF_MONTH] = clampedDay
-                }
-                calendar[Calendar.HOUR_OF_DAY] = resetHour
-                calendar[Calendar.MINUTE] = resetMinute
-                calendar[Calendar.SECOND] = 0
-                calendar[Calendar.MILLISECOND] = 0
-                
-                var startTime = calendar.timeInMillis
-                if (currentTime < startTime) {
-                    if (limit.limitType == "monthly") {
-                        calendar.add(Calendar.MONTH, -1)
-                        val prevMaxDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-                        calendar[Calendar.DAY_OF_MONTH] = monthlyResetDay.coerceAtMost(prevMaxDay)
-                    } else {
-                        calendar.add(Calendar.DAY_OF_YEAR, -1)
-                    }
-                    startTime = calendar.timeInMillis
-                }
-
-                val info = pm.getApplicationInfo(limit.packageName, 0)
-                val uid = info.uid
-                
-                val wifiUsage = getUidUsageForTransport(networkStatsManager, uid, startTime, currentTime, NetworkCapabilities.TRANSPORT_WIFI)
-                val mobileUsage = getUidUsageForTransport(networkStatsManager, uid, startTime, currentTime, NetworkCapabilities.TRANSPORT_CELLULAR)
-                
-                val currentUsage = when (limit.networkType) {
-                    "wifi" -> wifiUsage
-                    "mobile" -> mobileUsage
-                    else -> wifiUsage + mobileUsage // Includes "both"
-                }
-                
-                if (currentUsage != limit.currentUsage || wifiUsage != limit.currentWifiUsage || mobileUsage != limit.currentMobileUsage) {
-                    var updatedLimit = limit.copy(
-                        currentUsage = currentUsage,
-                        currentWifiUsage = wifiUsage,
-                        currentMobileUsage = mobileUsage
-                    )
-                    
-                    if (limit.networkType == "both") {
-                        val wifiOver = wifiUsage >= limit.wifiDataLimit
-                        val mobileOver = mobileUsage >= limit.mobileDataLimit
-                        
-                        if (wifiOver && !limit.isWifiBlocked) {
-                            sendAppLimitAlert(updatedLimit.copy(isWifiBlocked = true, networkType = "wifi", dataLimit = limit.wifiDataLimit))
-                        }
-                        if (mobileOver && !limit.isMobileBlocked) {
-                            sendAppLimitAlert(updatedLimit.copy(isMobileBlocked = true, networkType = "mobile", dataLimit = limit.mobileDataLimit))
-                        }
-                        
-                        updatedLimit = updatedLimit.copy(
-                            isWifiBlocked = wifiOver,
-                            isMobileBlocked = mobileOver,
-                            isBlocked = wifiOver && mobileOver
-                        )
-                        appLimitRepository.update(updatedLimit)
-                    } else {
-                        val limitThreshold = limit.dataLimit
-                        val isOver = currentUsage >= limitThreshold
-                        if (isOver && !limit.isBlocked) {
-                            sendAppLimitAlert(updatedLimit.copy(isBlocked = true))
-                            appLimitRepository.update(updatedLimit.copy(isBlocked = true))
-                        } else if (!isOver && limit.isBlocked) {
-                            appLimitRepository.update(updatedLimit.copy(isBlocked = false))
-                        } else {
-                            appLimitRepository.update(updatedLimit)
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                // Ignore
-            }
-        }
-    }
-
-    private fun getUidUsageForTransport(nsm: NetworkStatsManager, uid: Int, startTime: Long, endTime: Long, transport: Int): Long {
-        var total = 0L
-        try {
-            val stats = nsm.querySummary(transport, null, startTime, endTime)
-            val bucket = NetworkStats.Bucket()
-            while (stats.hasNextBucket()) {
-                stats.getNextBucket(bucket)
-                if (bucket.uid == uid) {
-                    total += bucket.rxBytes + bucket.txBytes
-                }
-            }
-            stats.close()
-        } catch (_: Exception) {
-            // ignore
-        }
-        return total
-    }
-
-    private fun sendAppLimitAlert(limit: AppLimit) {
-        val manager = getSystemService(NotificationManager::class.java)
-        val message = getString(R.string.notification_app_limit_msg, limit.appName, formatDataUsage(limit.dataLimit))
-        
-        val alertType = if (limit.limitType == "monthly") "MONTHLY_LIMIT" else "APP_LIMIT"
-        
-        serviceScope.launch(Dispatchers.IO) {
-            alertRepository.insert(
-                AppAlert(
-                    timestamp = System.currentTimeMillis(),
-                    appName = limit.appName,
-                    packageName = limit.packageName,
-                    rxBytes = limit.currentUsage,
-                    txBytes = 0L,
-                    speed = 0L,
-                    alertType = alertType,
-                    limitValue = limit.dataLimit,
-                )
-            )
-        }
-
-        val intent = Intent(this, MainActivity::class.java).apply {
-            putExtra(EXTRA_NAVIGATE_TO_LIMITS, true)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            limit.packageName.hashCode(),
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val notification = NotificationCompat.Builder(this, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(getString(R.string.notification_app_limit_title, limit.appName))
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .setGroup(ALERT_GROUP_KEY)
-            .setContentIntent(pendingIntent)
-            .build()
-
-        manager.safeNotify(ALERT_NOTIFICATION_ID + limit.packageName.hashCode(), notification)
-        sendSummaryNotification()
     }
 
     private fun NotificationManager?.safeNotify(id: Int, notification: Notification) {

@@ -6,15 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import android.view.View
@@ -23,16 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import com.godbeast.datamonitor.data.AlertRepository
-import com.godbeast.datamonitor.data.AppLimitRepository
-import com.godbeast.datamonitor.data.FlowMeterDatabase
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.service.AppBlockVpnService
 import com.godbeast.datamonitor.service.NetworkMonitoringService
 import com.godbeast.datamonitor.receiver.WidgetUpdateScheduler
 import com.godbeast.datamonitor.ui.dialogs.ChangelogDialog
@@ -43,20 +34,16 @@ import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
-import com.google.android.play.core.install.model.UpdateAvailability
 import com.google.android.play.core.review.ReviewManagerFactory
 import android.util.Log
 import com.godbeast.datamonitor.utils.AppUpdateHelper
 import com.godbeast.datamonitor.utils.UpdateResult
 import com.godbeast.datamonitor.ui.dialogs.UpdateDialog
-import com.godbeast.datamonitor.ui.screens.Destination
 import com.godbeast.datamonitor.ui.screens.MainScreen
 import com.godbeast.datamonitor.ui.screens.OnboardingScreen
 import com.godbeast.datamonitor.ui.theme.FlowMeterTheme
 import com.godbeast.datamonitor.ui.theme.ThemeTransitionContainer
 import com.godbeast.datamonitor.ui.theme.ThemeTransitionKind
-import com.godbeast.datamonitor.ui.viewmodels.AlertsViewModel
-import com.godbeast.datamonitor.ui.viewmodels.AppLimitsViewModel
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.OnboardingViewModel
@@ -66,15 +53,13 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import android.net.VpnService
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 
-// Main entry activity. Handles app startup, database/repository initialization,
-// Compose UI hosting, and orchestration of background monitoring and VPN blocking services.
+// Main entry activity. Handles app startup, repository initialization,
+// Compose UI hosting, and orchestration of background monitoring services.
 class MainActivity : ComponentActivity() {
 
     private var currentAppliedLanguage: String = ""
@@ -96,36 +81,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(3000)
             appUpdateManager?.completeUpdate()
-        }
-    }
-
-    // --- VPN Permission & Startup Orchestration ---
-    
-    // Result launcher to handle the user's response to the system VPN permission dialog.
-    private val vpnRequestLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) {
-            startVpnService()
-        } else {
-            // Revert the setting if permission was denied by the user.
-            val repository = UserPreferencesRepository(applicationContext)
-            kotlinx.coroutines.MainScope().launch {
-                repository.setAppBlockingMasterEnabled(false)
-            }
-        }
-    }
-
-    private fun startVpnService() {
-        val intent = Intent(this, AppBlockVpnService::class.java)
-        startService(intent)
-    }
-
-    // Requests system VPN permission if needed, otherwise starts the VPN directly.
-    private fun prepareVpn() {
-        val vpnIntent = VpnService.prepare(this)
-        if (vpnIntent != null) {
-            vpnRequestLauncher.launch(vpnIntent)
-        } else {
-            startVpnService()
         }
     }
 
@@ -180,10 +135,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-
-        val database = FlowMeterDatabase.getDatabase(applicationContext)
-        val alertRepository = AlertRepository(database.appAlertDao())
-        val appLimitRepository = AppLimitRepository(database.appLimitDao())
 
         // Track launches to evaluate when to prompt the user for an app review/rating.
         lifecycleScope.launch {
@@ -266,30 +217,6 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )[AppUsageViewModel::class.java]
-                }
-
-                val alertsViewModel = remember {
-                    ViewModelProvider(
-                        this@MainActivity,
-                        object : ViewModelProvider.Factory {
-                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                                @Suppress("UNCHECKED_CAST")
-                                return AlertsViewModel(alertRepository, repository) as T
-                            }
-                        },
-                    )[AlertsViewModel::class.java]
-                }
-
-                val appLimitsViewModel = remember {
-                    ViewModelProvider(
-                        this@MainActivity,
-                        object : ViewModelProvider.Factory {
-                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                                @Suppress("UNCHECKED_CAST")
-                                return AppLimitsViewModel(appLimitRepository, repository, applicationContext) as T
-                            }
-                        },
-                    )[AppLimitsViewModel::class.java]
                 }
 
                 val themeMode by settingsViewModel.themeMode.collectAsState()
@@ -409,7 +336,6 @@ class MainActivity : ComponentActivity() {
 
                     if (onboardingCompleted != null) {
                         val monitoringEnabled by settingsViewModel.monitoringEnabled.collectAsState()
-                        val appBlockingMasterEnabled by settingsViewModel.appBlockingMasterEnabled.collectAsState()
 
                         // Monitor the foreground tracking service lifecycle based on user settings.
                         LaunchedEffect(monitoringEnabled) {
@@ -421,7 +347,6 @@ class MainActivity : ComponentActivity() {
                                     }
                                 } else {
                                     stopService(serviceIntent)
-                                    stopService(Intent(this@MainActivity, AppBlockVpnService::class.java))
                                 }
                             }
                         }
@@ -431,13 +356,6 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(widgetUpdateInterval) {
                             if (onboardingCompleted == true) {
                                 WidgetUpdateScheduler.schedule(applicationContext, widgetUpdateInterval)
-                            }
-                        }
-
-                        // Automatically start VPN blocking service if master controls are toggled on.
-                        LaunchedEffect(monitoringEnabled, appBlockingMasterEnabled) {
-                            if ((onboardingCompleted == true) && (monitoringEnabled == true) && (appBlockingMasterEnabled == true)) {
-                                prepareVpn()
                             }
                         }
 
@@ -455,71 +373,10 @@ class MainActivity : ComponentActivity() {
                                     color = androidx.compose.material3.MaterialTheme.colorScheme.background
                                 ) {
                                     if (onboardingCompleted == true) {
-                                        val (currentIntent, setCurrentIntent) = remember { mutableStateOf(intent) }
-
-                                        // Listen for resume lifecycle events to update current intent (e.g. user clicked notification while app is running).
-                                        val lifecycleOwner = LocalLifecycleOwner.current
-                                        DisposableEffect(lifecycleOwner) {
-                                            val observer = LifecycleEventObserver { _, event ->
-                                                if (event == Lifecycle.Event.ON_RESUME) {
-                                                    if (currentIntent != intent) {
-                                                        setCurrentIntent(intent)
-                                                    }
-                                                }
-                                            }
-                                            lifecycleOwner.lifecycle.addObserver(observer)
-                                            onDispose {
-                                                lifecycleOwner.lifecycle.removeObserver(observer)
-                                            }
-                                        }
-
-                                        // --- Notification Extra / Deep Link Handling ---
-                                        val navigateToAlerts = currentIntent?.getBooleanExtra(NetworkMonitoringService.EXTRA_NAVIGATE_TO_ALERTS, false) ?: false
-                                        val navigateToLimits = currentIntent?.getBooleanExtra(NetworkMonitoringService.EXTRA_NAVIGATE_TO_LIMITS, false) ?: false
-
-                                        val initialDestination = when {
-                                            navigateToLimits -> Destination.Limits
-                                            navigateToAlerts -> Destination.Alerts
-                                            else -> Destination.Home
-                                        }
-
-                                        val muteAppName = currentIntent?.getStringExtra(NetworkMonitoringService.EXTRA_MUTE_APP_NAME)
-                                        val dismissNotificationId = currentIntent?.getIntExtra(NetworkMonitoringService.EXTRA_DISMISS_NOTIFICATION_ID, -1) ?: -1
-                                        val isIgnoreAction = currentIntent?.action == NetworkMonitoringService.ACTION_IGNORE_APP
-
-                                        // Process incoming intent actions (such as clicking "Ignore App" directly from an alert notification).
-                                        LaunchedEffect(currentIntent) {
-                                            if (muteAppName != null) {
-                                                if (isIgnoreAction) {
-                                                    if (dismissNotificationId != -1) {
-                                                        try {
-                                                            val manager = getSystemService(android.app.NotificationManager::class.java)
-                                                            manager?.cancel(dismissNotificationId)
-                                                        } catch (e: Exception) {
-                                                            Log.e("MainActivity", "Failed to cancel notification", e)
-                                                        }
-                                                    }
-                                                }
-                                                alertsViewModel.onMuteRequested(muteAppName)
-
-                                                // Clear extras to avoid re-triggering the action if the activity is recreated.
-                                                intent.removeExtra(NetworkMonitoringService.EXTRA_MUTE_APP_NAME)
-                                                intent.removeExtra(NetworkMonitoringService.EXTRA_DISMISS_NOTIFICATION_ID)
-                                                if (intent.action == NetworkMonitoringService.ACTION_IGNORE_APP) {
-                                                    intent.action = null
-                                                }
-
-                                                setCurrentIntent(null)
-                                            }
-                                        }
-
                                         MainScreen(
                                             homeViewModel = homeViewModel,
                                             appUsageViewModel = appUsageViewModel,
-                                            alertsViewModel = alertsViewModel,
-                                            appLimitsViewModel = appLimitsViewModel,
                                             settingsViewModel = settingsViewModel,
-                                            initialDestination = initialDestination,
                                             onCheckForUpdates = {
                                                 Toast.makeText(context, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
                                                 appUpdateHelper.checkForUpdates { result ->

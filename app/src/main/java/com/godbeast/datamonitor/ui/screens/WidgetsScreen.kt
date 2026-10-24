@@ -20,8 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,18 +41,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.receiver.DailyNetworkLimitWidget
-import com.godbeast.datamonitor.receiver.MonthlyNetworkLimitWidget
-import com.godbeast.datamonitor.receiver.CustomNetworkLimitWidget
 import com.godbeast.datamonitor.receiver.DailyUsageWidget
 import com.godbeast.datamonitor.receiver.MonthlyUsageWidget
 import com.godbeast.datamonitor.receiver.SpeedMonitorWidget
 import com.godbeast.datamonitor.receiver.TodayDataWidget
-import com.godbeast.datamonitor.utils.SpeedFormatter
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.DataUsage
 import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
@@ -69,13 +62,6 @@ fun WidgetsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-
-    val wifiDailyLimit by repository.wifiDailyLimit.collectAsState(initial = 2147483648L)
-    val mobileDailyLimit by repository.dataDailyLimit.collectAsState(initial = 2147483648L)
-    val wifiMonthlyLimit by repository.wifiMonthlyLimit.collectAsState(initial = 53687091200L)
-    val mobileMonthlyLimit by repository.dataMonthlyLimit.collectAsState(initial = 10737418240L)
-    val wifiCustomLimit by repository.wifiCustomLimit.collectAsState(initial = 0L)
-    val mobileCustomLimit by repository.dataCustomLimit.collectAsState(initial = 0L)
 
     val widgetUpdateInterval by repository.widgetUpdateInterval.collectAsState(initial = 30)
 
@@ -188,7 +174,6 @@ fun WidgetsScreen(
                             subtitle = stringResource(R.string.desc_update_interval_format, intervalText),
                             onClick = { showUpdateIntervalDialog = true }
                         )
-
 
                         if (showUpdateIntervalDialog) {
                             WidgetUpdateIntervalDialog(
@@ -351,71 +336,8 @@ fun WidgetsScreen(
                 }
             }
 
-            // 3. Daily Network Limit Widget Preview
+            // 4. Speed Monitor Widget Preview
             StaggeredEntrance(index = 7) {
-                WidgetPreviewCard(
-                    title = stringResource(R.string.title_daily_limit_widget),
-                    sizeInfo = stringResource(R.string.desc_detailed_status_size),
-                    onAddClick = { pinWidget(context, DailyNetworkLimitWidget::class.java) }
-                ) {
-                    WidgetBackgroundPreview {
-                        NetworkLimitPreviewItem(
-                            title = stringResource(R.string.label_daily_limit_caps),
-                            wifiLimit = wifiDailyLimit,
-                            mobileLimit = mobileDailyLimit,
-                            wifiUsed = "0.4",
-                            mobileUsed = "0.1",
-                            wifiProgress = 0.20f,
-                            mobileProgress = 0.05f
-                        )
-                    }
-                }
-            }
-
-            // 4. Monthly Network Limit Widget Preview
-            StaggeredEntrance(index = 8) {
-                WidgetPreviewCard(
-                    title = stringResource(R.string.title_monthly_limit_widget),
-                    sizeInfo = stringResource(R.string.desc_detailed_status_size),
-                    onAddClick = { pinWidget(context, MonthlyNetworkLimitWidget::class.java) }
-                ) {
-                    WidgetBackgroundPreview {
-                        NetworkLimitPreviewItem(
-                            title = stringResource(R.string.label_monthly_limit_caps),
-                            wifiLimit = wifiMonthlyLimit,
-                            mobileLimit = mobileMonthlyLimit,
-                            wifiUsed = "12.5",
-                            mobileUsed = "4.2",
-                            wifiProgress = 0.25f,
-                            mobileProgress = 0.42f
-                        )
-                    }
-                }
-            }
-
-            // 5. Custom Network Limit Widget Preview
-            StaggeredEntrance(index = 9) {
-                WidgetPreviewCard(
-                    title = stringResource(R.string.title_custom_limit_widget),
-                    sizeInfo = stringResource(R.string.desc_detailed_status_size),
-                    onAddClick = { pinWidget(context, CustomNetworkLimitWidget::class.java) }
-                ) {
-                    WidgetBackgroundPreview {
-                        NetworkLimitPreviewItem(
-                            title = stringResource(R.string.label_custom_limit_caps),
-                            wifiLimit = wifiCustomLimit,
-                            mobileLimit = mobileCustomLimit,
-                            wifiUsed = "1.8",
-                            mobileUsed = "0.9",
-                            wifiProgress = 0.18f,
-                            mobileProgress = 0.09f
-                        )
-                    }
-                }
-            }
-
-            // 5. Speed Monitor Widget Preview
-            StaggeredEntrance(index = 10) {
                 WidgetPreviewCard(
                     title = stringResource(R.string.title_speed_monitor_widget),
                     sizeInfo = stringResource(R.string.desc_live_graphs_size),
@@ -756,121 +678,6 @@ private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvid
         }
     } else {
         Toast.makeText(context, context.getString(R.string.msg_widget_pin_api_error), Toast.LENGTH_SHORT).show()
-    }
-}
-
-@Composable
-fun NetworkLimitPreviewItem(
-    title: String,
-    wifiLimit: Long,
-    mobileLimit: Long,
-    wifiUsed: String,
-    mobileUsed: String,
-    wifiProgress: Float,
-    mobileProgress: Float
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White.copy(alpha = 0.6f),
-            letterSpacing = 0.5.sp,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        // Wi-Fi Segment
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Wifi,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.label_wifi),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-                val limitStr = SpeedFormatter.formatUsage(wifiLimit)
-                Text(
-                    text = "$wifiUsed / $limitStr",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.6f)
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(3.dp))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(wifiProgress)
-                        .fillMaxHeight()
-                        .background(Color(0xFF00daf3), RoundedCornerShape(3.dp))
-                )
-            }
-        }
-
-        // Mobile Segment
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.SignalCellularAlt,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.label_mobile),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-                val limitStr = SpeedFormatter.formatUsage(mobileLimit)
-                Text(
-                    text = "$mobileUsed / $limitStr",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.6f)
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(3.dp))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(mobileProgress)
-                        .fillMaxHeight()
-                        .background(Color(0xFF2ae500), RoundedCornerShape(3.dp))
-                )
-            }
-        }
     }
 }
 

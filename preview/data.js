@@ -148,110 +148,13 @@ const SYSTEM_APPS = [
   { name: "Removed apps", initial: "R", color: "#9AA0A6", total: 3.1 * MB, down: 2.4 * MB, up: 0.7 * MB, wifi: 2.8 * MB, mobile: 0.3 * MB },
 ];
 
-/* ---------- Plans ---------- */
-
-const PLANS = [
-  {
-    id: "daily_wifi", title: "Daily Wi-Fi", icon: "wifi", isWifi: true,
-    limit: 2 * GB, usage: 1022.4 * MB, enabled: true, period: "daily",
-  },
-  {
-    id: "daily_mobile", title: "Daily Mobile", icon: "mobile", isWifi: false,
-    limit: 1.5 * GB, usage: 322.1 * MB, enabled: true, period: "daily",
-  },
-  {
-    id: "monthly_wifi", title: "Monthly Wi-Fi", icon: "wifi", isWifi: true,
-    limit: 100 * GB, usage: 31.2 * GB, enabled: true, period: "monthly",
-  },
-  {
-    id: "monthly_mobile", title: "Monthly Mobile", icon: "mobile", isWifi: false,
-    limit: 50 * GB, usage: 16.6 * GB, enabled: true, period: "monthly",
-  },
-];
-
-const AVAILABLE_PLAN_TYPES = [
-  { id: "daily_wifi", title: "Daily Wi-Fi Limit", icon: "wifi", isWifi: true, period: "daily", limit: 2 * GB, usage: 1022.4 * MB },
-  { id: "daily_mobile", title: "Daily Mobile Limit", icon: "mobile", isWifi: false, period: "daily", limit: 1.5 * GB, usage: 322.1 * MB },
-  { id: "monthly_wifi", title: "Monthly Wi-Fi Limit", icon: "wifi", isWifi: true, period: "monthly", limit: 50 * GB, usage: 31.2 * GB },
-  { id: "monthly_mobile", title: "Monthly Mobile Limit", icon: "mobile", isWifi: false, period: "monthly", limit: 25 * GB, usage: 16.6 * GB },
-  { id: "custom_wifi", title: "Custom Wi-Fi Limit", icon: "wifi", isWifi: true, period: "custom", limit: 20 * GB, usage: 8.4 * GB, range: "Oct 01 – Oct 31, 2026" },
-  { id: "custom_mobile", title: "Custom Mobile Limit", icon: "mobile", isWifi: false, period: "custom", limit: 10 * GB, usage: 4.2 * GB, range: "Oct 01 – Oct 31, 2026" },
-];
-
-const APP_LIMITS = [
-  {
-    name: "Instagram", initial: "I", color: "#E1306C", enabled: true,
-    wifiLimit: 500 * MB, wifiUsed: 412.4 * MB,
-    mobileLimit: 250 * MB, mobileUsed: 114.3 * MB,
-    over: false,
-  },
-  {
-    name: "YouTube", initial: "▶", color: "#FF0033", enabled: true,
-    wifiLimit: 4 * GB, wifiUsed: 2.1 * GB,
-    mobileLimit: 1 * GB, mobileUsed: 0.94 * GB,
-    over: false,
-  },
-  {
-    name: "Chrome", initial: "C", color: "#4285F4", enabled: true,
-    wifiLimit: 0, wifiUsed: 0,
-    mobileLimit: 100 * MB, mobileUsed: 118.6 * MB,
-    over: true,
-  },
-  {
-    name: "Spotify", initial: "S", color: "#1DB954", enabled: false,
-    wifiLimit: 2 * GB, wifiUsed: 0.36 * GB,
-    mobileLimit: 200 * MB, mobileUsed: 8.2 * MB,
-    over: false,
-  },
-];
-
-/* ---------- Alerts ---------- */
-
-const ALERTS = [
-  {
-    id: 1, type: "APP_LIMIT", name: "Instagram", initial: "I", color: "#E1306C",
-    subtitle: "App Limit Reached (Limit: 500.0 MB)",
-    value: 512.4 * MB, time: "23 Oct 2026 14:32", muted: false,
-  },
-  {
-    id: 2, type: "DAILY_LIMIT", name: "Daily Mobile Limit", initial: "D", color: "#EA4335",
-    subtitle: "Daily Limit Reached (Limit: 1.5 GB)",
-    value: 1.62 * GB, time: "23 Oct 2026 09:12", muted: false,
-  },
-  {
-    id: 3, type: "HIGH_TRAFFIC", name: "YouTube", initial: "▶", color: "#FF0033",
-    subtitle: "High Traffic (12.4 MB/s)",
-    value: 842.3 * MB, time: "22 Oct 2026 21:05", muted: false,
-  },
-  {
-    id: 4, type: "MONTHLY_LIMIT", name: "Monthly Wi-Fi Limit", initial: "M", color: "#4285F4",
-    subtitle: "Monthly Limit Reached (Limit: 100.0 GB)",
-    value: 100.2 * GB, time: "21 Oct 2026 18:47", muted: false,
-  },
-  {
-    id: 5, type: "HIGH_TRAFFIC", name: "Spotify", initial: "S", color: "#1DB954",
-    subtitle: "High Traffic (4.8 MB/s)",
-    value: 214.8 * MB, time: "20 Oct 2026 11:20", muted: true,
-  },
-];
-
-const ALERT_CATEGORIES = [
-  { id: "ALL", label: "All" },
-  { id: "APP_LIMIT", label: "App Limits" },
-  { id: "DAILY_LIMIT", label: "Daily Limits" },
-  { id: "MONTHLY_LIMIT", label: "Monthly Limits" },
-  { id: "HIGH_TRAFFIC", label: "High Traffic" },
-];
-
 /* ---------- Widget gallery ---------- */
 
 const WIDGETS = [
   { id: "daily_usage", title: "Daily Usage Widget", size: "4×1 Compact / 4×2 Daily", kind: "simple", label: "TODAY'S USAGE", value: "1.31 GB" },
   { id: "monthly_usage", title: "Monthly Usage Widget", size: "4×1 Compact / 4×2 Monthly", kind: "simple", label: "THIS MONTH", value: "47.8 GB" },
-  { id: "today_data", title: "Today's Data Widget", size: "2×2 Circular Progress", kind: "ring", label: "TODAY'S DATA", value: "1.31 GB", ringPct: 62 },
+  { id: "today_data", title: "Today's Data Widget", size: "2×2 Ring", kind: "ring", label: "TODAY'S DATA", value: "1.31 GB", ringPct: 100 },
   { id: "speed_monitor", title: "Speed Monitor Widget", size: "4×2 Live Graphs", kind: "speed", label: "SPEED MONITOR" },
-  { id: "daily_limit", title: "Daily Network Limit Widget", size: "4×2 Detailed Status", kind: "limit", label: "DAILY NETWORK LIMIT", value: "1.00 / 2.00 GB", pct: 50 },
-  { id: "monthly_limit", title: "Monthly Network Limit Widget", size: "4×2 Detailed Status", kind: "limit", label: "MONTHLY NETWORK LIMIT", value: "47.8 / 100 GB", pct: 48 },
 ];
 
 /* ---------- Accent palette ---------- */

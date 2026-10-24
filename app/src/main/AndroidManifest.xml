@@ -52,16 +52,6 @@
         </service>
 
         <service
-            android:name=".service.AppBlockVpnService"
-            android:enabled="true"
-            android:exported="false"
-            android:permission="android.permission.BIND_VPN_SERVICE">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-        </service>
-
-        <service
             android:name=".service.SpeedTileService"
             android:exported="true"
             android:label="@string/app_name"
@@ -125,48 +115,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_data_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name=".receiver.DailyNetworkLimitWidget"
-            android:exported="true"
-            android:label="@string/title_daily_limit_widget">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.godbeast.datamonitor.ACTION_UPDATE_WIDGET" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/daily_network_limit_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name=".receiver.MonthlyNetworkLimitWidget"
-            android:exported="true"
-            android:label="@string/title_monthly_limit_widget">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.godbeast.datamonitor.ACTION_UPDATE_WIDGET" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/monthly_network_limit_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name=".receiver.CustomNetworkLimitWidget"
-            android:exported="true"
-            android:label="@string/title_custom_limit_widget">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.godbeast.datamonitor.ACTION_UPDATE_WIDGET" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/custom_network_limit_widget_info" />
         </receiver>
 
         <receiver

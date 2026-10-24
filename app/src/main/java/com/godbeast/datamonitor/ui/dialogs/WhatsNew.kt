@@ -74,11 +74,6 @@ fun ChangelogDialog(
                 )
 
                 ChangelogTextItem(
-                    title = stringResource(R.string.whats_new_custom_limits_title),
-                    description = stringResource(R.string.whats_new_custom_limits_desc)
-                )
-
-                ChangelogTextItem(
                     title = stringResource(R.string.whats_new_reset_day_title),
                     description = stringResource(R.string.whats_new_reset_day_desc)
                 )

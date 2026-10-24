@@ -5,11 +5,7 @@
     <string name="title_app_usage">استخدام التطبيقات</string>
     <string name="title_settings">الإعدادات</string>
     <string name="title_home">الرئيسية</string>
-    <string name="title_limits">خطط البيانات</string>
-    <string name="title_alerts">سجل التنبيهات</string>
     <string name="label_usage">الاستخدام</string>
-    <string name="label_plans">الخطط</string>
-    <string name="label_alerts">التنبيهات</string>
 
     <!-- Accessibility Descriptions -->
     <string name="cd_back">رجوع</string>
@@ -83,7 +79,7 @@
     <string name="settings_monthly_reset_day">يوم إعادة الضبط الشهري</string>
     <string name="settings_monthly_reset_day_desc">تتم إعادة ضبط دورة الفوترة في اليوم %d من الشهر</string>
     <string name="dialog_reset_day_title">اختر يوم إعادة الضبط من الشهر</string>
-    <string name="msg_reset_day_explanation">سيبدأ احتساب جميع استخدامات البيانات الشهرية وتنبيهات الحدود من هذا اليوم من الشهر.</string>
+    <string name="msg_reset_day_explanation">سيبدأ احتساب جميع استخدامات البيانات الشهرية من هذا اليوم من الشهر.</string>
 
     <!-- Settings: Notifications & Status Bar -->
     <string name="settings_section_notifications">التنبيهات وشريط الحالة</string>
@@ -103,16 +99,6 @@
     <string name="settings_widget_show_speed_desc">عرض سرعات التحميل والرفع في الوقت الفعلي على الأداة</string>
     <string name="settings_widget_usage_type">عرض الاستهلاك في الأداة</string>
 
-    <!-- Settings: Alerts & Limits -->
-    <string name="settings_section_alerts">التنبيهات والحدود</string>
-    <string name="settings_data_alerts">تنبيهات الاستهلاك العالي</string>
-    <string name="settings_data_alerts_desc">احصل على إشعار عندما تستهلك التطبيقات بيانات زائدة في الخلفية</string>
-    <string name="settings_mobile_limit">حد بيانات الجوال</string>
-    <string name="settings_wifi_limit">حد بيانات واي فاي</string>
-
-    <string name="label_plan_duration">مدة الخطة</string>
-    <string name="msg_alert_muted">تم كتم التنبيه</string>
-    <string name="title_select_plan_type">اختر نوع الخطة</string>
     <string name="settings_indicator_size">حجم الأيقونة</string>
 
     <!-- Settings: Appearance -->
@@ -199,23 +185,10 @@
     <string name="settings_terms_conditions">الشروط والأحكام</string>
     <string name="settings_licenses">تراخيص البرمجيات الحرة</string>
 
-    <!-- Alerts History -->
-    <string name="msg_no_alerts_history">لم يتم العثور على سجل تنبيهات.</string>
-    <string name="btn_clear_history">مسح السجل</string>
-    <string name="msg_confirm_clear_history">هل أنت متأكد من رغبتك في حذف سجل التنبيهات نهائياً؟</string>
-
     <!-- New Strings extracted from Code -->
     <string name="label_advanced_settings">إعدادات متقدمة</string>
-    <string name="title_mute_app">كتم %s</string>
-    <string name="desc_mute_app">إيقاف تلقي تنبيهات البيانات العالية لهذا التطبيق.</string>
-    <string name="btn_mute">كتم</string>
     <string name="title_whats_new">ما الجديد</string>
     <string name="desc_whats_new">اطلع على أحدث الميزات والتحسينات.</string>
-    <string name="title_vpn_disclosure">تمكين حظر التطبيقات</string>
-    <string name="desc_vpn_disclosure">ByteMonitor يستخدم شبكة VPN محلية لإدارة الوصول إلى الإنترنت للتطبيقات التي تتجاوز حدودها.</string>
-    <string name="msg_vpn_feature_local">محلي 100%: لا تغادر بياناتك جهازك أبداً.</string>
-    <string name="msg_vpn_feature_privacy">الخصوصية أولاً: لا نقوم بجمع أو تخزين بياناتك مطلقاً.</string>
-    <string name="msg_vpn_feature_focused">مستهدف: يؤثر فقط على التطبيقات التي تختار تقييدها.</string>
     <string name="btn_not_now">ليس الآن</string>
     <string name="btn_continue">متابعة</string>
     <string name="title_custom_color">تخصيص اللون</string>
@@ -231,57 +204,15 @@
     <string name="desc_battery_optimization">مطلوب لإبقاء مراقب السرعة قيد التشغيل في الخلفية.</string>
     <string name="label_granted">ممنوح</string>
     <string name="btn_grant">منح الإذن</string>
-    <string name="title_traffic_settings">إعدادات تنبيهات البيانات العالية</string>
-    <string name="label_speed_threshold">سرعة التنبيه</string>
-    <string name="desc_speed_threshold">يتم تشغيل التنبيه عندما تتجاوز سرعة الشبكة هذا الحد.</string>
-    <string name="label_time_above_threshold">المدة فوق السرعة</string>
-    <string name="desc_time_above_threshold">يجب أن تظل السرعة أعلى من الحد المسموح به لهذه المدة قبل إرسال الإشعار.</string>
-    <string name="label_alert_cooldown">الوقت بين التنبيهات</string>
-    <string name="desc_alert_cooldown">الحد الأدنى للوقت الذي يجب انتظاره قبل إرسال تنبيه آخر.</string>
-    <string name="label_reset_speed_threshold">سرعة إعادة التعيين</string>
-    <string name="desc_reset_speed_threshold">يتم إعادة تعيين نظام التنبيه عندما تنخفض السرعة عن هذا المستوى.</string>
-    <string name="label_time_below_reset">المدة تحت سرعة إعادة التعيين</string>
-    <string name="desc_time_below_reset">يجب أن تظل السرعة أقل من مستوى إعادة التعيين لهذه المدة لإلغاء التنبيه.</string>
 
-    <string name="btn_save_config">حفظ الإعدادات</string>
-    <string name="label_app_limits">حدود التطبيقات</string>
     <string name="filter_all">الكل</string>
-    <string name="label_daily_limits">الحدود اليومية</string>
-    <string name="label_monthly_limits">الحدود الشهرية</string>
-    <string name="label_high_traffic">حركة مرور عالية</string>
-    <string name="msg_no_alerts_all">لم يتم تسجيل أي تنبيهات.</string>
-    <string name="msg_no_alerts_traffic">لم يتم تسجيل أي تنبيهات لحركة المرور العالية.</string>
-    <string name="label_app_limit_reached">تم الوصول لحد التطبيق</string>
-    <string name="label_trigger_speed_header">سرعة التحفيز</string>
-    <string name="label_usage_recorded_header">الاستخدام المسجل</string>
-    <string name="desc_restrict_app_subtitle">أضف تطبيقاً للبدء في إدارة استخدام البيانات الخاص به.</string>
-    <string name="label_block_apps">حظر التطبيقات</string>
-    <string name="msg_no_apps_found">لم يتم العثور على تطبيقات.</string>
-    <string name="placeholder_search_apps">بحث عن تطبيقات</string>
-    <string name="title_select_application">اختر التطبيق</string>
-    <string name="label_start_date_select">تاريخ البدء: %s</string>
-    <string name="label_end_date_select">تاريخ الانتهاء: %s</string>
-    <string name="msg_invalid_date_range">يجب أن يكون تاريخ الانتهاء بعد تاريخ البدء أو فيه</string>
 
     <!-- Notification Strings -->
     <string name="status_not_supported">مراقبة السرعة غير مدعومة على هذا الجهاز</string>
     <string name="channel_speed_monitor_name">مراقب السرعة</string>
     <string name="channel_speed_monitor_desc">مؤشرات سرعة الشبكة في الوقت الفعلي</string>
-    <string name="channel_usage_alerts_name">تنبيهات الاستهلاك العالي</string>
-    <string name="channel_usage_alerts_desc">إشعارات لحدود استهلاك البيانات</string>
-    <string name="notification_high_usage_app_msg">يستهلك %1$s قدراً كبيراً من البيانات: %2$s (تم استخدام %3$s).</string>
-    <string name="notification_high_usage_title">استهلاك بيانات عالٍ</string>
-    <string name="notification_summary_title">تنبيهات الاستهلاك العالي</string>
-    <string name="notification_summary_msg">انقر لعرض سجل تنبيهات البيانات العالية.</string>
-    <string name="notification_summary_text">تنبيهات ByteMonitor</string>
-    <string name="notification_app_limit_msg">وصل %1$s إلى حد البيانات المسموح به وهو %2$s.</string>
-    <string name="notification_app_limit_title">تم الوصول لحد %s</string>
-    <string name="msg_reached_limit">لقد وصلت إلى حد %2$s لـ %1$s (تم استهلاك %3$s).</string>
-    <string name="btn_silence">صامت</string>
 
     <!-- Badges -->
-    <string name="badge_limit_reached">تم الوصول للحد</string>
-    <string name="badge_blocked">محظور</string>
 
     <!-- App Review Dialog -->
     <string name="review_dialog_title">هل تستمتع بـ ByteMonitor؟</string>
@@ -298,82 +229,18 @@
     <string name="review_toast_feedback_submitted">تم إرسال الملاحظات بنجاح. شكراً لك!</string>
 
     <!-- Newly added keys -->
-    <string name="label_network_type">نوع الشبكة</string>
-    <string name="label_limit_period">فترة الحد</string>
-    <string name="label_daily_wifi">واي فاي يومي</string>
-    <string name="label_daily_mobile">بيانات الهاتف يومي</string>
-    <string name="label_monthly_wifi">واي فاي شهري</string>
-    <string name="label_monthly_mobile">بيانات الهاتف شهري</string>
-    <string name="label_custom_wifi">واي فاي مخصص</string>
-    <string name="label_custom_mobile">بيانات الهاتف مخصص</string>
-    <string name="settings_traffic_threshold_subtitle">تكوين حدود السرعة والمدة للتنبيهات</string>
-    <string name="whats_new_custom_limits_title">حدود النطاق الزمني المخصصة</string>
-    <string name="whats_new_custom_limits_desc">يمكنك الآن تعيين حدود البيانات لنطاقات تاريخ محددة عبر كل من شبكات الهاتف المحمول والواي فاي.</string>
     <string name="whats_new_reset_day_title">يوم إعادة التعيين الشهري</string>
     <string name="whats_new_reset_day_desc">دعم دورات الفوترة المخصصة. اختر يوماً معيناً من الشهر لإعادة تعيين استخدامك.</string>
     <string name="feedback_email_subject">آراء ByteMonitor - %1$d نجوم</string>
 
     <string name="btn_done">تم</string>
-    <string name="desc_block_apps">تقييد الوصول إلى الإنترنت تلقائيًا للتطبيقات التي تصل إلى الحد الأقصى المسموح به</string>
-    <string name="msg_firewall_enabled">تم تمكين جدار الحماية</string>
-    <string name="msg_firewall_disabled">تم تعطيل جدار الحماية</string>
-    <string name="legal_privacy_policy">سياسة الخصوصية\nتاريخ النفاذ: 29 أبريل 2026\n\nأنا، مطور ByteMonitor ("التطبيق")، أقدم هذا التطبيق مجانًا. يتم تقديم التطبيق كما هو ومخصص للاستخدام دون أي ضمانات.\n\n1. جمع المعلومات واستخدامها\nيقوم ByteMonitor بمراقبة سرعة الشبكة واستخدام البيانات (Wi-Fi والخلوي) لمساعدتك في التحكم في الإنترنت الخاص بك. يتم إجراء جميع عمليات المراقبة وحسابات الاستخدام وحظر التطبيقات محليًا على جهازك. نحن لا نجمع أو نخزن أو ننقل أي بيانات شخصية، بما في ذلك:\n- سجل التصفح\n- محتوى حركة مرور الشبكة\n- عنوان IP\n- أي معلومات تعريف شخصية\n\n2. الأذونات المطلوبة\nلكي يعمل التطبيق بشكل صحيح، فإنه يتطلب الأذونات التالية:\n- الوصول إلى الاستخدام (إحصاءات الشبكة): يُستخدم للوصول إلى إحصاءات استخدام الشبكة (عبر NetworkStatsManager و TrafficStats) لحساب سرعات التنزيل/الرفع وتتبع استخدام البيانات لكل تطبيق.\n- الخدمة الأمامية: تسمح للتطبيق بتشغيل خدمة خلفية لعرض سرعة الشبكة في الوقت الفعلي في شريط الإشعارات وضمان المراقبة المستمرة.\n- خدمة VPN (شبكة افتراضية خاصة محلية): يستخدم ByteMonitor شبكة VPN محلية لإدارة الوصول إلى الإنترنت للتطبيقات التي تتجاوز حدودها. شبكة الـ VPN هذه محلية بنسبة 100%؛ ولا تغادر حركة المرور الخاصة بك جهازك أبدًا ولا يتم اعتراضها من قبلنا أبدًا.\n\nتظل جميع البيانات التي يتم الوصول إليها من خلال هذه الأذونات على جهازك وتُستخدم فقط لتوفير ميزات المراقبة والتحكم داخل التطبيق.\n\n3. خدمات الطرف الثالث\nلا يستخدم التطبيق أي خدمات طرف ثالث أو أدوات تحليل أو شبكات إعلانية تجمع معلومات تُستخدم للتعريف بك.\n\n4. الأمان\nبما أن جميع عمليات معالجة البيانات تحدث محليًا على جهازك، فإن خطر اختراق البيانات من جانبنا ضئيل للغاية. ومع ذلك، لا توجد طريقة تخزين إلكتروني أو نقل عبر الإنترنت آمنة تمامًا، ولا يمكننا ضمان الأمان المطلق.\n\n5. خصوصية الأطفال\nهذه الخدمة غير مخصصة للأفراد دون سن 13 عامًا. نحن لا نجمع معلومات التعريف الشخصية عمدًا من الأطفال دون سن 13 عامًا.\n\n6. التغييرات على سياسة الخصوصية هذه\nقد نقوم بتحديث سياسة الخصوصية هذه من وقت لآخر. سيتم نشر أي تغييرات على هذه الصفحة. ننصحك بمراجعة هذه الصفحة بشكل دوري لمعرفة أي تحديثات.\n\n7. اتصل بنا\nإذا كانت لديك أي أسئلة أو اقتراحات حول سياسة الخصوصية هذه، يمكنك الاتصال بنا على:\nالبريد الإلكتروني: support.godbeast@gmail.com</string>
+    <string name="legal_privacy_policy">سياسة الخصوصية\nتاريخ النفاذ: 29 أبريل 2026\n\nأنا، مطور ByteMonitor ("التطبيق")، أقدم هذا التطبيق مجانًا. يتم تقديم التطبيق كما هو ومخصص للاستخدام دون أي ضمانات.\n\n1. جمع المعلومات واستخدامها\nيقوم ByteMonitor بمراقبة سرعة الشبكة واستخدام البيانات (Wi-Fi والخلوي) لمساعدتك في التحكم في الإنترنت الخاص بك. يتم إجراء جميع عمليات المراقبة وحسابات الاستخدام محليًا على جهازك. نحن لا نجمع أو نخزن أو ننقل أي بيانات شخصية، بما في ذلك:\n- سجل التصفح\n- محتوى حركة مرور الشبكة\n- عنوان IP\n- أي معلومات تعريف شخصية\n\n2. الأذونات المطلوبة\nلكي يعمل التطبيق بشكل صحيح، فإنه يتطلب الأذونات التالية:\n- الوصول إلى الاستخدام (إحصاءات الشبكة): يُستخدم للوصول إلى إحصاءات استخدام الشبكة (عبر NetworkStatsManager و TrafficStats) لحساب سرعات التنزيل/الرفع وتتبع استخدام البيانات لكل تطبيق.\n- الخدمة الأمامية: تسمح للتطبيق بتشغيل خدمة خلفية لعرض سرعة الشبكة في الوقت الفعلي في شريط الإشعارات وضمان المراقبة المستمرة.\n\nتظل جميع البيانات التي يتم الوصول إليها من خلال هذه الأذونات على جهازك وتُستخدم فقط لتوفير ميزات المراقبة داخل التطبيق.\n\n3. خدمات الطرف الثالث\nلا يستخدم التطبيق أي خدمات طرف ثالث أو أدوات تحليل أو شبكات إعلانية تجمع معلومات تُستخدم للتعريف بك.\n\n4. الأمان\nبما أن جميع عمليات معالجة البيانات تحدث محليًا على جهازك، فإن خطر اختراق البيانات من جانبنا ضئيل للغاية. ومع ذلك، لا توجد طريقة تخزين إلكتروني أو نقل عبر الإنترنت آمنة تمامًا، ولا يمكننا ضمان الأمان المطلق.\n\n5. خصوصية الأطفال\nهذه الخدمة غير مخصصة للأفراد دون سن 13 عامًا. نحن لا نجمع معلومات التعريف الشخصية عمدًا من الأطفال دون سن 13 عامًا.\n\n6. التغييرات على سياسة الخصوصية هذه\nقد نقوم بتحديث سياسة الخصوصية هذه من وقت لآخر. سيتم نشر أي تغييرات على هذه الصفحة. ننصحك بمراجعة هذه الصفحة بشكل دوري لمعرفة أي تحديثات.\n\n7. اتصل بنا\nإذا كانت لديك أي أسئلة أو اقتراحات حول سياسة الخصوصية هذه، يمكنك الاتصال بنا على:\nالبريد الإلكتروني: support.godbeast@gmail.com</string>
     <string name="legal_terms_conditions">الشروط والأحكام\n\n1. قبول الشروط\nباستخدامك لـ ByteMonitor، فإنك توافق على هذه الشروط. إذا كنت لا توافق عليها، يرجى عدم استخدام التطبيق.\n\n2. إخلاء مسؤولية الخدمة\nيقهم ByteMonitor إحصاءات الشبكة لأغراض إعلامية فقط. بينما نسعى جاهدين لتحقيق الدقة، فإن قياسات السرعة وحسابات استخدام البيانات هي تقديرات وقد تختلف عن السجلات الرسمية لمزود الخدمة الخاص بك.\n\n3. البطارية والأداء\nيقوم هذا التطبيق بتشغيل خدمة في الخلفية لمراقبة حركة مرور الشبكة. على الرغم من تحسينه لتحقيق الكفاءة، فقد يكون له تأثير طفيف على عمر البطارية.\n\n4. تحديد المسؤولية\nنحن لسنا مسؤولين عن أي تجاوزات للبيانات، أو فقدان للبيانات، أو مشاكل في الجهاز ناتجة عن استخدام هذا التطبيق.</string>
     <string name="legal_licenses">تراخيص البرمجيات مفتوحة المصدر\n\n- Jetpack Compose: رخصة Apache 2.0\n- Kotlin Coroutines: رخصة Apache 2.0\n- مكتبات Android Jetpack (روم، داتا ستور، دورة الحياة): رخصة Apache 2.0\n- مكونات Material لأندرويد: رخصة Apache 2.0\n- مكتبة كوتلن القياسية: رخصة Apache 2.0\n\nيتم تقديم هذا البرنامج "كما هو" دون أي ضمان من أي نوع.</string>
-    <string name="label_daily_wifi_limit">حد الواي فاي اليومي</string>
-    <string name="label_monthly_wifi_limit">حد الواي فاي الشهري</string>
-    <string name="label_daily_mobile_limit">حد بيانات الهاتف اليومي</string>
-    <string name="label_monthly_mobile_limit">حد بيانات الهاتف الشهري</string>
-    <string name="label_custom_wifi_limit">حد الواي فاي المخصص</string>
-    <string name="label_custom_mobile_limit">حد الهاتف المخصص</string>
     <string name="label_unknown">غير معروف</string>
-    <string name="desc_configure_limit_format">تهيئة الحد لخطة %1$s الخاصة بك.</string>
-    <string name="label_select_date">حدد التاريخ</string>
 
     <string name="btn_ok">موافق</string>
     <string name="btn_cancel">إلغاء</string>
-    <string name="msg_no_alerts_app">لم يتم تسجيل تنبيهات لحد التطبيقات.</string>
-    <string name="msg_no_alerts_daily">لم يتم تسجيل تنبيهات للحد اليومي.</string>
-    <string name="msg_no_alerts_monthly">لم يتم تسجيل تنبيهات للحد الشهري.</string>
-    <string name="label_daily_limit_reached">تم الوصول للحد اليومي</string>
-    <string name="label_monthly_limit_reached">تم الوصول للحد الشهري</string>
-    <string name="label_custom_limit_reached">تم الوصول للحد المخصص</string>
-    <string name="label_limit_set_header">الحد المعين</string>
-    <string name="msg_no_app_limits">لم يتم تكوين أي حدود للتطبيقات.</string>
-    <string name="cd_add_app_limit">إضافة حد لتطبيق</string>
-    <string name="title_edit_app_limit">تعديل حد التطبيق</string>
-    <string name="btn_create_app_limit">إنشاء حد</string>
-    <string name="label_app_limit_selection">حد التطبيق</string>
-    <string name="desc_app_limit_selection">تعيين قيود لتطبيق معين</string>
-    <string name="title_delete_limit">حذف الحد</string>
-    <string name="msg_confirm_delete_limit">هل أنت متأكد من رغبتك في إزالة الحد لـ %s؟</string>
-    <string name="title_configure_limit">تهيئة الحد</string>
-    <string name="title_general_limits">خطط النظام</string>
-    <string name="btn_add_plan">إضافة خطة</string>
-    <string name="btn_add_app_limit">إضافة حد لتطبيق</string>
-    <string name="msg_no_restricted_apps">لا توجد تطبيقات مقيدة</string>
-    <string name="desc_restrict_app_placeholder">تقييد تطبيقات معينة من استخدام البيانات في الخلفية.</string>
-    <string name="label_inactive">غير نشط</string>
-    <string name="cd_delete_plan">حذف الخطة</string>
-    <string name="label_configure_network_plan">تهيئة خطة الشبكة</string>
-    <string name="desc_prevent_overages">منع تجاوز استخدام الشبكة.</string>
-    <string name="msg_no_general_limits">لم يتم تكوين خطط نظام.</string>
-    <string name="desc_add_general_limit_subtitle">اضبط خطة بيانات على مستوى الجهاز للبقاء في تحكم تام.</string>
-    <string name="label_general_limit_selection">خطة النظام</string>
-    <string name="desc_general_limit_selection">تكوين حدود البيانات اليومية على مستوى الجهاز</string>
-    <string name="title_choose_limit_type">اختر نوع الحد</string>
-    <string name="btn_configure">تكوين</string>
-    <string name="label_selected_count">%1$d تم تحديدها</string>
-    <string name="label_app_limits_pending">حدود التطبيقات قيد الانتظار</string>
-    <string name="cd_clear_selection">مسح التحديد</string>
-    <string name="title_configure_limits">تهيئة الحدود</string>
-    <string name="desc_configure_limits_count">تكوين الحدود لـ %1$d من التطبيقات المحددة.</string>
-    <string name="title_global_settings">الإعدادات العامة</string>
-    <string name="desc_global_settings_subtitle">اضبط نوع الشبكة وفترة الحد الأساسية لجميع التطبيقات المحددة.</string>
-    <string name="title_default_limits">الحدود الافتراضية (التعبئة السريعة)</string>
-    <string name="desc_default_limits_subtitle">سيؤدي ضبط هذه الحدود إلى تعبئة جميع محرري التطبيقات أدناه تلقائيًا.</string>
-    <string name="title_individual_app_limits">حدود التطبيقات الفردية</string>
-    <string name="desc_individual_app_limits_subtitle">تخصيص أنواع الشبكات أو الفترات أو قيم الحدود لكل تطبيق.</string>
 
     <!-- Widgets Screen -->
     <string name="title_homescreen_widgets">أدوات الشاشة الرئيسية</string>
@@ -388,11 +255,7 @@
     <string name="title_todays_data_widget">أداة بيانات اليوم</string>
     <string name="desc_todays_data_size">2x2 تقدم دائري</string>
     <string name="label_todays_data_caps">بيانات اليوم</string>
-    <string name="title_daily_limit_widget">أداة حد الشبكة اليومي</string>
     <string name="desc_detailed_status_size">4x2 حالة مفصلة</string>
-    <string name="label_daily_limit_caps">حد الشبكة اليومي</string>
-    <string name="title_monthly_limit_widget">أداة حد الشبكة الشهري</string>
-    <string name="label_monthly_limit_caps">حد الشبكة الشهري</string>
     <string name="title_speed_monitor_widget">أداة مراقبة السرعة</string>
     <string name="desc_live_graphs_size">4x2 رسوم بيانية مباشرة</string>
     <string name="label_speed_monitor_caps">مراقب السرعة</string>
@@ -419,8 +282,6 @@
     <string name="snackbar_support_prompt">هل تستمتع بـ ByteMonitor؟ ادعم تطويرنا الخالي من الإعلانات!</string>
     <string name="snackbar_support_action">دعم</string>
     <string name="btn_skip_for_now">تخطي الآن</string>
-    <string name="title_custom_limit_widget">أداة حد الشبكة المخصصة</string>
-    <string name="label_custom_limit_caps">حد الشبكة المخصص</string>
     <string name="msg_usage_stats_permission_disabled">إذن إحصاءات الاستخدام معطل. اضغط للمنح.</string>
     <string name="msg_notification_permission_disabled">إذن الإشعارات معطل. اضغط للمنح.</string>
     <string name="label_widget_settings_caps">إعدادات الأداة</string>
@@ -436,7 +297,6 @@
     <string name="cd_switch_to_picker_mode">التبديل إلى وضع الاختيار</string>
     <string name="msg_billing_service_not_ready">خدمة الدفع ليست جاهزة. يرجى المحاولة بعد قليل.</string>
     <string name="msg_billing_error_format">خطأ في فوترة Google Play (الرمز: %1$s)</string>
-    <string name="vpn_session_name">حظر ByteMonitor</string>
     <string name="msg_product_details_not_found">لم يتم العثور على تفاصيل المنتج. تأكد من تثبيت التطبيق من Google Play.</string>
     <string name="settings_speed_unit">وحدة السرعة</string>
     <string name="settings_speed_unit_desc">اختر بين بايت في الثانية (B/s) أو بت في الثانية (bps)</string>
@@ -445,14 +305,12 @@
     <string name="dialog_select_speed_unit_title">اختر وحدة السرعة</string>
     <string name="placeholder_usage">0.0 م.ب</string>
     <string name="placeholder_speed">0 ك.ب/ث</string>
-    <string name="widget_title_network_limit">حد الشبكة</string>
     <string name="widget_title_speed_monitor">مراقب السرعة</string>
     <string name="widget_title_todays_data">بيانات اليوم</string>
     <string name="desc_download_speed_graph">رسم بياني لسرعة التنزيل</string>
     <string name="desc_upload_speed_graph">رسم بياني لسرعة التحميل</string>
     <string name="cd_previous">السابق</string>
     <string name="cd_next">التالي</string>
-    <string name="label_limit_prefix">الحد: %1$s</string>
     <string name="unit_secs">ثوانٍ</string>
     <string name="unit_mins">دقائق</string>
     <string name="unit_hours">ساعات</string>

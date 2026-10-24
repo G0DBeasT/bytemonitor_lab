@@ -74,8 +74,6 @@ class HomeViewModel(
     var dailyMobileUsageBytes by mutableLongStateOf(0L)
     var dailyWifiUsageBytes by mutableLongStateOf(0L)
     var projectedDailyMobileBytes by mutableLongStateOf(0L)
-    var dailyMobileLimitBytes by mutableLongStateOf(0L)
-    var isDataLimitEnabled by mutableStateOf(value = false)
     private var monthlyResetDay = 1
 
     // --- Bar chart state (bucket based, so any period can be rendered) ---
@@ -211,8 +209,8 @@ class HomeViewModel(
 
     /** Walks to the previous (-1) or next (+1) period. */
     fun shiftChartPeriod(delta: Int) {
-        val limit = CHART_MAX_BACK[chartRange] ?: 0
-        val next = (chartPeriodOffset + delta).coerceIn(-limit, 0)
+        val maxBack = CHART_MAX_BACK[chartRange] ?: 0
+        val next = (chartPeriodOffset + delta).coerceIn(-maxBack, 0)
         if (next == chartPeriodOffset) return
         chartPeriodOffset = next
         chartSelectedIndex = -1
@@ -290,9 +288,6 @@ class HomeViewModel(
             val dayMillis = 24 * 60 * 60 * 1000L
             val projectedM = ((mDaily.toDouble() / timeElapsedMillis) * dayMillis).toLong()
 
-            val dataLimitEnabled = repository.dataDailyLimitEnabled.first()
-            val dataLimit = repository.dataDailyLimit.first()
-
             val monthlyBytesArray = getDeviceUsage(networkStatsManager, startTimeMonth, currentTime)
             val monthlyBytes = monthlyBytesArray[0] + monthlyBytesArray[1]
 
@@ -338,8 +333,6 @@ class HomeViewModel(
                 dailyMobileUsageBytes = mDaily
                 dailyWifiUsageBytes = wDaily
                 projectedDailyMobileBytes = projectedM
-                dailyMobileLimitBytes = dataLimit
-                isDataLimitEnabled = dataLimitEnabled
 
                 downloadReceived = formatDataUsage(dailyBytesArray[0])
                 uploadSent = formatDataUsage(dailyBytesArray[1])

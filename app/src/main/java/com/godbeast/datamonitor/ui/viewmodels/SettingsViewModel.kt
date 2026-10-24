@@ -95,32 +95,8 @@ class SettingsViewModel(
     val showOnlyWhenConnected: StateFlow<Boolean> = repository.showOnlyWhenConnected
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
 
-    val highTrafficDetectionEnabled: StateFlow<Boolean> = repository.highTrafficDetectionEnabled
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
-
-    val trafficThresholdSpeed: StateFlow<Long> = repository.trafficThresholdSpeed
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1_000_000L)
-
-    val trafficThresholdTime: StateFlow<Long> = repository.trafficThresholdTime
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 60_000L)
-
-    val trafficAlertCooldown: StateFlow<Long> = repository.trafficAlertCooldown
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 600_000L)
-
-    val trafficResetBelowThresholdTime: StateFlow<Long> = repository.trafficResetBelowThresholdTime
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 5_000L)
-
-    val trafficResetSpeed: StateFlow<Long> = repository.trafficResetSpeed
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 200_000L)
-
-    val appBlockingMasterEnabled: StateFlow<Boolean?> = repository.appBlockingMasterEnabled
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
     val language: StateFlow<String> = repository.language
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
-
-    val vpnDisclosureAccepted: StateFlow<Boolean> = repository.vpnDisclosureAccepted
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
 
     val widgetShowSpeed: StateFlow<Boolean> = repository.widgetShowSpeed
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = true)
@@ -205,45 +181,9 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setShowOnlyWhenConnected(enabled) }
     }
 
-    fun setHighTrafficDetectionEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setHighTrafficDetectionEnabled(enabled)
-        }
-    }
-
-    fun saveTrafficDetectionSettings(
-        thresholdSpeed: Long,
-        thresholdTime: Long,
-        alertCooldown: Long,
-        resetBelowThresholdTime: Long,
-        resetSpeed: Long,
-    ) {
-        viewModelScope.launch {
-            repository.saveTrafficDetectionSettings(
-                thresholdSpeed = thresholdSpeed,
-                thresholdTime = thresholdTime,
-                alertCooldown = alertCooldown,
-                resetBelowThresholdTime = resetBelowThresholdTime,
-                resetSpeed = resetSpeed,
-            )
-        }
-    }
-
-    fun toggleAppBlockingMaster(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setAppBlockingMasterEnabled(enabled)
-        }
-    }
-
     fun setLanguage(languageCode: String) {
         viewModelScope.launch {
             repository.setLanguage(languageCode)
-        }
-    }
-
-    fun setVpnDisclosureAccepted(accepted: Boolean) {
-        viewModelScope.launch {
-            repository.setVpnDisclosureAccepted(accepted)
         }
     }
 

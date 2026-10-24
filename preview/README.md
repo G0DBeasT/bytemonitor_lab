@@ -25,10 +25,8 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 | Onboarding / permissions wizard | `ui/screens/OnboardingScreen.kt` |
 | Home: network-activity chart at the top, period + network filters, download/upload · semi gauge · mobile/Wi-Fi row, app breakdown | `ui/screens/HomeScreen.kt`, `ui/components/WeekChart.kt` |
 | App Usage: filters, date navigation, summary, expandable per-app rows, system apps | `ui/screens/AppUsageScreen.kt` |
-| Plans: System Plans cards, App Limits, Firewall | `ui/screens/DataPlansScreen.kt` |
-| Alerts History: category pills, empty states, clear history | `ui/screens/AlertsScreen.kt` |
-| Settings: 6 groups, switches and pickers | `ui/screens/SettingsScreen.kt`, `ui/components/SettingsRows.kt` |
-| Widget gallery (6 widget styles) | `ui/screens/WidgetsScreen.kt`, widget layouts |
+| Settings: 5 groups, switches and pickers | `ui/screens/SettingsScreen.kt`, `ui/components/SettingsRows.kt` |
+| Widget gallery (4 widget styles) | `ui/screens/WidgetsScreen.kt`, widget layouts |
 | Theme engine: Light / Dark / System, Material You, AMOLED, custom accent | `ui/theme/Theme.kt` |
 | Bottom navigation, top app bar, screen transitions, dialogs | `ui/screens/MainScreen.kt` |
 
@@ -57,9 +55,6 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
   - Custom opens a date-range picker.
 - **Usage** — toggle the filter icon in the app bar, change time and network
   filters, step through dates, expand an app row, open *System apps*.
-- **Plans** — add/remove system plans, toggle limits, open App Limits,
-  flip the Firewall (toast + blocked badges react).
-- **Alerts** — filter categories, clear history and see the empty state.
 - **Settings** — change theme (System/Light/Dark), Material You, AMOLED,
   accent color, icon size, language, reset time/day, speed unit; legal dialogs.
 - **Widgets** — the widgets button on Home opens the full-screen gallery.

@@ -95,25 +95,7 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
             TodayDataWidget.updateAppWidget(applicationContext, appWidgetManager, id)
         }
 
-        // 4. DailyNetworkLimitWidget
-        val dailyLimitIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, DailyNetworkLimitWidget::class.java))
-        for (id in dailyLimitIds) {
-            DailyNetworkLimitWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
-
-        // 5. MonthlyNetworkLimitWidget
-        val monthlyLimitIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, MonthlyNetworkLimitWidget::class.java))
-        for (id in monthlyLimitIds) {
-            MonthlyNetworkLimitWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
-
-        // 6. CustomNetworkLimitWidget
-        val customLimitIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, CustomNetworkLimitWidget::class.java))
-        for (id in customLimitIds) {
-            CustomNetworkLimitWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
-
-        // 7. SpeedMonitorWidget
+        // 4. SpeedMonitorWidget
         val speedMonitorIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, SpeedMonitorWidget::class.java))
         for (id in speedMonitorIds) {
             SpeedMonitorWidget.updateAppWidget(applicationContext, appWidgetManager, id)

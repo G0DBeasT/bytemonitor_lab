@@ -30,7 +30,6 @@ import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.dialogs.*
 import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.ThemeMode
-import com.godbeast.datamonitor.ui.theme.ThemeTransitionKind
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -81,16 +80,6 @@ fun SettingsScreen(
 
     val highPriorityNotification by viewModel.highPriorityNotification.collectAsState()
     val showOnlyWhenConnected by viewModel.showOnlyWhenConnected.collectAsState()
-    val appBlockingMasterEnabled by viewModel.appBlockingMasterEnabled.collectAsState()
-    val vpnDisclosureAccepted by viewModel.vpnDisclosureAccepted.collectAsState()
-
-    val highTrafficDetectionEnabled by viewModel.highTrafficDetectionEnabled.collectAsState()
-    val trafficThresholdSpeed by viewModel.trafficThresholdSpeed.collectAsState()
-    val trafficThresholdTime by viewModel.trafficThresholdTime.collectAsState()
-    val trafficAlertCooldown by viewModel.trafficAlertCooldown.collectAsState()
-    val trafficResetBelowThresholdTime by viewModel.trafficResetBelowThresholdTime.collectAsState()
-    val trafficResetSpeed by viewModel.trafficResetSpeed.collectAsState()
-
     val resetTimeHour by viewModel.resetTimeHour.collectAsState()
     val resetTimeMinute by viewModel.resetTimeMinute.collectAsState()
     val monthlyResetDay by viewModel.monthlyResetDay.collectAsState()
@@ -148,9 +137,6 @@ fun SettingsScreen(
     var showResetDayDialog by remember { mutableStateOf(false) }
     var showHelpFeedbackDialog by remember { mutableStateOf(false) }
     var showMoreAppsDialog by remember { mutableStateOf(false) }
-
-    var showTrafficSettingsDialog by remember { mutableStateOf(false) }
-    var showVpnDisclosure by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
 
@@ -384,53 +370,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_alerts), staggerIndex = 3) {
-            SettingsItem(
-                icon = Icons.Rounded.WarningAmber,
-                title = stringResource(R.string.settings_data_alerts),
-                subtitle = stringResource(R.string.settings_data_alerts_desc),
-                trailingContent = {
-                    Switch(
-                        checked = highTrafficDetectionEnabled,
-                        onCheckedChange = { viewModel.setHighTrafficDetectionEnabled(it) },
-                        enabled = monitoringEnabled == true,
-                        colors = switchColors,
-                        thumbContent = { thumbContent(highTrafficDetectionEnabled) }
-                    )
-                }
-            )
-
-            if (highTrafficDetectionEnabled) {
-                SettingsItem(
-                    icon = Icons.Rounded.Tune,
-                    title = stringResource(R.string.label_advanced_settings),
-                    subtitle = stringResource(R.string.settings_traffic_threshold_subtitle),
-                    onClick = { showTrafficSettingsDialog = true }
-                )
-            }
-
-            SettingsItem(
-                icon = Icons.Rounded.Security,
-                title = stringResource(R.string.label_block_apps),
-                subtitle = stringResource(R.string.desc_block_apps),
-                trailingContent = {
-                    Switch(
-                        checked = appBlockingMasterEnabled == true,
-                        onCheckedChange = {
-                            if (it && !vpnDisclosureAccepted) {
-                                showVpnDisclosure = true
-                            } else {
-                                viewModel.toggleAppBlockingMaster(it)
-                            }
-                        },
-                        colors = switchColors,
-                        thumbContent = { thumbContent(appBlockingMasterEnabled == true) }
-                    )
-                }
-            )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_section_support), staggerIndex = 4) {
+        SettingsGroup(title = stringResource(R.string.settings_section_support), staggerIndex = 3) {
             SettingsItem(
                 icon = Icons.Rounded.Star,
                 title = stringResource(R.string.settings_rate_app),
@@ -496,7 +436,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 5) {
+        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 4) {
             SettingsItem(
                 icon = Icons.Rounded.Shield,
                 title = stringResource(R.string.settings_privacy_policy),
@@ -588,8 +528,6 @@ fun SettingsScreen(
         ) { viewModel.setNotificationIconScale(it) }
     }
 
-
-
     if (showLanguageDialog) {
         LanguageDialog(
             currentLanguageCode = languageCode,
@@ -637,31 +575,6 @@ fun SettingsScreen(
         ) { day ->
             viewModel.setMonthlyResetDay(day)
             showResetDayDialog = false
-        }
-    }
-
-
-    if (showTrafficSettingsDialog) {
-        TrafficSettingsDialog(
-            currentSpeed = trafficThresholdSpeed,
-            currentTime = trafficThresholdTime,
-            currentCooldown = trafficAlertCooldown,
-            currentResetTime = trafficResetBelowThresholdTime,
-            currentResetSpeed = trafficResetSpeed,
-            onDismiss = { showTrafficSettingsDialog = false },
-        ) { speed, time, cooldown, resetTime, rSpeed ->
-            viewModel.saveTrafficDetectionSettings(speed, time, cooldown, resetTime, rSpeed)
-            showTrafficSettingsDialog = false
-        }
-    }
-
-    if (showVpnDisclosure) {
-        VpnDisclosureDialog(
-            onDismiss = { showVpnDisclosure = false },
-        ) {
-            viewModel.setVpnDisclosureAccepted(accepted = true)
-            viewModel.toggleAppBlockingMaster(enabled = true)
-            showVpnDisclosure = false
         }
     }
 
