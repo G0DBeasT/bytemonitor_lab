@@ -117,25 +117,28 @@ fun ChartRangeSelector(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .fillMaxWidth()
+                .height(26.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .clickable { expanded = true }
-                .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = selected.getLabel(),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_range),
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
 
@@ -146,10 +149,12 @@ fun ChartRangeSelector(
         ) {
             ChartRange.entries.forEach { range ->
                 DropdownMenuItem(
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.heightIn(min = 36.dp),
                     text = {
                         Text(
                             text = range.getLabel(),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             fontWeight = if (range == selected) FontWeight.Bold else FontWeight.Normal
                         )
                     },
@@ -187,33 +192,36 @@ fun ChartNetworkSelector(
     var expanded by remember { mutableStateOf(false) }
 
     val label = when (selected) {
-        ChartType.COMBINED -> stringResource(R.string.chart_network_all)
-        ChartType.MOBILE -> stringResource(R.string.chart_network_mobile)
-        ChartType.WIFI -> stringResource(R.string.chart_network_wifi)
+        ChartType.COMBINED -> stringResource(R.string.filter_mobile_wifi)
+        ChartType.MOBILE -> stringResource(R.string.filter_mobile_only)
+        ChartType.WIFI -> stringResource(R.string.filter_wifi_only)
     }
 
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .fillMaxWidth()
+                .height(26.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .clickable { expanded = true }
-                .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_network),
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
 
@@ -224,15 +232,17 @@ fun ChartNetworkSelector(
         ) {
             ChartType.entries.forEach { type ->
                 val itemLabel = when (type) {
-                    ChartType.COMBINED -> stringResource(R.string.chart_network_all)
-                    ChartType.MOBILE -> stringResource(R.string.chart_network_mobile)
-                    ChartType.WIFI -> stringResource(R.string.chart_network_wifi)
+                    ChartType.COMBINED -> stringResource(R.string.filter_mobile_wifi)
+                    ChartType.MOBILE -> stringResource(R.string.filter_mobile_only)
+                    ChartType.WIFI -> stringResource(R.string.filter_wifi_only)
                 }
                 DropdownMenuItem(
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.heightIn(min = 36.dp),
                     text = {
                         Text(
                             text = itemLabel,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             fontWeight = if (type == selected) FontWeight.Bold else FontWeight.Normal
                         )
                     },

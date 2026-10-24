@@ -512,17 +512,6 @@ fun MainScreen(
                                         appUsageViewModel.loadAppUsageForDate(date.timeInMillis)
                                     }
                                 },
-                                onNavigateToTodayUsage = { origin ->
-                                    navigateTo(Destination.Usage, origin) {
-                                        appUsageViewModel.isViewingSystemApps = false
-                                        appUsageViewModel.loadAppUsageForDate(System.currentTimeMillis())
-                                    }
-                                },
-                                onNavigateToMonthUsage = { origin ->
-                                    navigateTo(Destination.Usage, origin) {
-                                        appUsageViewModel.isViewingSystemApps = false
-                                    }
-                                },
                                 modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(homeScrollBehavior.nestedScrollConnection)
                             )
                         }

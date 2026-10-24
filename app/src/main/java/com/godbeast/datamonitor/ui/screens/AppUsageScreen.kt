@@ -994,7 +994,7 @@ fun AppUsageFilterChip(
 
         Surface(
             onClick = { onExpandedChange(true) },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(8.dp),
             color = containerColor,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1004,22 +1004,24 @@ fun AppUsageFilterChip(
         ) {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .padding(start = 10.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = selectedText,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp),
+                    fontWeight = FontWeight.Bold,
                     color = contentColor,
                     modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = contentColor
                 )
             }
@@ -1035,9 +1037,12 @@ fun AppUsageFilterChip(
             options.forEach { option ->
                 val isSelected = option == selectedText
                 DropdownMenuItem(
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.heightIn(min = 36.dp),
                     text = {
                         Text(
                             text = option,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.fillMaxWidth()

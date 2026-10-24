@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -58,8 +59,6 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
     onNavigateToUsage: (Calendar, Offset?) -> Unit = { _, _ -> },
-    onNavigateToTodayUsage: (Offset?) -> Unit = {},
-    onNavigateToMonthUsage: (Offset?) -> Unit = {},
 ) {
     val selectedChartType by viewModel.selectedChartType
 
@@ -259,12 +258,14 @@ fun HomeScreen(
                                     } else {
                                         viewModel.setChartRange(range)
                                     }
-                                }
+                                },
+                                modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.width(8.dp))
                             ChartNetworkSelector(
                                 selected = selectedChartType,
-                                onSelect = { type -> viewModel.updateChartType(type) }
+                                onSelect = { type -> viewModel.updateChartType(type) },
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
@@ -275,13 +276,13 @@ fun HomeScreen(
                             IconButton(
                                 onClick = { viewModel.shiftChartPeriod(-1) },
                                 enabled = viewModel.canGoBack(),
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(26.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronLeft,
                                     contentDescription = stringResource(R.string.cd_chart_previous),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
 
@@ -312,13 +313,13 @@ fun HomeScreen(
                             IconButton(
                                 onClick = { viewModel.shiftChartPeriod(1) },
                                 enabled = viewModel.canGoForward(),
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(26.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
                                     contentDescription = stringResource(R.string.cd_chart_next),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -352,12 +353,12 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         HomeStatRow(
                             icon = AppIcons.Download,
@@ -383,7 +384,7 @@ fun HomeScreen(
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         HomeStatRow(
                             icon = AppIcons.Mobile,
@@ -426,7 +427,7 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.chart_apps_title),
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -438,26 +439,9 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(
-                                    onClick = {
-                                        if (viewModel.chartRange == ChartRange.MONTH ||
-                                            viewModel.chartRange == ChartRange.YEAR
-                                        ) {
-                                            onNavigateToMonthUsage(Offset.Zero)
-                                        } else {
-                                            onNavigateToTodayUsage(Offset.Zero)
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.label_see_all),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
 
                             val maxApp = viewModel.homeApps.maxOf { it.totalBytes }.coerceAtLeast(1L)
@@ -589,19 +573,26 @@ private fun HomeStatRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(22.dp)
     ) {
         if (!alignEnd) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
             Spacer(modifier = Modifier.width(5.dp))
         }
 
-        Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
+        Column(
+            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.defaultMinSize(minWidth = 58.dp)
+        ) {
             Text(
                 text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 8.sp,
-                    letterSpacing = 0.4.sp
+                    fontSize = 7.5.sp,
+                    letterSpacing = 0.35.sp,
+                    lineHeight = 9.sp
                 ),
                 fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
@@ -609,7 +600,11 @@ private fun HomeStatRow(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
+                    fontFeatureSettings = "tnum"
+                ),
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
@@ -618,7 +613,7 @@ private fun HomeStatRow(
 
         if (alignEnd) {
             Spacer(modifier = Modifier.width(5.dp))
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
         }
     }
 }

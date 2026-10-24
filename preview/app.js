@@ -441,11 +441,8 @@ function homeApps(series, totals) {
 
   return `<section class="card home-apps-card">
     <div class="home-apps-head">
-      <div class="home-apps-title">
-        <span>Apps</span>
-        <span class="home-apps-scope">${scopeTitle}</span>
-      </div>
-      <button class="text-btn" data-action="open-apps-usage">See all${ico("chevronRight")}</button>
+      <span class="home-apps-title">Apps</span>
+      <span class="home-apps-scope">${scopeTitle}</span>
     </div>
     ${rows}
   </section>`;
@@ -1471,7 +1468,7 @@ document.addEventListener("click", (e) => {
   if (!action) return;
 
   // Switches / icon buttons nested inside clickable rows must not double-fire.
-  if (el.matches(".switch, .icon-btn, .perm-btn, .text-btn, .dialog-option, .swatch")) {
+  if (el.matches(".switch, .icon-btn, .perm-btn, .dialog-option, .swatch")) {
     e.stopPropagation();
   }
 

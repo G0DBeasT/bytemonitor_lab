@@ -102,7 +102,7 @@ const APPS = [
     total: 412.4 * MB, down: 356.2 * MB, up: 56.2 * MB, wifi: 298.1 * MB, mobile: 114.3 * MB,
   },
   {
-    name: "YouTube", initial: "▶", color: "#FF0033",
+    name: "YouTube", initial: "Y", color: "#FF0033",
     total: 286.1 * MB, down: 268.9 * MB, up: 17.2 * MB, wifi: 231.4 * MB, mobile: 54.7 * MB,
   },
   {
@@ -186,9 +186,9 @@ const CHART_RANGES = [
 const CHART_MAX_BACK = { TODAY: 90, WEEK: 52, MONTH: 36, YEAR: 20, CUSTOM: 0 };
 
 const NETWORK_FILTERS = [
-  { id: "combined", label: "Mobile and Wi-Fi" },
-  { id: "mobile", label: "Mobile only" },
-  { id: "wifi", label: "Wi-Fi only" },
+  { id: "combined", label: "Mobile & Wi-Fi" },
+  { id: "mobile", label: "Mobile Only" },
+  { id: "wifi", label: "Wi-Fi Only" },
 ];
 
 function dayStart(date) {
@@ -429,17 +429,17 @@ function chartCeiling(range, values) {
 /* ---------- Per period app usage ---------- */
 
 const APP_CATALOG = [
-  { name: "Tethering", initial: "◎", color: "#7C8798", weight: 150 },
+  { name: "Tethering", initial: "T", color: "#7C8798", weight: 150 },
   { name: "Instagram", initial: "I", color: "#E1306C", weight: 104 },
-  { name: "Removed", initial: "⌫", color: "#9AA0A6", weight: 78 },
-  { name: "Google Play Store", initial: "▷", color: "#34A853", weight: 70 },
+  { name: "Removed", initial: "R", color: "#9AA0A6", weight: 78 },
+  { name: "Google Play Store", initial: "G", color: "#34A853", weight: 70 },
   { name: "Chrome", initial: "C", color: "#4285F4", weight: 64 },
   { name: "Brave", initial: "B", color: "#FB542B", weight: 52 },
   { name: "Smash Karts", initial: "K", color: "#5B8DEF", weight: 44 },
-  { name: "YouTube", initial: "▶", color: "#FF0033", weight: 38 },
+  { name: "YouTube", initial: "Y", color: "#FF0033", weight: 38 },
   { name: "WhatsApp", initial: "W", color: "#25D366", weight: 30 },
   { name: "Spotify", initial: "S", color: "#1DB954", weight: 24 },
-  { name: "System services", initial: "⚙", color: "#8A8F98", weight: 18 },
+  { name: "System services", initial: "S", color: "#8A8F98", weight: 18 },
 ];
 
 /**
