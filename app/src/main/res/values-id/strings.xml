@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">Pilih Tanggal Reset Bulanan</string>
     <string name="msg_reset_day_explanation">Semua penggunaan data bulanan akan mulai dihitung dari tanggal ini setiap bulan.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Widget Layar Utama</string>
+    <string name="settings_home_widgets_desc">Tambahkan widget penggunaan ke layar utama</string>
     <string name="settings_widget_usage_type">Tampilan Penggunaan Widget</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Tampilan</string>
@@ -117,7 +116,6 @@
     <string name="language_polish">Polandia (Polski)</string>
     <string name="language_ukrainian">Ukraina (Українська)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">Lihat</string>
 
     <!-- Settings: About -->
@@ -206,7 +204,6 @@
     <string name="label_update_interval">Interval Pembaruan</string>
     <string name="desc_update_interval_format">Frekuensi pembaruan latar belakang: %1$s</string>
     <string name="title_select_update_interval">Pilih Interval Pembaruan</string>
-    <string name="cd_manage_widgets">Kelola Widget</string>
     <string name="cd_switch_to_input_mode">Beralih ke mode input</string>
     <string name="cd_switch_to_picker_mode">Beralih ke mode pemilih</string>
     <string name="widget_title_todays_data">Data Hari Ini</string>

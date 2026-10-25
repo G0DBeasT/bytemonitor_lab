@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">Wybierz dzień resetu w miesiącu</string>
     <string name="msg_reset_day_explanation">Wszystkie miesięczne zużycie danych będzie liczone od tego dnia miesiąca.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Widżet ekranu głównego</string>
+    <string name="settings_home_widgets_desc">Dodaj widżety użycia do ekranu głównego</string>
     <string name="settings_widget_usage_type">Wyświetlanie zużycia na widżecie</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Wygląd</string>
@@ -117,7 +116,6 @@
     <string name="language_polish">Polski</string>
     <string name="language_ukrainian">Ukraiński (Українська)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">Zobacz</string>
 
     <!-- Settings: About -->
@@ -206,7 +204,6 @@
     <string name="label_update_interval">Częstotliwość aktualizacji</string>
     <string name="desc_update_interval_format">Częstotliwość aktualizacji w tle: %1$s</string>
     <string name="title_select_update_interval">Wybierz częstotliwość aktualizacji</string>
-    <string name="cd_manage_widgets">Zarządzaj widżetami</string>
     <string name="cd_switch_to_input_mode">Przełącz na tryb wprowadzania</string>
     <string name="cd_switch_to_picker_mode">Przełącz na tryb wyboru</string>
     <string name="widget_title_todays_data">Dzisiejsze dane</string>

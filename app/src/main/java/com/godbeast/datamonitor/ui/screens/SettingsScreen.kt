@@ -38,6 +38,7 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    onOpenWidgets: () -> Unit,
     onCheckForUpdates: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -281,7 +282,16 @@ fun SettingsScreen(
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 2) {
+        SettingsGroup(title = stringResource(R.string.settings_section_widget), staggerIndex = 2) {
+            SettingsItem(
+                icon = Icons.Rounded.Widgets,
+                title = stringResource(R.string.title_homescreen_widgets),
+                subtitle = stringResource(R.string.settings_home_widgets_desc),
+                onClick = onOpenWidgets
+            )
+        }
+
+        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 3) {
             SettingsItem(
                 icon = Icons.Rounded.Shield,
                 title = stringResource(R.string.settings_privacy_policy),

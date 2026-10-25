@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">Оберіть день скидання місяця</string>
     <string name="msg_reset_day_explanation">Увесь місячний трафік відраховуватиметься з цього дня місяця.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Віджет головного екрана</string>
+    <string name="settings_home_widgets_desc">Додайте віджети використання на головний екран</string>
     <string name="settings_widget_usage_type">Вигляд віджета</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Оформлення</string>
@@ -117,7 +116,6 @@
     <string name="language_polish">Польська (Polski)</string>
     <string name="language_ukrainian">Українська</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">Переглянути</string>
 
     <!-- Settings: About -->
@@ -206,7 +204,6 @@
     <string name="label_update_interval">Частота оновлення</string>
     <string name="desc_update_interval_format">Частота фонового оновлення: %1$s</string>
     <string name="title_select_update_interval">Оберіть частоту оновлення</string>
-    <string name="cd_manage_widgets">Керувати віджетами</string>
     <string name="cd_switch_to_input_mode">Переключити в режим введення</string>
     <string name="cd_switch_to_picker_mode">Переключити в режим вибору</string>
     <string name="widget_title_todays_data">Дані за сьогодні</string>

@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">毎月のリセット日を選択</string>
     <string name="msg_reset_day_explanation">毎月のデータ使用量はすべて、その月のこの日から集計されます。</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">ホームウィジェット</string>
+    <string name="settings_home_widgets_desc">使用量ウィジェットをホーム画面に追加</string>
     <string name="settings_widget_usage_type">ウィジェットの使用状況表示</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">外観</string>
@@ -112,7 +111,6 @@
     <string name="language_korean">韓国語 (한국어)</string>
     <string name="language_russian">ロシア語 (Русский)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">表示</string>
 
     <!-- Settings: About -->
@@ -203,7 +201,6 @@
     <string name="label_update_interval">更新間隔</string>
     <string name="desc_update_interval_format">バックグラウンド更新の頻度（監視が無効な場合）: %1$s</string>
     <string name="title_select_update_interval">更新間隔の選択</string>
-    <string name="cd_manage_widgets">ウィジェットの管理</string>
     <string name="cd_switch_to_input_mode">入力モードに切り替え</string>
     <string name="cd_switch_to_picker_mode">選択モードに切り替え</string>
     <string name="placeholder_usage">0.0 MB</string>

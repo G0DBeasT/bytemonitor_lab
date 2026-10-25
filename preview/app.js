@@ -210,9 +210,7 @@ function switchEl(on, action, cls = "") {
 function renderTopbar() {
   const tab = TABS.find((t) => t.id === state.tab);
   let actions = "";
-  if (state.tab === "home") {
-    actions = iconBtn("widgets", "open-widgets", { title: "Manage Widgets" });
-  } else if (state.tab === "usage") {
+  if (state.tab === "usage") {
     actions = iconBtn("filter", "toggle-usage-filters", {
       cls: state.usage.filtersOpen ? "is-on" : "",
       title: "Toggle Filters",
@@ -679,6 +677,13 @@ function renderSettings() {
   );
   const appearance = settingsGroup("Appearance", appearanceRows, 1);
 
+  const widgets = settingsGroup("Home Widget", [
+    settingsRow({
+      icon: "widgets", title: "Homescreen widgets",
+      sub: "Add usage widgets to your launcher", action: "open-widgets",
+    }),
+  ], 2);
+
   const about = settingsGroup("About", [
     settingsRow({ icon: "description", title: "Privacy Policy", action: "dlg-privacy" }),
     settingsRow({ icon: "description", title: "Terms & Conditions", action: "dlg-terms" }),
@@ -690,10 +695,10 @@ function renderSettings() {
     }),
     settingsRow({ icon: "sync", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
     settingsRow({ icon: "info", title: "Version", sub: "2.4.0 (42)", action: "dlg-version" }),
-  ], 2);
+  ], 3);
 
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
-    ${general}${appearance}${about}
+    ${general}${appearance}${widgets}${about}
     <div class="version-block">
       <div class="logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
       <div class="v">ByteMonitor 2.4.0</div>

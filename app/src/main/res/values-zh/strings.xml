@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">选择每月重置日期</string>
     <string name="msg_reset_day_explanation">每月的数据使用量将从这个日期开始计算。</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">主屏幕小部件</string>
+    <string name="settings_home_widgets_desc">将用量小部件添加到主屏幕</string>
     <string name="settings_widget_usage_type">小部件用量显示</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">个性化外观</string>
@@ -112,7 +111,6 @@
     <string name="language_korean">韩语 (한국어)</string>
     <string name="language_russian">俄语 (Русский)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">查看</string>
 
     <!-- Settings: About -->
@@ -203,7 +201,6 @@
     <string name="label_update_interval">更新间隔</string>
     <string name="desc_update_interval_format">后台更新频率（当实时监控关闭时）：%1$s</string>
     <string name="title_select_update_interval">选择更新间隔</string>
-    <string name="cd_manage_widgets">管理小部件</string>
     <string name="cd_switch_to_input_mode">切换到输入模式</string>
     <string name="cd_switch_to_picker_mode">切换到选择器模式</string>
     <string name="placeholder_usage">0.0 MB</string>

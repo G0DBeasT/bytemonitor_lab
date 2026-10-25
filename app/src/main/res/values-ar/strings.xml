@@ -76,11 +76,10 @@
     <string name="dialog_reset_day_title">اختر يوم إعادة الضبط من الشهر</string>
     <string name="msg_reset_day_explanation">سيبدأ احتساب جميع استخدامات البيانات الشهرية من هذا اليوم من الشهر.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">أداة الشاشة الرئيسية</string>
+    <string name="settings_home_widgets_desc">أضف أدوات استخدام البيانات إلى شاشتك الرئيسية</string>
     <string name="settings_widget_usage_type">عرض الاستهلاك في الأداة</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">المظهر</string>
@@ -110,7 +109,6 @@
     <string name="language_korean">الكورية (한국어)</string>
     <string name="language_russian">الروسية (Русский)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">عرض</string>
 
     <!-- Settings: About -->
@@ -205,7 +203,6 @@
     <string name="label_update_interval">فترات التحديث</string>
     <string name="desc_update_interval_format">تكرار التحديثات في الخلفية (عند تعطيل المراقبة): %1$s</string>
     <string name="title_select_update_interval">اختر فترة التحديث</string>
-    <string name="cd_manage_widgets">إدارة الأدوات</string>
     <string name="cd_switch_to_input_mode">التبديل إلى وضع الإدخال</string>
     <string name="cd_switch_to_picker_mode">التبديل إلى وضع الاختيار</string>
     <string name="placeholder_usage">0.0 م.ب</string>

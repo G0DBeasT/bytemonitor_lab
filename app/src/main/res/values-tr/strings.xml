@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">Ayın Sıfırlama Gününü Seçin</string>
     <string name="msg_reset_day_explanation">Tüm aylık veri kullanımı ayın bu gününden itibaren sayılmaya başlar.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Ana Ekran Araç Takımı</string>
+    <string name="settings_home_widgets_desc">Kullanım araç takımlarını ana ekrana ekleyin</string>
     <string name="settings_widget_usage_type">Araç Takımı Kullanım Görünümü</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Görünüm</string>
@@ -117,7 +116,6 @@
     <string name="language_polish">Lehçe (Polski)</string>
     <string name="language_ukrainian">Ukraynaca (Українська)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">İncele</string>
 
     <!-- Settings: About -->
@@ -206,7 +204,6 @@
     <string name="label_update_interval">Güncelleme Sıklığı</string>
     <string name="desc_update_interval_format">Arka plan güncelleme sıklığı: %1$s</string>
     <string name="title_select_update_interval">Güncelleme Sıklığını Seçin</string>
-    <string name="cd_manage_widgets">Araç Takımlarını Yönet</string>
     <string name="cd_switch_to_input_mode">Giriş moduna geç</string>
     <string name="cd_switch_to_picker_mode">Seçici moduna geç</string>
     <string name="widget_title_todays_data">Bugünün Verisi</string>

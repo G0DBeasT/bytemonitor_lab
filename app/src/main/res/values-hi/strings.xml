@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">महीने का रीसेट दिन चुनें</string>
     <string name="msg_reset_day_explanation">सभी मासिक डेटा उपयोग इस महीने के इस दिन से गिना जाएगा।</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">होम विजेट</string>
+    <string name="settings_home_widgets_desc">अपनी होम स्क्रीन पर उपयोग विजेट जोड़ें</string>
     <string name="settings_widget_usage_type">विजेट उपयोग प्रदर्शन</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">सूरत</string>
@@ -112,7 +111,6 @@
     <string name="language_korean">कोरियाई (한국어)</string>
     <string name="language_russian">रूसी (Русский)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">देखें</string>
 
     <!-- Settings: About -->
@@ -203,7 +201,6 @@
     <string name="label_update_interval">अपडेट अंतराल</string>
     <string name="desc_update_interval_format">पृष्ठभूमि अपडेट की आवृत्ति (जब निगरानी अक्षम हो): %1$s</string>
     <string name="title_select_update_interval">अपडेट अंतराल चुनें</string>
-    <string name="cd_manage_widgets">विजेट प्रबंधित करें</string>
     <string name="cd_switch_to_input_mode">इनपुट मोड पर स्विच करें</string>
     <string name="cd_switch_to_picker_mode">पिकर मोड पर स्विच करें</string>
     <string name="placeholder_usage">0.0 MB</string>

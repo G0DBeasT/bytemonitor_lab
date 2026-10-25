@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">Выберите день сброса</string>
     <string name="msg_reset_day_explanation">Весь месячный трафик будет отсчитываться с этого дня месяца.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Виджет на главном экране</string>
+    <string name="settings_home_widgets_desc">Добавьте виджеты расхода на главный экран</string>
     <string name="settings_widget_usage_type">Отображение трафика в виджете</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Внешний вид</string>
@@ -112,7 +111,6 @@
     <string name="language_korean">Корейский (한국어)</string>
     <string name="language_russian">Русский</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">Открыть</string>
 
     <!-- Settings: About -->
@@ -203,7 +201,6 @@
     <string name="label_update_interval">Интервал обновления</string>
     <string name="desc_update_interval_format">Частота обновлений в фоновом режиме (при отключенном мониторинге): %1$s</string>
     <string name="title_select_update_interval">Выберите интервал обновления</string>
-    <string name="cd_manage_widgets">Управление виджетами</string>
     <string name="cd_switch_to_input_mode">Переключить в режим ввода</string>
     <string name="cd_switch_to_picker_mode">Переключить в режим выбора</string>
     <string name="placeholder_usage">0,0 МБ</string>

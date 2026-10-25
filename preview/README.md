@@ -41,7 +41,7 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
   - **Period dropdown**: Today / Week / Month / Year / Custom — no "This …"
     wording. *Year* is a **calendar year (Jan → Dec)**; a new year starts a
     fresh graph whose first bar is January only.
-  - **Network dropdown**: Mobile and Wi-Fi / Mobile only / Wi-Fi only. It
+  - **Network dropdown**: Both / Mobile only / Wi-Fi only. It
     drives the bars, the summary row *and* the app list.
   - **Navigation**: `‹` / `›` arrows, or swipe the graph sideways, to walk to
     previous days, weeks, months and years. Every period fits the card width —
@@ -56,8 +56,9 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 - **Usage** — toggle the filter icon in the app bar, change time and network
   filters, step through dates, expand an app row, open *System apps*.
 - **Settings** — change theme (System/Light/Dark), Material You, AMOLED,
-  accent color, language, reset time/day; legal dialogs.
-- **Widgets** — the widgets button on Home opens the full-screen gallery.
+  accent color, language, reset time/day; open the widget gallery from
+  *Home Widget*; legal dialogs.
+- **Widgets** — Settings → *Home Widget* opens the full-screen widget gallery.
 
 ## Design tokens
 

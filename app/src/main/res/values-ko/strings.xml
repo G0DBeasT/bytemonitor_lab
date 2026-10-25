@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">월간 초기화 날짜 선택</string>
     <string name="msg_reset_day_explanation">모든 월간 데이터 사용량은 매월 이 날짜부터 집계됩니다.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">홈 위젯</string>
+    <string name="settings_home_widgets_desc">홈 화면에 사용량 위젯 추가</string>
     <string name="settings_widget_usage_type">위젯 사용량 표시</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">디자인</string>
@@ -112,7 +111,6 @@
     <string name="language_korean">한국어</string>
     <string name="language_russian">러시아어 (Русский)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">보기</string>
 
     <!-- Settings: About -->
@@ -203,7 +201,6 @@
     <string name="label_update_interval">업데이트 간격</string>
     <string name="desc_update_interval_format">백그라운드 업데이트 주기(모니터링 비활성화 시): %1$s</string>
     <string name="title_select_update_interval">업데이트 간격 선택</string>
-    <string name="cd_manage_widgets">위젯 관리</string>
     <string name="cd_switch_to_input_mode">입력 모드로 전환</string>
     <string name="cd_switch_to_picker_mode">선택 모드로 전환</string>
     <string name="placeholder_usage">0.0 MB</string>

@@ -78,11 +78,10 @@
     <string name="dialog_reset_day_title">Abrechnungstag des Monats auswählen</string>
     <string name="msg_reset_day_explanation">Die gesamte monatliche Datennutzung wird ab diesem Tag des Monats gezählt.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Home-Widget</string>
+    <string name="settings_home_widgets_desc">Datenverbrauchs-Widgets zum Startbildschirm hinzufügen</string>
     <string name="settings_widget_usage_type">Widget-Verbrauchsanzeige</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Darstellung</string>
@@ -112,7 +111,6 @@
     <string name="language_korean">Koreanisch (한국어)</string>
     <string name="language_russian">Russisch (Русский)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">Ansehen</string>
 
     <!-- Settings: About -->
@@ -203,7 +201,6 @@
     <string name="label_update_interval">Aktualisierungsintervall</string>
     <string name="desc_update_interval_format">Häufigkeit von Hintergrundaktualisierungen (wenn Überwachung deaktiviert ist): %1$s</string>
     <string name="title_select_update_interval">Aktualisierungsintervall auswählen</string>
-    <string name="cd_manage_widgets">Widgets verwalten</string>
     <string name="cd_switch_to_input_mode">In Eingabemodus wechseln</string>
     <string name="cd_switch_to_picker_mode">In Auswahlmodus wechseln</string>
     <string name="placeholder_usage">0,0 MB</string>

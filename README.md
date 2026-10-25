@@ -74,7 +74,7 @@ ByteMonitor is built using modern Android standards with a focus on performance 
 
 1.  **Grant Permissions:** Follow the setup wizard to enable *Usage Access* and *Notifications*.
 2.  **Initialize:** Toggle monitoring from the Home screen or the **Quick Settings Tile**.
-3.  **Add Home Screen Widgets:** Choose from 3 customizable widgets (Daily Usage, Monthly Usage, Today's Data) to monitor stats directly from your launcher.
+3.  **Add Home Screen Widgets:** Open **Settings → Home Widget** and choose from 3 customizable widgets (Daily Usage, Monthly Usage, Today's Data) to monitor stats directly from your launcher.
 5.  **Personalize Appearance:**
     *   Enable **Material You** in Settings for system-matched colors.
     *   Toggle **AMOLED Mode** for deep blacks on supported screens.

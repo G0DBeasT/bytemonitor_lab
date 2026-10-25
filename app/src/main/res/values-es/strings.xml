@@ -76,11 +76,10 @@
     <string name="dialog_reset_day_title">Elegir día de reinicio mensual</string>
     <string name="msg_reset_day_explanation">Todo el uso de datos mensual comenzará a contarse a partir de este día del mes.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Widget de inicio</string>
+    <string name="settings_home_widgets_desc">Añade widgets de uso a tu pantalla de inicio</string>
     <string name="settings_widget_usage_type">Uso mostrado en el widget</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Apariencia</string>
@@ -110,7 +109,6 @@
     <string name="language_korean">Coreano (한국어)</string>
     <string name="language_russian">Ruso (Русский)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">Ver</string>
 
     <!-- Settings: About -->
@@ -205,7 +203,6 @@
     <string name="label_update_interval">Intervalo de actualización</string>
     <string name="desc_update_interval_format">Frecuencia de actualizaciones en segundo plano (cuando el monitoreo está desactivado): %1$s</string>
     <string name="title_select_update_interval">Seleccionar intervalo de actualización</string>
-    <string name="cd_manage_widgets">Administrar widgets</string>
     <string name="cd_switch_to_input_mode">Cambiar al modo de entrada</string>
     <string name="cd_switch_to_picker_mode">Cambiar al modo de selección</string>
     <string name="placeholder_usage">0.0 MB</string>

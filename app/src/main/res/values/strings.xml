@@ -95,11 +95,10 @@
     <string name="dialog_reset_day_title">Select Reset Day of Month</string>
     <string name="msg_reset_day_explanation">All monthly data usage will start counting from this day of the month.</string>
 
-    <!-- Settings: Notifications & Status Bar -->
-
+    <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Home Widget</string>
+    <string name="settings_home_widgets_desc">Add usage widgets to your launcher</string>
     <string name="settings_widget_usage_type">Widget Usage Display</string>
-
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Appearance</string>
@@ -154,7 +153,6 @@
     <string name="language_polish">Polish (Polski)</string>
     <string name="language_ukrainian">Ukrainian (Українська)</string>
 
-    <!-- Settings: Support & Feedback -->
     <string name="btn_view_app">View</string>
 
     <!-- Settings: About -->
@@ -250,7 +248,6 @@
     <string name="label_update_interval">Update Interval</string>
     <string name="desc_update_interval_format">Frequency of background updates (when monitoring is disabled): %1$s</string>
     <string name="title_select_update_interval">Select Update Interval</string>
-    <string name="cd_manage_widgets">Manage Widgets</string>
     <string name="cd_switch_to_input_mode">Switch to input mode</string>
     <string name="cd_switch_to_picker_mode">Switch to picker mode</string>
     <string name="widget_title_todays_data">Today\'s Data</string>

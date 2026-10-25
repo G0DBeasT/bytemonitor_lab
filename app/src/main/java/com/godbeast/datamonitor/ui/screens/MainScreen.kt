@@ -96,6 +96,8 @@ fun MainScreen(
         }
     }
 
+    // The widget gallery is a full-screen page opened from Settings.
+    var widgetsOpen by remember { mutableStateOf(false) }
     var activeLayoutDestination by remember { mutableStateOf(initialDestination) }
     LaunchedEffect(currentDestination) {
         if (currentDestination == Destination.Widgets) {
@@ -115,7 +117,7 @@ fun MainScreen(
 
     BackHandler(enabled = (currentDestination != Destination.Home)) {
         if (currentDestination == Destination.Widgets) {
-            homeViewModel.isWidgetsOpen = false
+            widgetsOpen = false
         } else {
             backStack.clear()
             backStack.add(Destination.Home)
@@ -140,8 +142,8 @@ fun MainScreen(
     val windowAdaptiveInfo = currentWindowAdaptiveInfoV2()
     val isWideScreen = windowAdaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(600)
 
-    LaunchedEffect(homeViewModel.isWidgetsOpen) {
-        if (homeViewModel.isWidgetsOpen) {
+    LaunchedEffect(widgetsOpen) {
+        if (widgetsOpen) {
             if (currentDestination != Destination.Widgets) {
                 themeTransition.startTransition(kind = ThemeTransitionKind.FADE, durationMs = 350) {
                     backStack.add(Destination.Widgets)
@@ -267,31 +269,6 @@ fun MainScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-
-                                    if (activeLayoutDestination == Destination.Home) {
-                                        var widgetsBtnCenter by remember { mutableStateOf(Offset.Zero) }
-                                        IconButton(
-                                            modifier = Modifier.onGloballyPositioned { widgetsBtnCenter = it.boundsInRoot().center },
-                                            onClick = {
-                                                themeTransition.startTransition(
-                                                    origin = widgetsBtnCenter,
-                                                    kind = ThemeTransitionKind.FADE,
-                                                    durationMs = 350
-                                                ) {
-                                                    homeViewModel.isWidgetsOpen = true
-                                                }
-                                            },
-                                            colors = IconButtonDefaults.iconButtonColors(
-                                                containerColor = Color.Transparent
-                                            )
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Widgets,
-                                                contentDescription = stringResource(R.string.cd_manage_widgets),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
 
                                     if (activeLayoutDestination == Destination.Usage) {
                                         IconButton(
@@ -468,6 +445,7 @@ fun MainScreen(
                         Destination.Settings -> NavEntry(key) {
                             SettingsScreen(
                                 viewModel = settingsViewModel,
+                                onOpenWidgets = { widgetsOpen = true },
                                 onCheckForUpdates = onCheckForUpdates,
                                 modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(settingsScrollBehavior.nestedScrollConnection)
                             )
@@ -477,9 +455,7 @@ fun MainScreen(
                             WidgetsScreen(
                                 context = context,
                                 repository = repository,
-                                onBack = {
-                                    homeViewModel.isWidgetsOpen = false
-                                },
+                                onBack = { widgetsOpen = false },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
