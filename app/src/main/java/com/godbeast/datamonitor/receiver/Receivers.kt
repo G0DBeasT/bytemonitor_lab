@@ -95,12 +95,6 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
             TodayDataWidget.updateAppWidget(applicationContext, appWidgetManager, id)
         }
 
-        // 4. SpeedMonitorWidget
-        val speedMonitorIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, SpeedMonitorWidget::class.java))
-        for (id in speedMonitorIds) {
-            SpeedMonitorWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
-
         return Result.success()
     }
 }

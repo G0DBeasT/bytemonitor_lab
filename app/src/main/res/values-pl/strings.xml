@@ -15,9 +15,6 @@
     <string name="cd_next_date">Następna data</string>
     <string name="cd_toggle_filters">Przełącz filtry</string>
     <string name="cd_app_icon">Ikona aplikacji</string>
-    <string name="desc_download">Prędkość pobierania</string>
-    <string name="desc_upload">Prędkość wysyłania</string>
-    <string name="desc_combined">Łączna prędkość</string>
     <string name="desc_mobile_data">Zużycie danych komórkowych</string>
     <string name="desc_wifi">Zużycie Wi-Fi</string>
 
@@ -54,8 +51,6 @@
     <string name="msg_no_usage_data">Brak danych zużycia dla wybranego filtra.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Komórkowe</string>
-    <string name="label_wifi_colon">Wi-Fi:</string>
-    <string name="label_mobile_colon">Komórkowe:</string>
     <string name="label_system_apps">Aplikacje systemowe</string>
     <string name="title_system_data_usage">Zużycie danych systemowych</string>
     <string name="label_system_processes">Procesy systemowe</string>
@@ -77,11 +72,6 @@
     <string name="settings_monitoring_desc">Śledź prędkość sieci i zużycie danych w czasie rzeczywistym</string>
     <string name="settings_reset_time">Czas resetu</string>
     <string name="settings_reset_time_desc">Godzina rozpoczęcia nowego cyklu śledzenia</string>
-    <string name="settings_speed_unit">Jednostka prędkości</string>
-    <string name="settings_speed_unit_desc">Wybierz między bajtami na sekundę (B/s) a bitami na sekundę (bps)</string>
-    <string name="unit_bytes">Bajty na sekundę (B/s)</string>
-    <string name="unit_bits">Bity na sekundę (bps)</string>
-    <string name="dialog_select_speed_unit_title">Wybierz jednostkę prędkości</string>
     <string name="dialog_reset_time_title">Ustaw czas resetu</string>
     <string name="settings_monthly_reset_day">Dzień miesięcznego resetu</string>
     <string name="settings_monthly_reset_day_desc">Cykl rozliczeniowy resetuje się %d. dnia miesiąca</string>
@@ -89,24 +79,10 @@
     <string name="msg_reset_day_explanation">Wszystkie miesięczne zużycie danych będzie liczone od tego dnia miesiąca.</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">Powiadomienia i pasek stanu</string>
-    <string name="settings_show_daily_usage">Pokaż powiadomienie</string>
-    <string name="settings_daily_usage_desc">Wyświetlaj aktualną prędkość i zużycie w obszarze powiadomień</string>
-    <string name="settings_notification_content">Zawartość powiadomienia</string>
-    <string name="option_speed_only">Tylko prędkość</string>
-    <string name="option_daily_only">Tylko statystyki dzienne</string>
-    <string name="option_both">Prędkość i statystyki dzienne</string>
-    <string name="settings_high_priority">Wysoki priorytet</string>
-    <string name="settings_high_priority_desc">Utrzymuj wskaźnik prędkości na górze listy powiadomień</string>
-    <string name="settings_hide_offline">Ukryj w trybie offline</string>
-    <string name="settings_hide_offline_desc">Automatycznie ukrywaj wskaźnik po rozłączeniu z siecią</string>
 
     <string name="settings_section_widget">Widżet ekranu głównego</string>
-    <string name="settings_widget_show_speed">Pokaż prędkość</string>
-    <string name="settings_widget_show_speed_desc">Wyświetlaj prędkość pobierania i wysyłania na widżecie</string>
     <string name="settings_widget_usage_type">Wyświetlanie zużycia na widżecie</string>
 
-    <string name="settings_indicator_size">Rozmiar ikony</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Wygląd</string>
@@ -121,9 +97,6 @@
     <string name="settings_accent_color_desc">Wybierz niestandardowy kolor główny</string>
     <string name="settings_amoled_mode">Tryb AMOLED</string>
     <string name="settings_amoled_mode_desc">Głębokie czarne tło</string>
-    <string name="size_small">Mały</string>
-    <string name="size_medium">Średni</string>
-    <string name="size_large">Duży</string>
     <string name="settings_language">Język</string>
     <string name="dialog_select_language_title">Wybierz język</string>
     <string name="language_default">Domyślny systemu</string>
@@ -145,50 +118,7 @@
     <string name="language_ukrainian">Ukraiński (Українська)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">Wsparcie i opinie</string>
-    <string name="settings_rate_app">Oceń ByteMonitor</string>
-    <string name="settings_rate_app_desc">Podziel się swoją opinią i pomóż nam się rozwijać</string>
-    <string name="settings_share_app">Udostępnij znajomym</string>
-    <string name="settings_share_app_desc">Poleć ByteMonitor innym użytkownikom</string>
-    <string name="label_share_via">Udostępnij przez</string>
-    <string name="share_text_body">Sprawdź ByteMonitor! Dokładnie śledź zużycie danych: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">Pomoc i opinie</string>
-    <string name="settings_help_feedback_desc">Otrzymuj aktualności na Telegramie lub napisz e-mail</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">Bądź na bieżąco na Telegramie</string>
-    <string name="option_email">E-mail</string>
-    <string name="desc_email">Wyślij wiadomość e-mail do dewelopera</string>
-    <string name="option_report_bug">Zgłoś błąd / Zaproponuj funkcję</string>
-    <string name="desc_report_bug">Otwórz GitHub Issues, aby zgłosić błąd lub nową funkcję</string>
-    <string name="settings_donate">Wspomóż projekt</string>
-    <string name="settings_donate_desc">Pomóż utrzymać ByteMonitor bez reklam i jako open source</string>
-    <string name="settings_more_apps">Więcej aplikacji</string>
-    <string name="settings_more_apps_desc">Odkryj inne aplikacje dewelopera</string>
-    <string name="dialog_more_apps_title">Więcej aplikacji</string>
-    <string name="dialog_more_apps_desc">Odkryj więcej narzędzi stworzonych z myślą o produktywności i personalizacji</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">Generator makiet urządzeń i estetycznych zrzutów ekranu</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">Dynamiczny widżet powiadomień i narzędzie paska stanu</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">Inteligentny ekspander tekstu i narzędzie do szybkiego pisania</string>
-    <string name="badge_in_development">W trakcie tworzenia</string>
-    <string name="msg_app_in_development">Mookup jest obecnie w fazie tworzenia. Bądź na bieżąco!</string>
     <string name="btn_view_app">Zobacz</string>
-    <string name="btn_soon_app">Wkrótce</string>
-    <string name="dialog_donate_title">Wesprzyj ByteMonitor</string>
-    <string name="label_donate_amount_1">Mały napiwek ($1.00)</string>
-    <string name="label_donate_amount_2_5">Wspierający projekt ($2.50)</string>
-    <string name="label_donate_amount_6">Patron projektu ($6.00)</string>
-    <string name="desc_donate_1">Prosty sposób na wyraz uznania i wsparcie utrzymania projektu.</string>
-    <string name="desc_donate_2_5">Pomaga w finansowaniu nowych funkcji i optymalizacji wydajności.</string>
-    <string name="desc_donate_6">Znaczący wkład w utrzymanie niezależności i braku reklam w aplikacji.</string>
-    <string name="msg_donation_success_title">Dziękujemy!</string>
-    <string name="msg_donation_success_body">Twoje wsparcie jest dla nas bardzo ważne i pomaga utrzymać projekt.</string>
-    <string name="msg_donation_cancelled">Wsparcie zostało anulowane.</string>
-    <string name="msg_donation_failed">Nie udało się przekazać wsparcia: %1$s</string>
-    <string name="snackbar_support_prompt">Podoba Ci się ByteMonitor? Wesprzyj rozwój bez reklam!</string>
-    <string name="snackbar_support_action">Wesprzyj</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">O aplikacji</string>
@@ -223,25 +153,10 @@
     <string name="filter_all">Wszystkie</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">Monitorowanie prędkości nie jest obsługiwane na tym urządzeniu</string>
-    <string name="channel_speed_monitor_name">Monitor prędkości</string>
-    <string name="channel_speed_monitor_desc">Wskaźniki prędkości sieci w czasie rzeczywistym</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">Podoba Ci się ByteMonitor?</string>
-    <string name="review_dialog_description">Jeśli uważasz ByteMonitor za przydatną aplikację, poświęć chwilę na jej ocenę! Pomaga nam to w rozwoju i utrzymaniu braku reklam.</string>
-    <string name="review_later">Później</string>
-    <string name="review_never">Nigdy</string>
-    <string name="review_submit_feedback">Wyślij opinię</string>
-    <string name="review_rate_on_play_store">Oceń w Play Store</string>
-    <string name="review_feedback_title">Pomóż nam się ulepszać</string>
-    <string name="review_feedback_description">Przykro nam, że nie jesteś w pełni zadowolony. Daj nam znać, co możemy ulepszyć.</string>
-    <string name="review_feedback_placeholder">Wpisz swoje sugestie tutaj&#8230;</string>
-    <string name="review_play_store_title">Dziękujemy za ocenę!</string>
-    <string name="review_play_store_description">Będziemy wdzięczni za napisanie krótkiej opinii w Sklepie Google Play!</string>
-    <string name="review_toast_feedback_submitted">Opinia została pomyślnie wysłana. Dziękujemy!</string>
 
     <string name="whats_new_reset_day_title">Dzień miesięcznego resetu</string>
     <string name="whats_new_reset_day_desc">Obsługa niestandardowych cykli rozliczeniowych. Wybierz konkretny dzień miesiąca do resetowania zużycia.</string>
@@ -261,12 +176,6 @@
     <string name="title_todays_data_widget">Widżet dzisiejszych danych</string>
     <string name="desc_todays_data_size">2x2 Okrągły postęp</string>
     <string name="label_todays_data_caps">DZISIEJSZE DANE</string>
-    <string name="desc_detailed_status_size">4x2 Szczegółowy stan</string>
-    <string name="title_speed_monitor_widget">Widżet monitora prędkości</string>
-    <string name="desc_live_graphs_size">4x2 Wykresy na żywo</string>
-    <string name="label_speed_monitor_caps">MONITOR PRĘDKOŚCI</string>
-    <string name="label_download_caps">POBIERANIE</string>
-    <string name="label_upload_caps">WYSYŁANIE</string>
     <string name="btn_add">Dodaj</string>
     <string name="msg_widget_pin_failed">Dodawanie widżetów bezpośrednio nie jest obsługiwane przez Twój program uruchamiający.</string>
     <string name="msg_widget_pin_api_error">Ta funkcja wymaga systemu Android 8.0 lub nowszego.</string>
@@ -300,13 +209,7 @@
     <string name="cd_manage_widgets">Zarządzaj widżetami</string>
     <string name="cd_switch_to_input_mode">Przełącz na tryb wprowadzania</string>
     <string name="cd_switch_to_picker_mode">Przełącz na tryb wyboru</string>
-    <string name="msg_billing_service_not_ready">Usługa płatności nie jest gotowa. Spróbuj ponownie za chwilę.</string>
-    <string name="msg_billing_error_format">Błąd płatności Google Play (Kod: %1$s)</string>
-    <string name="msg_product_details_not_found">Nie znaleziono szczegółów produktu. Upewnij się, że aplikacja została zainstalowana z Google Play.</string>
-    <string name="widget_title_speed_monitor">Monitor prędkości</string>
     <string name="widget_title_todays_data">Dzisiejsze dane</string>
-    <string name="desc_download_speed_graph">Wykres prędkości pobierania</string>
-    <string name="desc_upload_speed_graph">Wykres prędkości wysyłania</string>
     <string name="cd_previous">Poprzedni</string>
     <string name="cd_next">Następny</string>
     <string name="unit_secs">Sek</string>

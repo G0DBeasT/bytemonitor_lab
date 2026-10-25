@@ -15,9 +15,6 @@
     <string name="cd_next_date">下一个日期</string>
     <string name="cd_toggle_filters">切换过滤器</string>
     <string name="cd_app_icon">应用图标</string>
-    <string name="desc_download">下载速度</string>
-    <string name="desc_upload">上传速度</string>
-    <string name="desc_combined">合并速度</string>
     <string name="desc_mobile_data">移动数据使用量</string>
     <string name="desc_wifi">Wi-Fi 使用量</string>
 
@@ -54,8 +51,6 @@
     <string name="msg_no_usage_data">未找到所选过滤条件的流量使用数据。</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">移动网络</string>
-    <string name="label_wifi_colon">Wi-Fi：</string>
-    <string name="label_mobile_colon">移动网络：</string>
     <string name="label_system_apps">系统应用</string>
     <string name="title_system_data_usage">系统流量使用情况</string>
     <string name="label_system_processes">系统进程</string>
@@ -84,24 +79,10 @@
     <string name="msg_reset_day_explanation">每月的数据使用量将从这个日期开始计算。</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">通知与状态栏</string>
-    <string name="settings_show_daily_usage">显示通知</string>
-    <string name="settings_daily_usage_desc">在通知栏中实时显示网速和流量使用情况</string>
-    <string name="settings_notification_content">通知内容</string>
-    <string name="option_speed_only">仅显示网速</string>
-    <string name="option_daily_only">仅显示今日统计</string>
-    <string name="option_both">同时显示网速与今日统计</string>
-    <string name="settings_high_priority">高优先级</string>
-    <string name="settings_high_priority_desc">使网速指示器一直固定显示在通知顶部</string>
-    <string name="settings_hide_offline">离线时隐藏</string>
-    <string name="settings_hide_offline_desc">断开连接时自动隐藏网速指示器</string>
 
     <string name="settings_section_widget">主屏幕小部件</string>
-    <string name="settings_widget_show_speed">显示速度</string>
-    <string name="settings_widget_show_speed_desc">在小部件上显示实时的下载和上传速度</string>
     <string name="settings_widget_usage_type">小部件用量显示</string>
 
-    <string name="settings_indicator_size">图标大小</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">个性化外观</string>
@@ -116,9 +97,6 @@
     <string name="settings_accent_color_desc">自定义应用主色调</string>
     <string name="settings_amoled_mode">AMOLED 纯黑模式</string>
     <string name="settings_amoled_mode_desc">使用纯黑背景以节省电量</string>
-    <string name="size_small">偏小</string>
-    <string name="size_medium">中等</string>
-    <string name="size_large">偏大</string>
     <string name="settings_language">应用语言</string>
     <string name="dialog_select_language_title">选择语言</string>
     <string name="language_default">系统默认</string>
@@ -135,48 +113,7 @@
     <string name="language_russian">俄语 (Русский)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">支持与反馈</string>
-    <string name="settings_rate_app">为 ByteMonitor 评分</string>
-    <string name="settings_rate_app_desc">分享您的使用体验并帮助我们改进</string>
-    <string name="settings_share_app">分享给朋友</string>
-    <string name="settings_share_app_desc">向他人推荐 ByteMonitor</string>
-    <string name="label_share_via">分享方式</string>
-    <string name="share_text_body">向您推荐 ByteMonitor！它可以帮您精准监控和管理您的网络流量使用：https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">帮助与反馈</string>
-    <string name="settings_help_feedback_desc">在 Telegram 获取最新动态或通过电子邮件联系我们</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">在 Telegram 获取最新动态</string>
-    <string name="option_email">电子邮件</string>
-    <string name="desc_email">向开发者发送电子邮件</string>
-    <string name="option_report_bug">报告错误 / 建议功能</string>
-    <string name="desc_report_bug">打开 GitHub Issues 以报告错误或请求新功能</string>
-    <string name="settings_donate">赞助支持</string>
-    <string name="settings_donate_desc">赞助我们以支持 ByteMonitor 保持无广告且完全开源</string>
-    <string name="settings_more_apps">更多应用</string>
-    <string name="settings_more_apps_desc">探索开发者的其他应用程序</string>
-    <string name="dialog_more_apps_title">更多应用</string>
-    <string name="dialog_more_apps_desc">探索更多专为高效与个性化定制打造的实用工具</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">设备样机模型与精美截图生成工具</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">灵动通知小组件与状态栏工具</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">智能文本扩展与高效输入生产力工具</string>
-    <string name="badge_in_development">开发中</string>
-    <string name="msg_app_in_development">Mookup 目前正在积极开发中，敬请期待！</string>
     <string name="btn_view_app">查看</string>
-    <string name="btn_soon_app">即将推出</string>
-    <string name="dialog_donate_title">赞助 ByteMonitor</string>
-    <string name="label_donate_amount_1">微薄支持 ($1.00)</string>
-    <string name="label_donate_amount_2_5">项目支持者 ($2.50)</string>
-    <string name="label_donate_amount_6">项目赞助人 ($6.00)</string>
-    <string name="desc_donate_1">对项目维护表达感谢的简单方式。</string>
-    <string name="desc_donate_2_5">帮助资助新功能和性能改进的持续开发。</string>
-    <string name="desc_donate_6">重大贡献，有助于使 ByteMonitor 保持开源、无广告和独立。</string>
-    <string name="msg_donation_success_title">非常感谢！</string>
-    <string name="msg_donation_success_body">非常感谢您的支持，它能够帮助我们维持项目的持续运营。</string>
-    <string name="msg_donation_cancelled">赞助已取消。</string>
-    <string name="msg_donation_failed">赞助失败：%1$s</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">关于</string>
@@ -210,29 +147,13 @@
     <string name="filter_all">全部</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">此设备不支持网速监控功能</string>
-    <string name="channel_speed_monitor_name">实时网速监控</string>
-    <string name="channel_speed_monitor_desc">状态栏实时显示网速和连接指示</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">觉得 ByteMonitor 怎么样？</string>
-    <string name="review_dialog_description">如果您觉得 ByteMonitor 很有帮助，请花点时间给我们评分！这能鼓励我们进一步改进，并帮我们维持完全无广告的体验。</string>
-    <string name="review_later">稍后再说</string>
-    <string name="review_never">从不提示</string>
-    <string name="review_submit_feedback">提交反馈</string>
-    <string name="review_rate_on_play_store">前往应用商店评分</string>
-    <string name="review_feedback_title">协助我们持续改进</string>
-    <string name="review_feedback_description">未能让您完全满意，我们深感抱歉。请告诉我们我们可以如何改进 ByteMonitor，为您带来更好的使用体验。</string>
-    <string name="review_feedback_placeholder">在此输入您的意见或反馈建议&#8230;</string>
-    <string name="review_play_store_title">感谢您的评分！</string>
-    <string name="review_play_store_description">如果您能在 Google Play 应用商店撰写简短的评价，我们将万分感激。这真的能帮我们大忙！</string>
-    <string name="review_toast_feedback_submitted">反馈提交成功。非常感谢！</string>
 
     <string name="whats_new_reset_day_title">每月计费周期重置日</string>
     <string name="whats_new_reset_day_desc">支持自定义的每月月结账日。自由选择当月流量统计计费周期的重置日期。</string>
-    <string name="feedback_email_subject">ByteMonitor 反馈 - %1$d 星评级</string>
 
     <string name="legal_privacy_policy" formatted="false">隐私政策\n生效日期：2026年4月29日\n\n我，ByteMonitor（下称“本应用”）的开发者，免费提供本应用。本应用按“原样”提供，且不提供任何形式的担保或保证。\n\n1. 信息收集与使用\nByteMonitor 会监控您设备的网络速度和流量使用情况（Wi-Fi 和蜂窝网络），以帮助您掌控网络。所有监控及流量计算均在您的设备本地处理。我们绝对不会收集、存储或传输您的任何个人数据，包括：\n- 网页浏览历史记录\n- 网络流量传输内容\n- IP 地址\n- 任何其他个人身份信息\n\n2. 所需的特殊权限\n为保证功能正常运作，本应用需要您授予以下特殊权限：\n- 应用使用情况访问权限（网络状态统计）：用于访问系统底层的流量使用情况数据（通过 NetworkStatsManager 和 TrafficStats），以此计算下载/上传速度并按应用统计每日/每月的流量消耗数据。\n- 前台服务权限：允许本应用在后台运行系统服务，以便在系统通知栏中实时刷新网络速度指示器并维持连续的流量监控。\n\n通过上述权限访问的所有数据都将安全地保留在您的设备本地，并且仅用于提供本应用内置的监控功能。\n\n3. 第三方服务与 SDK\n本应用不接入任何可能收集您的个人身份信息的第三方数据分析服务、广告联盟 SDK 或推送跟踪组件。\n\n4. 数据安全保障\n由于所有的流量计算都完全在您设备本地独立完成，因此我们这边不存在任何服务器端泄露数据的隐私风险。但考虑到互联网和电子存储环境的局限性，我们无法做出绝对零风险的数据安全承诺。\n\n5. 儿童隐私保护\n本应用不面向 13 岁以下的儿童。我们绝不会有意收集 13 岁以下儿童的任何个人身份信息。\n\n6. 隐私政策的更新\n我们可能会随时更新本隐私政策。任何更新都将在此页面公布。建议您定期查看此页面以了解最新的隐私条款。\n\n7. 联系我们\n如果您对本隐私政策有任何疑问或改进建议，可以通过以下方式与我们取得联系：\n电子邮件：support.godbeast@gmail.com</string>
     <string name="legal_terms_conditions">服务条款\n\n1. 条款的接受与同意\n一旦您开始使用 ByteMonitor，即表示您已阅读并完全同意遵守本服务条款。如果您不同意这些条款，请立即停止使用并卸载本应用。\n\n2. 服务与免责声明\nByteMonitor 提供的网速统计和流量消耗数据仅供参考。虽然我们极力确保统计数据的准确性，但网速测量和流量计算可能会受系统广播延迟等因素影响而存在一定偏差，其结果不能作为与您的运营商官方账单对账的最终凭据。\n\n3. 电池能耗与整机性能\n本应用需要运行后台监控服务来测量网络带宽。虽然我们已对后台服务运行时的功耗做出了最大程度的算法优化，但在部分设备上它仍可能会对电池能耗造成极其细微的影响。\n\n4. 责任限制与索赔免除\n对于因使用本应用（或因其流量统计存在偏差等原因）而造成的任何超出套餐外的额外扣费、数据丢失或设备故障，开发者概不承担任何直接或间接的赔偿责任。</string>
@@ -253,12 +174,6 @@
     <string name="title_todays_data_widget">今日数据小部件</string>
     <string name="desc_todays_data_size">2x2 圆形进度</string>
     <string name="label_todays_data_caps">今日数据</string>
-    <string name="desc_detailed_status_size">4x2 详细状态</string>
-    <string name="title_speed_monitor_widget">速度监控小部件</string>
-    <string name="desc_live_graphs_size">4x2 实时图表</string>
-    <string name="label_speed_monitor_caps">速度监控</string>
-    <string name="label_download_caps">下载</string>
-    <string name="label_upload_caps">上传</string>
     <string name="btn_add">添加</string>
     <string name="msg_widget_pin_failed">您的启动器不支持直接添加小部件。</string>
     <string name="msg_widget_pin_api_error">此功能需要 Android 8.0 或更高版本。</string>
@@ -277,8 +192,6 @@
     <string name="toast_app_up_to_date">ByteMonitor 已是最新版本！</string>
     <string name="toast_update_check_failed">检查更新失败。请稍后再试。</string>
     <string name="toast_checking_updates">正在检查更新...</string>
-    <string name="snackbar_support_prompt">喜欢 ByteMonitor 吗？支持我们的无广告开发！</string>
-    <string name="snackbar_support_action">支持</string>
     <string name="btn_skip_for_now">暂时跳过</string>
     <string name="msg_usage_stats_permission_disabled">使用情况记录权限已禁用。点击去授权。</string>
     <string name="msg_notification_permission_disabled">通知权限已禁用。点击去授权。</string>
@@ -293,20 +206,8 @@
     <string name="cd_manage_widgets">管理小部件</string>
     <string name="cd_switch_to_input_mode">切换到输入模式</string>
     <string name="cd_switch_to_picker_mode">切换到选择器模式</string>
-    <string name="msg_billing_service_not_ready">账单服务未就绪。请稍后重试。</string>
-    <string name="msg_billing_error_format">Google Play 账单错误 (代码: %1$s)</string>
-    <string name="msg_product_details_not_found">未找到产品详情。请确保应用是从 Google Play 安装的。</string>
-    <string name="settings_speed_unit">速度单位</string>
-    <string name="settings_speed_unit_desc">在 每秒字节数 (B/s) 或 每秒比特数 (bps) 之间选择</string>
-    <string name="unit_bytes">每秒字节数 (B/s)</string>
-    <string name="unit_bits">每秒比特数 (bps)</string>
-    <string name="dialog_select_speed_unit_title">选择速度单位</string>
     <string name="placeholder_usage">0.0 MB</string>
-    <string name="placeholder_speed">0 KB/s</string>
-    <string name="widget_title_speed_monitor">速度监控</string>
     <string name="widget_title_todays_data">今日数据</string>
-    <string name="desc_download_speed_graph">下载速度图表</string>
-    <string name="desc_upload_speed_graph">上传速度图表</string>
     <string name="cd_previous">上一页</string>
     <string name="cd_next">下一页</string>
     <string name="unit_secs">秒</string>

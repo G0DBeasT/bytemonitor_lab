@@ -15,9 +15,6 @@
     <string name="cd_next_date">Следующая дата</string>
     <string name="cd_toggle_filters">Переключить фильтры</string>
     <string name="cd_app_icon">Иконка приложения</string>
-    <string name="desc_download">Скорость загрузки</string>
-    <string name="desc_upload">Скорость отдачи</string>
-    <string name="desc_combined">Общая скорость</string>
     <string name="desc_mobile_data">Использование мобильных данных</string>
     <string name="desc_wifi">Использование Wi-Fi</string>
 
@@ -54,8 +51,6 @@
     <string name="msg_no_usage_data">Данные за выбранный период не найдены.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Мобильные</string>
-    <string name="label_wifi_colon">Wi-Fi:</string>
-    <string name="label_mobile_colon">Моб.:</string>
     <string name="label_system_apps">Системные приложения</string>
     <string name="title_system_data_usage">Системный трафик</string>
     <string name="label_system_processes">Системные процессы</string>
@@ -84,24 +79,10 @@
     <string name="msg_reset_day_explanation">Весь месячный трафик будет отсчитываться с этого дня месяца.</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">Уведомления и статус-бар</string>
-    <string name="settings_show_daily_usage">Показывать уведомление</string>
-    <string name="settings_daily_usage_desc">Отображать скорость и трафик в панели уведомлений</string>
-    <string name="settings_notification_content">Содержимое уведомления</string>
-    <string name="option_speed_only">Только скорость</string>
-    <string name="option_daily_only">Только статистика</string>
-    <string name="option_both">Скорость и статистика</string>
-    <string name="settings_high_priority">Высокий приоритет</string>
-    <string name="settings_high_priority_desc">Закрепить индикатор скорости поверх других уведомлений</string>
-    <string name="settings_hide_offline">Скрывать без сети</string>
-    <string name="settings_hide_offline_desc">Автоматически скрывать индикатор при отсутствии сети</string>
 
     <string name="settings_section_widget">Виджет на главном экране</string>
-    <string name="settings_widget_show_speed">Показывать скорость</string>
-    <string name="settings_widget_show_speed_desc">Отображать скорость загрузки и отдачи в реальном времени на виджете</string>
     <string name="settings_widget_usage_type">Отображение трафика в виджете</string>
 
-    <string name="settings_indicator_size">Размер иконки</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Внешний вид</string>
@@ -116,9 +97,6 @@
     <string name="settings_accent_color_desc">Выбрать основной цвет</string>
     <string name="settings_amoled_mode">Amoled-режим</string>
     <string name="settings_amoled_mode_desc">Глубокий черный фон</string>
-    <string name="size_small">Маленький</string>
-    <string name="size_medium">Средний</string>
-    <string name="size_large">Большой</string>
     <string name="settings_language">Язык</string>
     <string name="dialog_select_language_title">Выберите язык</string>
     <string name="language_default">Системный</string>
@@ -135,48 +113,7 @@
     <string name="language_russian">Русский</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">Поддержка и отзывы</string>
-    <string name="settings_rate_app">Оценить ByteMonitor</string>
-    <string name="settings_rate_app_desc">Поделитесь своим опытом</string>
-    <string name="settings_share_app">Поделиться с друзьями</string>
-    <string name="settings_share_app_desc">Порекомендовать ByteMonitor</string>
-    <string name="label_share_via">Поделиться через</string>
-    <string name="share_text_body">Попробуй ByteMonitor! Точный учет трафика: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">Помощь и отзывы</string>
-    <string name="settings_help_feedback_desc">Получайте новости в Telegram или свяжитесь по Email</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">Получать обновления в Telegram</string>
-    <string name="option_email">Email</string>
-    <string name="desc_email">Отправить письмо разработчику</string>
-    <string name="option_report_bug">Сообщить об ошибке / Предложить функцию</string>
-    <string name="desc_report_bug">Открыть GitHub Issues для сообщения об ошибках или запроса функций</string>
-    <string name="settings_donate">Поддержать проект</string>
-    <string name="settings_donate_desc">Помочь ByteMonitor оставаться бесплатным и без рекламы</string>
-    <string name="settings_more_apps">Другие приложения</string>
-    <string name="settings_more_apps_desc">Посмотреть другие приложения разработчика</string>
-    <string name="dialog_more_apps_title">Другие приложения</string>
-    <string name="dialog_more_apps_desc">Откройте для себя другие инструменты для продуктивности и кастомизации</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">Генератор мокапов устройств и красивых скриншотов</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">Динамический виджет уведомлений и панель статуса</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">Умный расширитель текста и инструмент для быстрой печати</string>
-    <string name="badge_in_development">В разработке</string>
-    <string name="msg_app_in_development">Mookup сейчас находится в разработке. Следите за обновлениями!</string>
     <string name="btn_view_app">Открыть</string>
-    <string name="btn_soon_app">Скоро</string>
-    <string name="dialog_donate_title">Поддержка ByteMonitor</string>
-    <string name="label_donate_amount_1">Чаевые ($1.00)</string>
-    <string name="label_donate_amount_2_5">Поддержка проекта ($2.50)</string>
-    <string name="label_donate_amount_6">Меценат проекта ($6.00)</string>
-    <string name="desc_donate_1">Простой способ выразить благодарность и помочь в поддержке проекта.</string>
-    <string name="desc_donate_2_5">Помогает финансировать разработку новых функций и оптимизацию.</string>
-    <string name="desc_donate_6">Значительный вклад в развитие открытого и свободного ПО.</string>
-    <string name="msg_donation_success_title">Спасибо!</string>
-    <string name="msg_donation_success_body">Ваша поддержка очень важна для нас.</string>
-    <string name="msg_donation_cancelled">Пожертвование отменено.</string>
-    <string name="msg_donation_failed">Ошибка: %1$s</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">О приложении</string>
@@ -210,29 +147,13 @@
     <string name="filter_all">Все</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">Мониторинг не поддерживается на этом устройстве</string>
-    <string name="channel_speed_monitor_name">Скорость</string>
-    <string name="channel_speed_monitor_desc">Индикаторы скорости в реальном времени</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">Нравится ByteMonitor?</string>
-    <string name="review_dialog_description">Если приложение вам помогает, пожалуйста, оцените его! Это поможет нам стать лучше.</string>
-    <string name="review_later">Позже</string>
-    <string name="review_never">Никогда</string>
-    <string name="review_submit_feedback">Оставить отзыв</string>
-    <string name="review_rate_on_play_store">Оценить в Play Store</string>
-    <string name="review_feedback_title">Помогите нам стать лучше</string>
-    <string name="review_feedback_description">Жаль, что вы не полностью довольны. Расскажите, что нам нужно исправить.</string>
-    <string name="review_feedback_placeholder">Ваши предложения&#8230;</string>
-    <string name="review_play_store_title">Спасибо за оценку!</string>
-    <string name="review_play_store_description">Будем очень признательны, если вы напишете краткий отзыв в Google Play!</string>
-    <string name="review_toast_feedback_submitted">Отзыв успешно отправлен. Спасибо!</string>
 
     <string name="whats_new_reset_day_title">День сброса</string>
     <string name="whats_new_reset_day_desc">Поддержка произвольных расчетных циклов. Выберите день месяца для сброса статистики.</string>
-    <string name="feedback_email_subject">ByteMonitor Отзыв - %1$d звезд</string>
 
     <string name="legal_privacy_policy" formatted="false">Политика конфиденциальности\nДата вступления в силу: 29 апреля 2026 г.\n\nЯ, разработчик ByteMonitor («Приложение»), предоставляю это приложение бесплатно. Приложение предоставляется «как есть» и без каких-либо гарантий.\n\n1. Сбор и использование информации\nByteMonitor отслеживает скорость сети и трафик вашего устройства (Wi-Fi и мобильные данные), чтобы помочь вам контролировать использование интернета. Все действия по мониторингу, расчету трафика выполняются локально на вашем устройстве. Мы не собираем, не храним и не передаем никакие персональные данные, включая:\n- Историю посещений\n- Содержимое сетевого трафика\n- IP-адрес\n- Любую личную информацию\n\n2. Требуемые разрешения\nДля корректной работы приложению требуются следующие разрешения:\n- Доступ к статистике использования: используется для получения данных о трафике (через NetworkStatsManager и TrafficStats) для расчета скорости и учета данных по приложениям.\n- Служба переднего плана: позволяет приложению работать в фоне для отображения скорости в реальном времени и обеспечения непрерывного мониторинга.\n\nВсе данные, полученные через эти разрешения, остаются на вашем устройстве и используются исключительно для обеспечения функций мониторинга.\n\n3. Сторонние сервисы\nПриложение не использует сторонние сервисы, инструменты аналитики или рекламные сети, которые собирают информацию, используемую для вашей идентификации.\n\n4. Безопасность\nПоскольку вся обработка данных происходит локально на вашем устройстве, риск утечки данных с нашей стороны минимален. Тем не менее, ни один метод электронного хранения или передачи через Интернет не является на 100% безопасным, и мы не можем гарантировать абсолютную безопасность.\n\n5. Конфиденциальность детей\nЭтот сервис не предназначен для лиц младше 13 лет. Мы не собираем намеренно личную информацию детей младше 13 лет.\n\n6. Изменения в настоящей Политике конфиденциальности\nМы можем время от времени обновлять нашу Политику конфиденциальности. Любые изменения будут опубликованы на этой странице. Рекомендуется периодически проверять эту страницу на наличие обновлений.\n\n7. Контакты\nЕсли у вас есть вопросы или предложения по этой Политике конфиденциальности, вы можете связаться с нами по адресу:\nEmail: support.godbeast@gmail.com</string>
     <string name="legal_terms_conditions">Условия использования\n\n1. Принятие условий\nИспользуя ByteMonitor, вы соглашаетесь с этими условиями. Если вы не согласны, пожалуйста, не используйте приложение.\n\n2. Отказ от ответственности\nByteMonitor предоставляет сетевую статистику в информационных целях. Несмотря на то, что мы стремимся к точности, измерения скорости и расчеты трафика являются оценочными и могут отличаться от официальных данных вашего провайдера.\n\n3. Аккумулятор и производительность\nЭто приложение запускает фоновую службу для мониторинга сетевого трафика. Несмотря на оптимизацию, это может оказывать незначительное влияние на время работы от батареи.\n\n4. Ограничение ответственности\nМы не несем ответственности за перерасход данных, потерю данных или проблемы с устройством, возникшие в результате использования этого приложения.</string>
@@ -253,12 +174,6 @@
     <string name="title_todays_data_widget">Виджет данных за сегодня</string>
     <string name="desc_todays_data_size">2x2 Круговой прогресс</string>
     <string name="label_todays_data_caps">ДАННЫЕ ЗА СЕГОДНЯ</string>
-    <string name="desc_detailed_status_size">4x2 Детальный статус</string>
-    <string name="title_speed_monitor_widget">Виджет монитора скорости</string>
-    <string name="desc_live_graphs_size">4x2 Живые графики</string>
-    <string name="label_speed_monitor_caps">МОНИТОР СКОРОСТИ</string>
-    <string name="label_download_caps">ЗАГРУЗКА</string>
-    <string name="label_upload_caps">ВЫГРУЗКА</string>
     <string name="btn_add">Добавить</string>
     <string name="msg_widget_pin_failed">Ваш лаунчер не поддерживает прямое добавление виджетов.</string>
     <string name="msg_widget_pin_api_error">Для этой функции требуется Android 8.0 или выше.</string>
@@ -277,8 +192,6 @@
     <string name="toast_app_up_to_date">Приложение ByteMonitor обновлено!</string>
     <string name="toast_update_check_failed">Не удалось проверить обновления. Попробуйте позже.</string>
     <string name="toast_checking_updates">Проверка обновлений...</string>
-    <string name="snackbar_support_prompt">Нравится ByteMonitor? Поддержите разработку без рекламы!</string>
-    <string name="snackbar_support_action">Поддержать</string>
     <string name="btn_skip_for_now">Пропустить</string>
     <string name="msg_usage_stats_permission_disabled">Доступ к статистике использования отключен. Нажмите, чтобы разрешить.</string>
     <string name="msg_notification_permission_disabled">Разрешение на уведомления отключено. Нажмите, чтобы разрешить.</string>
@@ -293,20 +206,8 @@
     <string name="cd_manage_widgets">Управление виджетами</string>
     <string name="cd_switch_to_input_mode">Переключить в режим ввода</string>
     <string name="cd_switch_to_picker_mode">Переключить в режим выбора</string>
-    <string name="msg_billing_service_not_ready">Сервис оплаты не готов. Попробуйте еще раз через минуту.</string>
-    <string name="msg_billing_error_format">Ошибка платежной системы Google Play (Код: %1$s)</string>
-    <string name="msg_product_details_not_found">Сведения о продукте не найдены. Убедитесь, что приложение установлено из Google Play.</string>
-    <string name="settings_speed_unit">Единица скорости</string>
-    <string name="settings_speed_unit_desc">Выберите между Байтами в секунду (Б/с) или Битами в секунду (бит/с)</string>
-    <string name="unit_bytes">Байты в секунду (Б/с)</string>
-    <string name="unit_bits">Биты в секунду (бит/с)</string>
-    <string name="dialog_select_speed_unit_title">Выберите единицу скорости</string>
     <string name="placeholder_usage">0,0 МБ</string>
-    <string name="placeholder_speed">0 КБ/с</string>
-    <string name="widget_title_speed_monitor">Монитор скорости</string>
     <string name="widget_title_todays_data">Данные за сегодня</string>
-    <string name="desc_download_speed_graph">График скорости скачивания</string>
-    <string name="desc_upload_speed_graph">График скорости загрузки</string>
     <string name="cd_previous">Назад</string>
     <string name="cd_next">Далее</string>
     <string name="unit_secs">Сек.</string>

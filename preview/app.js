@@ -55,13 +55,7 @@ const state = {
     monitoring: true,
     resetTime: "12:00 AM",
     resetDay: 1,
-    speedUnit: "Bytes per second (B/s)",
-    notificationContent: "Speed & Daily Stats",
-    iconSize: "Medium",
     language: "System Default",
-    showNotification: true,
-    highPriority: true,
-    hideOffline: false,
     autoUpdate: true,
   },
   dialogPick: null,
@@ -648,12 +642,10 @@ function settingsGroup(label, rows, index) {
 function renderSettings() {
   const s = state.settings;
   const themeLabel = state.themeMode === "light" ? "Light" : state.themeMode === "dark" ? "Dark" : "System";
-  const notifContent = s.notificationContent === "Speed Only" ? "Speed Only" :
-    s.notificationContent === "Daily Stats Only" ? "Daily Stats Only" : "Speed & Daily Stats";
 
   const general = settingsGroup("General", [
     settingsRow({
-      icon: "data", title: "Enable Monitoring", sub: "Track network speed and data usage in real-time",
+      icon: "data", title: "Enable Monitoring", sub: "Keep a live tally of your data usage",
       action: "toggle-setting", sw: switchEl(s.monitoring, "toggle-setting", "sm"),
     }),
     settingsRow({
@@ -663,9 +655,6 @@ function renderSettings() {
     settingsRow({
       icon: "calendar", title: "Monthly Reset Day", sub: `Billing cycle resets on day ${s.resetDay} of the month`,
       action: "dlg-reset-day",
-    }),
-    settingsRow({
-      icon: "speed", title: "Speed Unit", sub: s.speedUnit, action: "dlg-speed-unit",
     }),
   ], 0);
 
@@ -686,34 +675,9 @@ function renderSettings() {
       icon: "moon", title: "Amoled Mode", sub: "Pitch black background",
       action: "toggle-setting", sw: switchEl(state.amoled, "toggle-setting", "sm"),
     }),
-    settingsRow({ icon: "widgets", title: "Icon Size", sub: s.iconSize, action: "dlg-icon-size" }),
     settingsRow({ icon: "globe", title: "Language", sub: s.language, action: "dlg-language" })
   );
   const appearance = settingsGroup("Appearance", appearanceRows, 1);
-
-  const notifications = settingsGroup("Notifications & Status Bar", [
-    settingsRow({
-      icon: "bell", title: "Show Notification", sub: "Display real-time speeds and usage in the notification area",
-      action: "toggle-setting", sw: switchEl(s.showNotification, "toggle-setting", "sm"),
-    }),
-    settingsRow({ icon: "tune", title: "Notification Content", sub: notifContent, action: "dlg-notif-content" }),
-    settingsRow({
-      icon: "star", title: "High Priority", sub: "Keep the speed indicator visible at the top of your notifications",
-      action: "toggle-setting", sw: switchEl(s.highPriority, "toggle-setting", "sm"),
-    }),
-    settingsRow({
-      icon: "wifi", title: "Hide When Offline", sub: "Automatically hide the speed indicator when disconnected",
-      action: "toggle-setting", sw: switchEl(s.hideOffline, "toggle-setting", "sm"),
-    }),
-  ], 2);
-
-  const support = settingsGroup("Support & Feedback", [
-    settingsRow({ icon: "star", title: "Rate ByteMonitor", sub: "Share your experience and help us improve", action: "dlg-rate" }),
-    settingsRow({ icon: "share", title: "Share with Friends", sub: "Recommend ByteMonitor to others", action: "act-share" }),
-    settingsRow({ icon: "help", title: "Help & Feedback", sub: "Get updates on Telegram or reach out via Email", action: "dlg-help" }),
-    settingsRow({ icon: "apps", title: "More Apps", sub: "Explore other apps by the developer", action: "dlg-more-apps" }),
-    settingsRow({ icon: "heart", title: "Donate", sub: "Contribute to keeping ByteMonitor ad-free and open source", action: "dlg-donate" }),
-  ], 3);
 
   const about = settingsGroup("About", [
     settingsRow({ icon: "description", title: "Privacy Policy", action: "dlg-privacy" }),
@@ -726,10 +690,10 @@ function renderSettings() {
     }),
     settingsRow({ icon: "sync", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
     settingsRow({ icon: "info", title: "Version", sub: "2.4.0 (42)", action: "dlg-version" }),
-  ], 4);
+  ], 2);
 
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
-    ${general}${appearance}${notifications}${support}${about}
+    ${general}${appearance}${about}
     <div class="version-block">
       <div class="logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
       <div class="v">ByteMonitor 2.4.0</div>
@@ -754,20 +718,6 @@ function widgetPreview(w) {
         <div class="wp-label">${w.label}</div>
         <div class="wp-value">${w.value}</div>
       </div>
-    </div>`;
-  }
-  if (w.kind === "speed") {
-    return `<div class="widget-preview" style="flex-direction:column;align-items:stretch;gap:8px">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <div class="wp-line">${ico("download")} 12.4 MB/s</div>
-        <div class="wp-line">${ico("upload")} 3.8 MB/s</div>
-      </div>
-      <svg class="sparkline" viewBox="0 0 200 34" preserveAspectRatio="none">
-        <polyline points="0,26 14,20 28,23 42,12 56,16 70,8 84,14 98,10 112,18 126,7 140,12 154,9 168,15 182,6 200,11"
-          fill="none" stroke="#7ef0b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <polyline points="0,30 14,28 28,29 42,24 56,27 70,22 84,26 98,23 112,28 126,21 140,25 154,23 168,27 182,20 200,24"
-          fill="none" stroke="#8fc6ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
-      </svg>
     </div>`;
   }
   return `<div class="widget-preview" style="flex-direction:column;align-items:stretch;gap:8px">
@@ -841,8 +791,8 @@ function renderSystemRoute() {
 
 const PERMISSIONS = [
   { key: "usage", title: "Usage Access", desc: "Required to track data usage per application.", icon: "chart" },
-  { key: "notifications", title: "Notifications", desc: "Required to show live speed in the status bar.", icon: "bell" },
-  { key: "battery", title: "Battery Optimization", desc: "Required to keep the speed monitor running in the background.", icon: "battery" },
+  { key: "notifications", title: "Notifications", desc: "Required to show the ongoing usage notification.", icon: "bell" },
+  { key: "battery", title: "Battery Optimization", desc: "Required to keep usage monitoring running in the background.", icon: "battery" },
 ];
 
 function renderOnboarding() {
@@ -865,7 +815,7 @@ function renderOnboarding() {
     <div class="onboarding-scroll">
       <div class="ob-logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
       <div class="ob-title">Welcome to ByteMonitor</div>
-      <div class="ob-desc">To provide accurate data tracking and live speed monitoring, we need a few permissions.</div>
+      <div class="ob-desc">To provide accurate data tracking, we need a few permissions.</div>
       <div class="perm-list">${items}</div>
     </div>
     <div class="onboarding-actions">
@@ -996,74 +946,18 @@ const DIALOGS = {
     selected: [1, 5, 10, 15, 20, 25, 28].indexOf(state.settings.resetDay),
     action: "pick-reset-day",
   }),
-  "dlg-speed-unit": () => optionsDialog({
-    title: "Select Speed Unit",
-    options: [{ label: "Bytes per second (B/s)" }, { label: "Bits per second (bps)" }],
-    selected: state.settings.speedUnit.includes("Bytes") ? 0 : 1,
-    action: "pick-speed-unit",
-  }),
-  "dlg-icon-size": () => optionsDialog({
-    title: "Icon Size",
-    options: [{ label: "Small" }, { label: "Medium" }, { label: "Large" }],
-    selected: ["Small", "Medium", "Large"].indexOf(state.settings.iconSize),
-    action: "pick-icon-size",
-  }),
   "dlg-language": () => optionsDialog({
     title: "Select Language",
     options: LANGUAGES.map((l) => ({ label: l })),
     selected: LANGUAGES.indexOf(state.settings.language),
     action: "pick-language",
   }),
-  "dlg-notif-content": () => optionsDialog({
-    title: "Notification Content",
-    options: [{ label: "Speed Only" }, { label: "Daily Stats Only" }, { label: "Speed & Daily Stats" }],
-    selected: ["Speed Only", "Daily Stats Only", "Speed & Daily Stats"].indexOf(state.settings.notificationContent),
-    action: "pick-notif-content",
-  }),
   "dlg-privacy": () => infoDialog("Privacy Policy",
-    "Effective Date: April 29, 2026\n\nByteMonitor monitors your device's network speeds and data usage (Wi-Fi and cellular) to help you stay in control of your internet. All monitoring and data usage calculations are performed locally on your device. We do not collect, store, or transmit any personal data, including browsing history, network traffic content, IP address, or any personally identifiable information.\n\nRequired permissions\n• Usage Access — used to calculate download/upload speeds and track per-app usage.\n• Foreground Service — keeps monitoring running in the background."),
+    "Effective Date: April 29, 2026\n\nByteMonitor monitors your device's data usage (Wi-Fi and cellular) to help you stay in control of your internet. All monitoring and data usage calculations are performed locally on your device. We do not collect, store, or transmit any personal data, including browsing history, network traffic content, IP address, or any personally identifiable information.\n\nRequired permissions\n• Usage Access — used to track per-app and total data usage.\n• Foreground Service — keeps monitoring running in the background."),
   "dlg-terms": () => infoDialog("Terms and Conditions",
-    "1. Acceptance of Terms\nBy using ByteMonitor, you agree to these terms. If you do not agree, please do not use the app.\n\n2. Service Disclaimer\nByteMonitor provides network statistics for informational purposes. Speed measurements and data usage calculations are estimates and may vary from your ISP's official billing records.\n\n3. Battery and Performance\nThis app runs a background service to monitor network traffic and may have a minor impact on battery life.\n\n4. Limitation of Liability\nWe are not responsible for any data overages, loss of data, or device issues resulting from the use of this application."),
+    "1. Acceptance of Terms\nBy using ByteMonitor, you agree to these terms. If you do not agree, please do not use the app.\n\n2. Service Disclaimer\nByteMonitor provides network statistics for informational purposes. Data usage calculations are estimates and may vary from your ISP's official billing records.\n\n3. Battery and Performance\nThis app runs a background service to monitor network traffic and may have a minor impact on battery life.\n\n4. Limitation of Liability\nWe are not responsible for any data overages, loss of data, or device issues resulting from the use of this application."),
   "dlg-licenses": () => infoDialog("Open Source Licenses",
     "• Jetpack Compose — Apache License 2.0\n• Kotlin Coroutines — Apache License 2.0\n• Android Jetpack (DataStore, Lifecycle) — Apache License 2.0\n• Material Components for Android — Apache License 2.0\n• Kotlin Standard Library — Apache License 2.0\n\nThis software is provided \"as is\" without warranty of any kind."),
-  "dlg-help": () => optionsDialog({
-    title: "Help & Feedback",
-    options: [
-      { label: "Telegram", icon: "share" },
-      { label: "Email", icon: "description" },
-      { label: "Report Bug / Suggest Feature", icon: "code" },
-    ],
-    selected: -1,
-    action: "pick-help",
-    actions: `<button data-action="close-dialog">Close</button>`,
-  }),
-  "dlg-more-apps": () => optionsDialog({
-    title: "More Apps",
-    body: "Discover more tools crafted for productivity and customization.",
-    options: [
-      { label: "Mookup — mockup generator", icon: "star" },
-      { label: "GlanceBar — notification widget", icon: "bolt" },
-      { label: "Texpander — text expander", icon: "code" },
-    ],
-    selected: -1,
-    action: "pick-more-apps",
-    actions: `<button data-action="close-dialog">Close</button>`,
-  }),
-  "dlg-rate": () => openDialog(`<div class="dialog-title">Enjoying ByteMonitor?</div>
-    <div class="dialog-body">If you find ByteMonitor helpful, please take a moment to rate us! It helps us improve and keep the app ad-free.</div>
-    <div class="dialog-options">
-      <button class="dialog-option" data-action="rate-now">${ico("star")}<span>Rate on Play Store</span></button>
-      <button class="dialog-option" data-action="close-dialog">${ico("clock")}<span>Later</span></button>
-      <button class="dialog-option" data-action="close-dialog">${ico("close")}<span>Never</span></button>
-    </div>`),
-  "dlg-donate": () => openDialog(`<div class="dialog-title">Support ByteMonitor</div>
-    <div class="dialog-body">ByteMonitor is open source, ad-free and 100% private. Contributions keep it that way.</div>
-    <div class="dialog-options">
-      <button class="dialog-option" data-action="donate" data-amount="1.00">${ico("heart")}<span>Small Tip ($1.00)</span></button>
-      <button class="dialog-option" data-action="donate" data-amount="2.50">${ico("heart")}<span>Project Supporter ($2.50)</span></button>
-      <button class="dialog-option" data-action="donate" data-amount="6.00">${ico("heart")}<span>Project Patron ($6.00)</span></button>
-    </div>
-    <div class="dialog-actions"><button data-action="close-dialog">Done</button></div>`),
   "dlg-version": () => infoDialog("ByteMonitor",
     "Version 2.4.0 (42)\nAndroid 10+ · Kotlin · Jetpack Compose · Material 3\n\nPackage: com.godbeast.datamonitor\nLicensed under GPLv3."),
   "dlg-widget-interval": () => optionsDialog({
@@ -1340,9 +1234,6 @@ function handleAction(action, el) {
       if (title.includes("Monitoring")) state.settings.monitoring = !state.settings.monitoring;
       else if (title.includes("Material You")) state.materialYou = !state.materialYou;
       else if (title.includes("Amoled")) state.amoled = !state.amoled;
-      else if (title.includes("Show Notification")) state.settings.showNotification = !state.settings.showNotification;
-      else if (title.includes("High Priority")) state.settings.highPriority = !state.settings.highPriority;
-      else if (title.includes("Hide When Offline")) state.settings.hideOffline = !state.settings.hideOffline;
       else if (title.includes("Auto Update")) state.settings.autoUpdate = !state.settings.autoUpdate;
       render();
       break;
@@ -1350,9 +1241,7 @@ function handleAction(action, el) {
 
     /* settings dialogs */
     case "dlg-theme": case "dlg-accent": case "dlg-reset-time": case "dlg-reset-day":
-    case "dlg-speed-unit": case "dlg-icon-size": case "dlg-language": case "dlg-notif-content":
-    case "dlg-traffic": case "dlg-privacy": case "dlg-terms": case "dlg-licenses":
-    case "dlg-help": case "dlg-more-apps": case "dlg-rate": case "dlg-donate":
+    case "dlg-language": case "dlg-traffic": case "dlg-privacy": case "dlg-terms": case "dlg-licenses":
     case "dlg-version": case "dlg-widget-interval":
       DIALOGS[action]();
       break;
@@ -1383,54 +1272,20 @@ function handleAction(action, el) {
       render();
       break;
     }
-    case "pick-speed-unit":
-      state.settings.speedUnit = Number(el.dataset.index) === 0 ? "Bytes per second (B/s)" : "Bits per second (bps)";
-      closeDialog();
-      render();
-      break;
-    case "pick-icon-size":
-      state.settings.iconSize = ["Small", "Medium", "Large"][Number(el.dataset.index)];
-      closeDialog();
-      render();
-      break;
     case "pick-language":
       state.settings.language = LANGUAGES[Number(el.dataset.index)];
       closeDialog();
       render();
       break;
-    case "pick-notif-content":
-      state.settings.notificationContent = ["Speed Only", "Daily Stats Only", "Speed & Daily Stats"][Number(el.dataset.index)];
-      closeDialog();
-      render();
-      break;
-    case "pick-help":
-      closeDialog();
-      toast(Number(el.dataset.index) === 0 ? "Opening Telegram…" : Number(el.dataset.index) === 1 ? "Opening email composer…" : "Opening GitHub Issues…");
-      break;
-    case "pick-more-apps":
-      closeDialog();
-      toast("Opening developer's apps…");
-      break;
     case "pick-widget-interval":
       closeDialog();
       toast("Widget update interval updated");
-      break;
-    case "rate-now":
-      closeDialog();
-      toast("Thanks for the rating!");
-      break;
-    case "donate":
-      closeDialog();
-      toast("Thank you for supporting ByteMonitor!");
       break;
     case "close-dialog":
       closeDialog();
       break;
 
     /* misc actions */
-    case "act-share":
-      toast("Share via…");
-      break;
     case "act-source":
       toast("github.com/G0DBeasT/bytemonitor");
       break;

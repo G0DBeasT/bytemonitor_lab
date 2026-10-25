@@ -15,9 +15,6 @@
     <string name="cd_next_date">अगली तारीख</string>
     <string name="cd_toggle_filters">फ़िल्टर टॉगल करें</string>
     <string name="cd_app_icon">ऐप आइकन</string>
-    <string name="desc_download">डाउनलोड गति</string>
-    <string name="desc_upload">अपलोड गति</string>
-    <string name="desc_combined">संयुक्त गति</string>
     <string name="desc_mobile_data">मोबाइल डेटा उपयोग</string>
     <string name="desc_wifi">वाई-फाई उपयोग</string>
 
@@ -54,8 +51,6 @@
     <string name="msg_no_usage_data">चयनित फ़िल्टर के लिए कोई उपयोग डेटा नहीं मिला।</string>
     <string name="label_wifi_usage">वाई-फाई</string>
     <string name="label_mobile_usage">मोबाइल</string>
-    <string name="label_wifi_colon">वाई-फाई:</string>
-    <string name="label_mobile_colon">मोबाइल:</string>
     <string name="label_system_apps">सिस्टम ऐप्स</string>
     <string name="title_system_data_usage">सिस्टम डेटा उपयोग</string>
     <string name="label_system_processes">सिस्टम प्रक्रियाएं</string>
@@ -84,24 +79,10 @@
     <string name="msg_reset_day_explanation">सभी मासिक डेटा उपयोग इस महीने के इस दिन से गिना जाएगा।</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">सूचनाएं और स्टेटस बार</string>
-    <string name="settings_show_daily_usage">सूचना दिखाएं</string>
-    <string name="settings_daily_usage_desc">सूचना क्षेत्र में वास्तविक समय की गति और उपयोग प्रदर्शित करें</string>
-    <string name="settings_notification_content">सूचना सामग्री</string>
-    <string name="option_speed_only">केवल गति</string>
-    <string name="option_daily_only">केवल दैनिक आंकड़े</string>
-    <string name="option_both">गति और दैनिक आंकड़े दोनों</string>
-    <string name="settings_high_priority">उच्च प्राथमिकता</string>
-    <string name="settings_high_priority_desc">गति संकेतक को अपनी सूचनाओं में सबसे ऊपर रखें</string>
-    <string name="settings_hide_offline">ऑफ़लाइन होने पर छुपाएं</string>
-    <string name="settings_hide_offline_desc">डिस्कनेक्ट होने पर स्वचालित रूप से गति संकेतक छुपाएं</string>
 
     <string name="settings_section_widget">होम विजेट</string>
-    <string name="settings_widget_show_speed">गति दिखाएं</string>
-    <string name="settings_widget_show_speed_desc">विजेट पर वास्तविक समय की डाउनलोड और अपलोड गति प्रदर्शित करें</string>
     <string name="settings_widget_usage_type">विजेट उपयोग प्रदर्शन</string>
 
-    <string name="settings_indicator_size">आइकन का आकार</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">सूरत</string>
@@ -116,9 +97,6 @@
     <string name="settings_accent_color_desc">एक कस्टम प्राथमिक रंग चुनें</string>
     <string name="settings_amoled_mode">एमोलेड मोड</string>
     <string name="settings_amoled_mode_desc">बिल्कुल काला बैकग्राउंड</string>
-    <string name="size_small">छोटा</string>
-    <string name="size_medium">मध्यम</string>
-    <string name="size_large">बड़ा</string>
     <string name="settings_language">भाषा</string>
     <string name="dialog_select_language_title">भाषा चुनें</string>
     <string name="language_default">सिस्टम डिफ़ॉल्ट</string>
@@ -135,48 +113,7 @@
     <string name="language_russian">रूसी (Русский)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">समर्थन और प्रतिक्रिया</string>
-    <string name="settings_rate_app">बाइटमॉनिटर को रेट करें</string>
-    <string name="settings_rate_app_desc">अपना अनुभव साझा करें और हमें सुधारने में मदद करें</string>
-    <string name="settings_share_app">दोस्तों के साथ साझा करें</string>
-    <string name="settings_share_app_desc">दूसरों को बाइटमॉनिटर की सिफारिश करें</string>
-    <string name="label_share_via">के माध्यम से साझा करें</string>
-    <string name="share_text_body">बाइटमॉनिटर देखें! अपने डेटा उपयोग को सटीक रूप से ट्रैक करें: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">सहायता और प्रतिक्रिया</string>
-    <string name="settings_help_feedback_desc">टेलीग्राम पर अपडेट प्राप्त करें या ईमेल द्वारा संपर्क करें</string>
-    <string name="option_telegram">टेलीग्राम</string>
-    <string name="desc_telegram">टेलीग्राम पर अपडेट प्राप्त करें</string>
-    <string name="option_email">ईमेल</string>
-    <string name="desc_email">डेवलपर को एक ईमेल भेजें</string>
-    <string name="option_report_bug">बग रिपोर्ट करें / फीचर का सुझाव दें</string>
-    <string name="desc_report_bug">बग की रिपोर्ट करने या सुविधाओं का अनुरोध करने के लिए GitHub इश्यू खोलें</string>
-    <string name="settings_donate">दान करें</string>
-    <string name="settings_donate_desc">बाइटमॉनिटर को विज्ञापन-मुक्त और ओपन सोर्स रखने में योगदान दें</string>
-    <string name="settings_more_apps">और ऐप्स</string>
-    <string name="settings_more_apps_desc">डेवलपर के अन्य ऐप्स देखें</string>
-    <string name="dialog_more_apps_title">और ऐप्स</string>
-    <string name="dialog_more_apps_desc">उत्पादकता और अनुकूलन के लिए बनाए गए और टूल खोजें</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">डिवाइस मॉकअप और सुंदर स्क्रीनशॉट जनरेटर</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">गतिशील सूचना विजेट और स्थिति उपकरण</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">स्मार्ट टेक्स्ट एक्सपैंडर और टाइपिंग उत्पादकता टूल</string>
-    <string name="badge_in_development">विकास में</string>
-    <string name="msg_app_in_development">Mookup वर्तमान में विकास में है। जल्द आ रहा है!</string>
     <string name="btn_view_app">देखें</string>
-    <string name="btn_soon_app">जल्द</string>
-    <string name="dialog_donate_title">बाइटमॉनिटर का समर्थन करें</string>
-    <string name="label_donate_amount_1">छोटी टिप ($1.00)</string>
-    <string name="label_donate_amount_2_5">प्रोजेक्ट समर्थक ($2.50)</string>
-    <string name="label_donate_amount_6">प्रोजेक्ट संरक्षक ($6.00)</string>
-    <string name="desc_donate_1">आपकी प्रशंसा दिखाने और परियोजना के रखरखाव का समर्थन करने का एक आसान तरीका।</string>
-    <string name="desc_donate_2_5">नई सुविधाओं और प्रदर्शन सुधारों के चल रहे विकास को निधि देने में मदद करता है।</string>
-    <string name="desc_donate_6">बाइटमॉनिटर को ओपन-सोर्स, विज्ञापन-मुक्त और स्वतंत्र रखने में मदद करने के लिए एक महत्वपूर्ण योगदान।</string>
-    <string name="msg_donation_success_title">धन्यवाद!</string>
-    <string name="msg_donation_success_body">आपके समर्थन की बहुत सराहना की जाती है और यह परियोजना को जीवित रखने में मदद करता है।</string>
-    <string name="msg_donation_cancelled">दान रद्द कर दिया गया।</string>
-    <string name="msg_donation_failed">दान विफल रहा: %1$s</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">के बारे में</string>
@@ -210,29 +147,13 @@
     <string name="filter_all">सभी</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">इस डिवाइस पर गति निगरानी समर्थित नहीं है</string>
-    <string name="channel_speed_monitor_name">गति मॉनिटर</string>
-    <string name="channel_speed_monitor_desc">वास्तविक समय नेटवर्क गति संकेतक</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">बाइटमॉनिटर का आनंद ले रहे हैं?</string>
-    <string name="review_dialog_description">यदि आपको बाइटमॉनिटर मददगार लगता है, तो कृपया हमें रेट करने के लिए थोड़ा समय निकालें! यह हमें बेहतर बनाने और ऐप को विज्ञापन-मुक्त रखने में मदद करता है।</string>
-    <string name="review_later">बाद में</string>
-    <string name="review_never">कभी नहीं</string>
-    <string name="review_submit_feedback">प्रतिक्रिया भेजें</string>
-    <string name="review_rate_on_play_store">प्ले स्टोर पर रेट करें</string>
-    <string name="review_feedback_title">हमें सुधारने में मदद करें</string>
-    <string name="review_feedback_description">हमें यह सुनकर खेद है कि आप पूरी तरह से संतुष्ट नहीं हैं। कृपया हमें बताएं कि हम आपके लिए बाइटमॉनिटर को कैसे बेहतर बना सकते हैं।</string>
-    <string name="review_feedback_placeholder">अपने सुझाव या प्रतिक्रिया यहाँ दर्ज करें&#8230;</string>
-    <string name="review_play_store_title">रेटिंग के लिए धन्यवाद!</string>
-    <string name="review_play_store_description">यदि आप Google Play पर त्वरित समीक्षा लिख सकें तो हम इसकी सराहना करेंगे। यह वास्तव में बहुत मदद करता है!</string>
-    <string name="review_toast_feedback_submitted">प्रतिक्रिया सफलतापूर्वक सबमिट की गई। धन्यवाद!</string>
 
     <string name="whats_new_reset_day_title">मासिक रीसेट दिन</string>
     <string name="whats_new_reset_day_desc">कस्टम बिलिंग चक्रों के लिए समर्थन। अपने उपयोग को रीसेट करने के लिए महीने का एक विशिष्ट दिन चुनें।</string>
-    <string name="feedback_email_subject">बाइटमॉनिटर प्रतिक्रिया - %1$d सितारे</string>
 
     <string name="legal_privacy_policy">गोपनीयता नीति\nप्रभावी तिथि: 29 अप्रैल, 2026\n\nमैं, बाइटमॉनिटर (\"ऐप\") का डेवलपर, यह एप्लिकेशन निःशुल्क प्रदान करता हूँ। ऐप को जैसा है वैसा ही पेश किया जाता है और इसका उपयोग बिना किसी वारंटी या गारंटी के किया जाना है।\n\n1. सूचना संग्रह और उपयोग\nबाइटमॉनिटर आपके डिवाइस की नेटवर्क गति और डेटा उपयोग (वाई-फाई और सेलुलर) की निगरानी करता है ताकि आपको अपने इंटरनेट पर नियंत्रण रखने में मदद मिल सके। निगरानी और डेटा उपयोग गणना की सभी क्रियाएं आपके डिवाइस पर स्थानीय रूप से की जाती हैं। हम कोई व्यक्तिगत डेटा एकत्र, संग्रहीत या प्रसारित नहीं करते हैं, जिसमें शामिल हैं:\n- ब्राउज़िंग इतिहास\n- नेटवर्क ट्रैफ़िक सामग्री\n- आईपी पता\n- कोई भी व्यक्तिगत रूप से पहचान योग्य जानकारी\n\n2. आवश्यक अनुमतियाँ\nसही ढंग से कार्य करने के लिए, ऐप को निम्नलिखित अनुमतियों की आवश्यकता है:\n- उपयोग पहुंच (नेटवर्क आंकड़े): डाउनलोड/अपलोड गति की गणना करने और प्रति ऐप डेटा उपयोग को ट्रैक करने के लिए नेटवर्क उपयोग आंकड़ों (नेटवर्कस्टैट्समैनेजर और ट्रैफिकस्टैट्स के माध्यम से) तक पहुंचने के लिए उपयोग किया जाता है।\n- फोरग्राउंड सेवा: ऐप को नोटिफिकेशन बार में रीयल-टाइम नेटवर्क स्पीड प्रदर्शित करने और निरंतर निगरानी सुनिश्चित करने के लिए बैकग्राउंड सेवा चलाने की अनुमति देता है।\n- वीपीएन सेवा (स्थानीय वीपीएन): बाइटमॉनिटर उन ऐप्स के लिए इंटरनेट एक्सेस प्रबंधित करने के लिए स्थानीय वीपीएन का उपयोग करता है जो अपनी सीमा से अधिक हो जाते हैं। यह वीपीएन 100% स्थानीय है; आपका ट्रैफ़िक आपके डिवाइस को कभी नहीं छोड़ता है और हमारे द्वारा कभी भी इंटरसेप्ट नहीं किया जाता है।\n\nइन अनुमतियों के माध्यम से एक्सेस किया गया सभी डेटा आपके डिवाइस पर रहता है और इसका उपयोग केवल ऐप के भीतर निगरानी सुविधाएं प्रदान करने के लिए किया जाता है।\n\n3. तृतीय-पक्ष सेवाएँ\nऐप किसी भी तृतीय-पक्ष सेवाओं, विश्लेषण टूल या विज्ञापन नेटवर्क का उपयोग नहीं करता है जो आपकी पहचान करने के लिए उपयोग की जाने वाली जानकारी एकत्र करते हैं।\n\n4. सुरक्षा\nचूंकि सभी डेटा प्रोसेसिंग आपके डिवाइस पर स्थानीय रूप से होती है, इसलिए हमारी ओर से डेटा उल्लंघन का जोखिम न्यूनतम है। हालांकि, इंटरनेट पर इलेक्ट्रॉनिक भंडारण या प्रसारण की कोई भी विधि पूरी तरह से सुरक्षित नहीं है, और हम पूर्ण सुरक्षा की गारंटी नहीं दे सकते।\n\n5. बच्चों की गोपनीयता\nयह सेवा 13 वर्ष से कम आयु के व्यक्तियों के लिए नहीं है। हम जानबूझकर 13 वर्ष से कम उम्र के बच्चों से व्यक्तिगत रूप से पहचान योग्य जानकारी एकत्र नहीं करते हैं।\n\n6. इस गोपनीयता नीति में परिवर्तन\nहम समय-समय पर अपनी गोपनीयता नीति को अपडेट कर सकते हैं। कोई भी परिवर्तन इस पृष्ठ पर पोस्ट किया जाएगा। आपको अपडेट के लिए समय-समय पर इस पृष्ठ की समीक्षा करने की सलाह दी जाती है।\n\n7. हमसे संपर्क करें\nयदि इस गोपनीयता नीति के बारे में आपके कोई प्रश्न या सुझाव हैं, तो आप हमसे यहाँ संपर्क कर सकते हैं:\nईमेल: support.godbeast@gmail.com</string>
     <string name="legal_terms_conditions">नियम और शर्तें\n\n1. शर्तों की स्वीकृति\nबाइटमॉनिटर का उपयोग करके, आप इन शर्तों से सहमत होते हैं। यदि आप सहमत नहीं हैं, तो कृपया ऐप का उपयोग न करें।\n\n2. सेवा अस्वीकरण\nबाइटमॉनिटर सूचनात्मक उद्देश्यों के लिए नेटवर्क आंकड़े प्रदान करता है। हालांकि हम सटीकता के लिए प्रयास करते हैं, गति माप और डेटा उपयोग गणना अनुमान हैं और आपके आईएसपी के आधिकारिक बिलिंग रिकॉर्ड से भिन्न हो सकते हैं।\n\n3. बैटरी और प्रदर्शन\nयह ऐप नेटवर्क ट्रैफ़िक की निगरानी के लिए एक बैकग्राउंड सेवा चलाता है। दक्षता के लिए अनुकूलित होने के बावजूद, इसका बैटरी जीवन पर मामूली प्रभाव पड़ सकता है।\n\n4. देयता की सीमा\nहम किसी भी डेटा ओवरएज, डेटा की हानि, या इस एप्लिकेशन के उपयोग के परिणामस्वरूप डिवाइस के मुद्दों के लिए ज़िम्मेदार नहीं हैं।</string>
@@ -253,12 +174,6 @@
     <string name="title_todays_data_widget">आज का डेटा विजेट</string>
     <string name="desc_todays_data_size">2x2 गोलाकार प्रगति</string>
     <string name="label_todays_data_caps">आज का डेटा</string>
-    <string name="desc_detailed_status_size">4x2 विस्तृत स्थिति</string>
-    <string name="title_speed_monitor_widget">स्पीड मॉनिटर विजेट</string>
-    <string name="desc_live_graphs_size">4x2 लाइव ग्राफ़</string>
-    <string name="label_speed_monitor_caps">स्पीड मॉनिटर</string>
-    <string name="label_download_caps">डाउनलोड</string>
-    <string name="label_upload_caps">अपलोड</string>
     <string name="btn_add">जोड़ें</string>
     <string name="msg_widget_pin_failed">आपका लॉन्चर सीधे विजेट जोड़ने का समर्थन नहीं करता है।</string>
     <string name="msg_widget_pin_api_error">इस सुविधा के लिए Android 8.0 या उससे ऊपर के वर्जन की आवश्यकता है।</string>
@@ -277,8 +192,6 @@
     <string name="toast_app_up_to_date">ByteMonitor अप-टू-डेट है!</string>
     <string name="toast_update_check_failed">अपडेट की जाँच करने में विफल। कृपया बाद में पुनः प्रयास करें।</string>
     <string name="toast_checking_updates">अपडेट की जाँच की जा रही है...</string>
-    <string name="snackbar_support_prompt">ByteMonitor पसंद आ रहा है? हमारे विज्ञापन-मुक्त विकास का समर्थन करें!</string>
-    <string name="snackbar_support_action">समर्थन करें</string>
     <string name="btn_skip_for_now">अभी छोड़ें</string>
     <string name="msg_usage_stats_permission_disabled">उपयोग आँकड़े अनुमति अक्षम है। अनुमति देने के लिए टैप करें।</string>
     <string name="msg_notification_permission_disabled">अधिसूचना अनुमति अक्षम है। अनुमति देने के लिए टैप करें।</string>
@@ -293,20 +206,8 @@
     <string name="cd_manage_widgets">विजेट प्रबंधित करें</string>
     <string name="cd_switch_to_input_mode">इनपुट मोड पर स्विच करें</string>
     <string name="cd_switch_to_picker_mode">पिकर मोड पर स्विच करें</string>
-    <string name="msg_billing_service_not_ready">बिलिंग सेवा तैयार नहीं है। थोड़ी देर में पुनः प्रयास करें।</string>
-    <string name="msg_billing_error_format">Google Play बिलिंग त्रुटि (कोड: %1$s)</string>
-    <string name="msg_product_details_not_found">उत्पाद विवरण नहीं मिला। सुनिश्चित करें कि ऐप Google Play से इंस्टॉल किया गया है।</string>
-    <string name="settings_speed_unit">गति इकाई</string>
-    <string name="settings_speed_unit_desc">बाइट्स प्रति सेकंड (B/s) या बिट्स प्रति सेकंड (bps) में से चुनें</string>
-    <string name="unit_bytes">बाइट्स प्रति सेकंड (B/s)</string>
-    <string name="unit_bits">बिट्स प्रति सेकंड (bps)</string>
-    <string name="dialog_select_speed_unit_title">गति इकाई चुनें</string>
     <string name="placeholder_usage">0.0 MB</string>
-    <string name="placeholder_speed">0 KB/s</string>
-    <string name="widget_title_speed_monitor">गति मॉनिटर</string>
     <string name="widget_title_todays_data">आज का डेटा</string>
-    <string name="desc_download_speed_graph">डाउनलोड गति ग्राफ</string>
-    <string name="desc_upload_speed_graph">अपलोड गति ग्राफ</string>
     <string name="cd_previous">पिछला</string>
     <string name="cd_next">अगला</string>
     <string name="unit_secs">सेकंड</string>

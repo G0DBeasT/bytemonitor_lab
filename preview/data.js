@@ -30,12 +30,6 @@ function formatBytesParts(bytes) {
   return { value: String(value), unit };
 }
 
-function formatSpeed(bytesPerSec, bits) {
-  const v = bits ? bytesPerSec * 8 : bytesPerSec;
-  const parts = splitBytes(v);
-  return parts.value + " " + (bits ? parts.unit.replace("B", "b") : parts.unit) + "/s";
-}
-
 /* ---------- Home ---------- */
 
 const HOME = {
@@ -154,7 +148,6 @@ const WIDGETS = [
   { id: "daily_usage", title: "Daily Usage Widget", size: "4×1 Compact / 4×2 Daily", kind: "simple", label: "TODAY'S USAGE", value: "1.31 GB" },
   { id: "monthly_usage", title: "Monthly Usage Widget", size: "4×1 Compact / 4×2 Monthly", kind: "simple", label: "THIS MONTH", value: "47.8 GB" },
   { id: "today_data", title: "Today's Data Widget", size: "2×2 Ring", kind: "ring", label: "TODAY'S DATA", value: "1.31 GB", ringPct: 100 },
-  { id: "speed_monitor", title: "Speed Monitor Widget", size: "4×2 Live Graphs", kind: "speed", label: "SPEED MONITOR" },
 ];
 
 /* ---------- Accent palette ---------- */

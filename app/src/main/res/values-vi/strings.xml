@@ -15,9 +15,6 @@
     <string name="cd_next_date">Ngày sau</string>
     <string name="cd_toggle_filters">Bật/Tắt bộ lọc</string>
     <string name="cd_app_icon">Biểu tượng ứng dụng</string>
-    <string name="desc_download">Tốc độ tải xuống</string>
-    <string name="desc_upload">Tốc độ tải lên</string>
-    <string name="desc_combined">Tổng tốc độ</string>
     <string name="desc_mobile_data">Dữ liệu di động đã dùng</string>
     <string name="desc_wifi">Dữ liệu Wi-Fi đã dùng</string>
 
@@ -54,8 +51,6 @@
     <string name="msg_no_usage_data">Không tìm thấy dữ liệu cho bộ lọc đã chọn.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Di động</string>
-    <string name="label_wifi_colon">Wi-Fi:</string>
-    <string name="label_mobile_colon">Di động:</string>
     <string name="label_system_apps">Ứng dụng hệ thống</string>
     <string name="title_system_data_usage">Dữ liệu hệ thống sử dụng</string>
     <string name="label_system_processes">Tiến trình hệ thống</string>
@@ -77,11 +72,6 @@
     <string name="settings_monitoring_desc">Theo dõi tốc độ mạng và dung lượng thời gian thực</string>
     <string name="settings_reset_time">Thời gian đặt lại</string>
     <string name="settings_reset_time_desc">Thời gian bắt đầu chu kỳ theo dõi mới trong ngày</string>
-    <string name="settings_speed_unit">Đơn vị tốc độ</string>
-    <string name="settings_speed_unit_desc">Chọn giữa Byte trên giây (B/s) hoặc Bit trên giây (bps)</string>
-    <string name="unit_bytes">Byte trên giây (B/s)</string>
-    <string name="unit_bits">Bit trên giây (bps)</string>
-    <string name="dialog_select_speed_unit_title">Chọn đơn vị tốc độ</string>
     <string name="dialog_reset_time_title">Đặt thời gian làm mới</string>
     <string name="settings_monthly_reset_day">Ngày làm mới hàng tháng</string>
     <string name="settings_monthly_reset_day_desc">Chu kỳ cước được đặt lại vào ngày %d hàng tháng</string>
@@ -89,24 +79,10 @@
     <string name="msg_reset_day_explanation">Toàn bộ dung lượng dữ liệu hàng tháng sẽ được tính từ ngày này của tháng.</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">Thông báo &amp; Thanh trạng thái</string>
-    <string name="settings_show_daily_usage">Hiển thị thông báo</string>
-    <string name="settings_daily_usage_desc">Hiển thị tốc độ và dữ liệu thực trong vùng thông báo</string>
-    <string name="settings_notification_content">Nội dung thông báo</string>
-    <string name="option_speed_only">Chỉ tốc độ</string>
-    <string name="option_daily_only">Chỉ thống kê hàng ngày</string>
-    <string name="option_both">Tốc độ &amp; Thống kê hàng ngày</string>
-    <string name="settings_high_priority">Ưu tiên cao</string>
-    <string name="settings_high_priority_desc">Giữ chỉ báo tốc độ luôn hiển thị ở trên cùng của thông báo</string>
-    <string name="settings_hide_offline">Ẩn khi ngoại tuyến</string>
-    <string name="settings_hide_offline_desc">Tự động ẩn chỉ báo tốc độ khi mất kết nối</string>
 
     <string name="settings_section_widget">Tiện ích màn hình chính</string>
-    <string name="settings_widget_show_speed">Hiển thị tốc độ</string>
-    <string name="settings_widget_show_speed_desc">Hiển thị tốc độ tải xuống và tải lên trên tiện ích</string>
     <string name="settings_widget_usage_type">Chế độ hiển thị của tiện ích</string>
 
-    <string name="settings_indicator_size">Kích thước biểu tượng</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Giao diện</string>
@@ -121,9 +97,6 @@
     <string name="settings_accent_color_desc">Chọn màu chính tùy chỉnh</string>
     <string name="settings_amoled_mode">Chế độ AMOLED</string>
     <string name="settings_amoled_mode_desc">Nền đen hoàn toàn</string>
-    <string name="size_small">Nhỏ</string>
-    <string name="size_medium">Vừa</string>
-    <string name="size_large">Lớn</string>
     <string name="settings_language">Ngôn ngữ</string>
     <string name="dialog_select_language_title">Chọn ngôn ngữ</string>
     <string name="language_default">Mặc định hệ thống</string>
@@ -145,50 +118,7 @@
     <string name="language_ukrainian">Tiếng Ukraina (Українська)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">Hỗ trợ &amp; Phản hồi</string>
-    <string name="settings_rate_app">Đánh giá ByteMonitor</string>
-    <string name="settings_rate_app_desc">Chia sẻ trải nghiệm và giúp chúng tôi cải thiện</string>
-    <string name="settings_share_app">Chia sẻ với bạn bè</string>
-    <string name="settings_share_app_desc">Giới thiệu ByteMonitor tới mọi người</string>
-    <string name="label_share_via">Chia sẻ qua</string>
-    <string name="share_text_body">Trải nghiệm ByteMonitor! Theo dõi dung lượng chính xác: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">Trợ giúp &amp; Phản hồi</string>
-    <string name="settings_help_feedback_desc">Nhận cập nhật trên Telegram hoặc liên hệ qua Email</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">Nhận cập nhật trên Telegram</string>
-    <string name="option_email">Email</string>
-    <string name="desc_email">Gửi email cho nhà phát triển</string>
-    <string name="option_report_bug">Báo lỗi / Đề xuất tính năng</string>
-    <string name="desc_report_bug">Mở GitHub Issues để báo lỗi hoặc yêu cầu tính năng</string>
-    <string name="settings_donate">Ủng hộ</string>
-    <string name="settings_donate_desc">Đóng góp để duy trì ByteMonitor không quảng cáo và mã nguồn mở</string>
-    <string name="settings_more_apps">Ứng dụng khác</string>
-    <string name="settings_more_apps_desc">Khám phá các ứng dụng khác của nhà phát triển</string>
-    <string name="dialog_more_apps_title">Ứng dụng khác</string>
-    <string name="dialog_more_apps_desc">Khám phá thêm các công cụ được thiết kế cho năng suất và tùy biến</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">Trình tạo mockup thiết bị và chụp ảnh màn hình đẹp mắt</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">Tiện ích thông báo động và công cụ thanh trạng thái</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">Trình mở rộng văn bản thông minh và công cụ gõ phím nhanh</string>
-    <string name="badge_in_development">Đang phát triển</string>
-    <string name="msg_app_in_development">Mookup hiện đang được phát triển. Hãy đón chờ nhé!</string>
     <string name="btn_view_app">Xem</string>
-    <string name="btn_soon_app">Sắp ra mắt</string>
-    <string name="dialog_donate_title">Ủng hộ ByteMonitor</string>
-    <string name="label_donate_amount_1">Món quà nhỏ ($1.00)</string>
-    <string name="label_donate_amount_2_5">Người ủng hộ dự án ($2.50)</string>
-    <string name="label_donate_amount_6">Nhà tài trợ dự án ($6.00)</string>
-    <string name="desc_donate_1">Một cách đơn giản để thể hiện sự trân trọng và duy trì dự án.</string>
-    <string name="desc_donate_2_5">Giúp tài trợ phát triển các tính năng mới và tối ưu hiệu năng.</string>
-    <string name="desc_donate_6">Đóng góp quan trọng giúp ByteMonitor duy trì mã nguồn mở và không quảng cáo.</string>
-    <string name="msg_donation_success_title">Xin cảm ơn!</string>
-    <string name="msg_donation_success_body">Sự ủng hộ của bạn rất quý giá và giúp duy trì dự án.</string>
-    <string name="msg_donation_cancelled">Đã hủy ủng hộ.</string>
-    <string name="msg_donation_failed">Ủng hộ thất bại: %1$s</string>
-    <string name="snackbar_support_prompt">Bạn thích ByteMonitor? Hãy ủng hộ phát triển không quảng cáo!</string>
-    <string name="snackbar_support_action">Ủng hộ</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">Giới thiệu</string>
@@ -223,25 +153,10 @@
     <string name="filter_all">Tất cả</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">Thiết bị không hỗ trợ giám sát tốc độ</string>
-    <string name="channel_speed_monitor_name">Bộ giám sát tốc độ</string>
-    <string name="channel_speed_monitor_desc">Chỉ báo tốc độ mạng thời gian thực</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">Bạn thích ByteMonitor chứ?</string>
-    <string name="review_dialog_description">Nếu ByteMonitor hữu ích, xin dành chút thời gian đánh giá chúng tôi! Điều này giúp ứng dụng ngày càng tốt hơn và không có quảng cáo.</string>
-    <string name="review_later">Để sau</string>
-    <string name="review_never">Không bao giờ</string>
-    <string name="review_submit_feedback">Gửi phản hồi</string>
-    <string name="review_rate_on_play_store">Đánh giá trên Play Store</string>
-    <string name="review_feedback_title">Giúp chúng tôi cải thiện</string>
-    <string name="review_feedback_description">Rất tiếc nếu bạn chưa hài lòng. Hãy cho chúng tôi biết cách cải thiện ByteMonitor tốt hơn.</string>
-    <string name="review_feedback_placeholder">Nhập góp ý hoặc phản hồi của bạn ở đây&#8230;</string>
-    <string name="review_play_store_title">Cảm ơn bạn đã đánh giá!</string>
-    <string name="review_play_store_description">Chúng tôi rất trân trọng nếu bạn để lại nhận xét trên Google Play!</string>
-    <string name="review_toast_feedback_submitted">Đã gửi phản hồi thành công. Xin cảm ơn!</string>
 
     <string name="whats_new_reset_day_title">Ngày làm mới hàng tháng</string>
     <string name="whats_new_reset_day_desc">Hỗ trợ chu kỳ cước tùy chỉnh. Chọn một ngày trong tháng để làm mới lưu lượng.</string>
@@ -261,12 +176,6 @@
     <string name="title_todays_data_widget">Tiện ích dữ liệu hôm nay</string>
     <string name="desc_todays_data_size">2x2 Tiến trình hình tròn</string>
     <string name="label_todays_data_caps">DỮ LIỆU HÔM NAY</string>
-    <string name="desc_detailed_status_size">4x2 Trạng thái chi tiết</string>
-    <string name="title_speed_monitor_widget">Tiện ích giám sát tốc độ</string>
-    <string name="desc_live_graphs_size">4x2 Biểu đồ trực tiếp</string>
-    <string name="label_speed_monitor_caps">GIÁM SÁT TỐC ĐỘ</string>
-    <string name="label_download_caps">TẢI XUỐNG</string>
-    <string name="label_upload_caps">TẢI LÊN</string>
     <string name="btn_add">Thêm</string>
     <string name="msg_widget_pin_failed">Trình khởi chạy của bạn không hỗ trợ thêm tiện ích trực tiếp.</string>
     <string name="msg_widget_pin_api_error">Tính năng này yêu cầu Android 8.0 trở lên.</string>
@@ -300,13 +209,7 @@
     <string name="cd_manage_widgets">Quản lý tiện ích</string>
     <string name="cd_switch_to_input_mode">Chuyển sang chế độ nhập</string>
     <string name="cd_switch_to_picker_mode">Chuyển sang chế độ chọn</string>
-    <string name="msg_billing_service_not_ready">Dịch vụ thanh toán chưa sẵn sàng. Vui lòng thử lại sau.</string>
-    <string name="msg_billing_error_format">Lỗi thanh toán Google Play (Mã: %1$s)</string>
-    <string name="msg_product_details_not_found">Không tìm thấy chi tiết sản phẩm. Hãy đảm bảo ứng dụng được cài từ Google Play.</string>
-    <string name="widget_title_speed_monitor">Giám sát tốc độ</string>
     <string name="widget_title_todays_data">Dữ liệu hôm nay</string>
-    <string name="desc_download_speed_graph">Biểu đồ tốc độ tải xuống</string>
-    <string name="desc_upload_speed_graph">Biểu đồ tốc độ tải lên</string>
     <string name="cd_previous">Trước</string>
     <string name="cd_next">Sau</string>
     <string name="unit_secs">Giây</string>

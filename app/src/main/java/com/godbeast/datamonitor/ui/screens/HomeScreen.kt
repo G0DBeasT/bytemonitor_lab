@@ -39,7 +39,7 @@ import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.shimmer
 import com.godbeast.datamonitor.ui.viewmodels.HomeAppUsage
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
-import com.godbeast.datamonitor.utils.SpeedFormatter
+import com.godbeast.datamonitor.utils.SizeFormatter
 import java.util.Calendar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -344,7 +344,7 @@ fun HomeScreen(
         item {
             val total = viewModel.periodTotalBytes
             val downFraction = if (total > 0) viewModel.periodDownBytes.toFloat() / total else 0f
-            val totalText = SpeedFormatter.formatUsage(total)
+            val totalText = SizeFormatter.format(total)
             val totalParts = totalText.split(" ")
             val totalValue = totalParts.firstOrNull() ?: "0"
             val totalUnit = totalParts.getOrNull(1) ?: "B"
@@ -363,14 +363,14 @@ fun HomeScreen(
                         HomeStatRow(
                             icon = AppIcons.Download,
                             label = stringResource(R.string.label_download),
-                            value = SpeedFormatter.formatUsage(viewModel.periodDownBytes),
+                            value = SizeFormatter.format(viewModel.periodDownBytes),
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                             alignEnd = false
                         )
                         HomeStatRow(
                             icon = AppIcons.Upload,
                             label = stringResource(R.string.label_upload),
-                            value = SpeedFormatter.formatUsage(viewModel.periodUpBytes),
+                            value = SizeFormatter.format(viewModel.periodUpBytes),
                             tint = MaterialTheme.colorScheme.primary,
                             alignEnd = false
                         )
@@ -389,14 +389,14 @@ fun HomeScreen(
                         HomeStatRow(
                             icon = AppIcons.Mobile,
                             label = stringResource(R.string.label_mobile),
-                            value = SpeedFormatter.formatUsage(viewModel.periodMobileBytes),
+                            value = SizeFormatter.format(viewModel.periodMobileBytes),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             alignEnd = true
                         )
                         HomeStatRow(
                             icon = AppIcons.Wifi,
                             label = stringResource(R.string.label_wifi),
-                            value = SpeedFormatter.formatUsage(viewModel.periodWifiBytes),
+                            value = SizeFormatter.format(viewModel.periodWifiBytes),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             alignEnd = true
                         )
@@ -672,7 +672,7 @@ private fun HomeAppRow(app: HomeAppUsage, maxBytes: Long) {
             Spacer(modifier = Modifier.width(8.dp))
 
             Text(
-                text = SpeedFormatter.formatUsage(app.totalBytes),
+                text = SizeFormatter.format(app.totalBytes),
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),

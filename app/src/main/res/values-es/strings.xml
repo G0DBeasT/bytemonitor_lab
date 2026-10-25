@@ -15,9 +15,6 @@
     <string name="cd_next_date">Fecha siguiente</string>
     <string name="cd_toggle_filters">Alternar filtros</string>
     <string name="cd_app_icon">Icono de la aplicación</string>
-    <string name="desc_download">Velocidad de descarga</string>
-    <string name="desc_upload">Velocidad de subida</string>
-    <string name="desc_combined">Velocidad combinada</string>
     <string name="desc_mobile_data">Uso de datos móviles</string>
     <string name="desc_wifi">Uso de Wi-Fi</string>
 
@@ -52,8 +49,6 @@
     <string name="msg_no_usage_data">No hay datos de uso para el filtro seleccionado.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Móvil</string>
-    <string name="label_wifi_colon">Wi-Fi:</string>
-    <string name="label_mobile_colon">Móvil:</string>
     <string name="label_system_apps">Aplicaciones del sistema</string>
     <string name="title_system_data_usage">Uso de datos del sistema</string>
     <string name="label_system_processes">Procesos del sistema</string>
@@ -82,24 +77,10 @@
     <string name="msg_reset_day_explanation">Todo el uso de datos mensual comenzará a contarse a partir de este día del mes.</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">Notificaciones y barra de estado</string>
-    <string name="settings_show_daily_usage">Mostrar notificación</string>
-    <string name="settings_daily_usage_desc">Mostrar velocidades y uso en tiempo real en la barra de notificaciones</string>
-    <string name="settings_notification_content">Contenido de la notificación</string>
-    <string name="option_speed_only">Solo velocidad</string>
-    <string name="option_daily_only">Solo estadísticas diarias</string>
-    <string name="option_both">Velocidad y estadísticas diarias</string>
-    <string name="settings_high_priority">Prioridad alta</string>
-    <string name="settings_high_priority_desc">Mantener el indicador de velocidad en la parte superior de las notificaciones</string>
-    <string name="settings_hide_offline">Ocultar sin conexión</string>
-    <string name="settings_hide_offline_desc">Ocultar automáticamente el indicador de velocidad cuando se desconecte</string>
 
     <string name="settings_section_widget">Widget de inicio</string>
-    <string name="settings_widget_show_speed">Mostrar velocidad</string>
-    <string name="settings_widget_show_speed_desc">Mostrar velocidades de descarga y subida en tiempo real en el widget</string>
     <string name="settings_widget_usage_type">Uso mostrado en el widget</string>
 
-    <string name="settings_indicator_size">Tamaño del icono</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Apariencia</string>
@@ -114,9 +95,6 @@
     <string name="settings_accent_color_desc">Elegir un color primario personalizado</string>
     <string name="settings_amoled_mode">Modo Amoled</string>
     <string name="settings_amoled_mode_desc">Fondo negro absoluto</string>
-    <string name="size_small">Pequeño</string>
-    <string name="size_medium">Mediano</string>
-    <string name="size_large">Grande</string>
     <string name="settings_language">Idioma</string>
     <string name="dialog_select_language_title">Seleccionar idioma</string>
     <string name="language_default">Predeterminado del sistema</string>
@@ -133,48 +111,7 @@
     <string name="language_russian">Ruso (Русский)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">Soporte y comentarios</string>
-    <string name="settings_rate_app">Calificar la aplicación</string>
-    <string name="settings_rate_app_desc">Comparte tu experiencia y ayúdanos a mejorar</string>
-    <string name="settings_share_app">Compartir con amigos</string>
-    <string name="settings_share_app_desc">Recomendar ByteMonitor a otros</string>
-    <string name="label_share_via">Compartir vía</string>
-    <string name="share_text_body">¡Prueba ByteMonitor! Realiza un seguimiento preciso de tus datos: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">Ayuda y comentarios</string>
-    <string name="settings_help_feedback_desc">Recibe novedades en Telegram o contáctanos por correo electrónico</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">Recibe novedades en Telegram</string>
-    <string name="option_email">Correo electrónico</string>
-    <string name="desc_email">Envía un correo electrónico al desarrollador</string>
-    <string name="option_report_bug">Reportar error / Sugerir función</string>
-    <string name="desc_report_bug">Abrir problemas en GitHub para informar errores o solicitar funciones</string>
-    <string name="settings_donate">Donar</string>
-    <string name="settings_donate_desc">Contribuye a mantener ByteMonitor sin publicidad y de código abierto</string>
-    <string name="settings_more_apps">Más aplicaciones</string>
-    <string name="settings_more_apps_desc">Explora otras aplicaciones del desarrollador</string>
-    <string name="dialog_more_apps_title">Más aplicaciones</string>
-    <string name="dialog_more_apps_desc">Descubre más herramientas diseñadas para la productividad y personalización</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">Generador de capturas de pantalla y mockups de dispositivos</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">Widget de notificaciones dinámico y herramienta de estado</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">Expansor de texto inteligente y herramienta de productividad al escribir</string>
-    <string name="badge_in_development">En desarrollo</string>
-    <string name="msg_app_in_development">Mookup está actualmente en desarrollo. ¡Pronto disponible!</string>
     <string name="btn_view_app">Ver</string>
-    <string name="btn_soon_app">Pronto</string>
-    <string name="dialog_donate_title">Apoyar a ByteMonitor</string>
-    <string name="label_donate_amount_1">Propina pequeña ($1.00)</string>
-    <string name="label_donate_amount_2_5">Colaborador del proyecto ($2.50)</string>
-    <string name="label_donate_amount_6">Patrocinador del proyecto ($6.00)</string>
-    <string name="desc_donate_1">Una forma sencilla de mostrar tu agradecimiento y apoyar el mantenimiento del proyecto.</string>
-    <string name="desc_donate_2_5">Ayuda a financiar el desarrollo de nuevas funciones y mejoras de rendimiento.</string>
-    <string name="desc_donate_6">Una contribución importante para mantener ByteMonitor de código abierto, sin anuncios e independiente.</string>
-    <string name="msg_donation_success_title">¡Muchas gracias!</string>
-    <string name="msg_donation_success_body">Tu apoyo es enormemente apreciado y ayuda a mantener el proyecto vivo.</string>
-    <string name="msg_donation_cancelled">Donación cancelada.</string>
-    <string name="msg_donation_failed">Donación fallida: %1$s</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">Acerca de</string>
@@ -208,30 +145,14 @@
     <string name="filter_all">Todos</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">El monitoreo de velocidad no está soportado en este dispositivo</string>
-    <string name="channel_speed_monitor_name">Monitor de velocidad</string>
-    <string name="channel_speed_monitor_desc">Indicadores de velocidad de red en tiempo real</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">¿Disfrutas de ByteMonitor?</string>
-    <string name="review_dialog_description">Si encuentras útil ByteMonitor, ¡tómate un momento para calificarnos! Nos ayuda a mejorar y mantener la aplicación sin publicidad.</string>
-    <string name="review_later">Más tarde</string>
-    <string name="review_never">Nunca</string>
-    <string name="review_submit_feedback">Enviar comentarios</string>
-    <string name="review_rate_on_play_store">Calificar en Play Store</string>
-    <string name="review_feedback_title">Ayúdanos a mejorar</string>
-    <string name="review_feedback_description">Lamentamos saber que no estás completamente satisfecho. Háznoslo saber para que podamos mejorar ByteMonitor para ti.</string>
-    <string name="review_feedback_placeholder">Escribe tus sugerencias aquí&#8230;</string>
-    <string name="review_play_store_title">¡Gracias por la calificación!</string>
-    <string name="review_play_store_description">Agradeceríamos que escribas una reseña rápida en Google Play. ¡Realmente ayuda mucho!</string>
-    <string name="review_toast_feedback_submitted">Comentarios enviados con éxito. ¡Gracias!</string>
 
     <!-- Newly added keys -->
     <string name="whats_new_reset_day_title">Día de reinicio mensual</string>
     <string name="whats_new_reset_day_desc">Soporte para ciclos de facturación personalizados. Elija un día específico del mes para que se reinicie su uso.</string>
-    <string name="feedback_email_subject">Comentarios de ByteMonitor - %1$d estrellas</string>
 
     <string name="btn_done">Aceptar</string>
     <string name="legal_privacy_policy">Política de privacidad\nFecha de vigencia: 29 de abril de 2026\n\nYo, el desarrollador de ByteMonitor (la \"Aplicación\"), proporciono esta aplicación de forma gratuita. La Aplicación se ofrece tal cual y está destinada a ser utilizada sin ningún tipo de garantía.\n\n1. Recopilación y uso de información\nByteMonitor monitorea las velocidades de red de su dispositivo y el uso de datos (Wi-Fi y datos móviles) para ayudarlo a mantener el control de su Internet. Todas las acciones de monitoreo, cálculo de uso de datos se realizan localmente en su dispositivo. No recopilamos, almacenamos ni transmitimos ningún dato personal, incluidos:\n- Historial de navegación\n- Contenido del tráfico de red\n- Dirección IP\n- Cualquier información de identificación personal\n\n2. Permisos requeridos\nPara funcionar correctamente, la Aplicación requiere los siguientes permisos:\n- Acceso de uso (Estadísticas de red): Se usa para acceder a las estadísticas de uso de la red (a través de NetworkStatsManager y TrafficStats) para calcular las velocidades de descarga/carga y realizar un seguimiento del uso de datos por aplicación.\n- Servicio de primer plano: Permite que la Aplicación ejecute un servicio en segundo plano para mostrar la velocidad del red en tiempo real en la barra de notificaciones y garantizar un monitoreo constante.\n\nTodos los datos a los que se accede a través de estos permisos permanecen en su dispositivo y se utilizan únicamente para proporcionar las funciones de monitoreo dentro de la Aplicación.\n\n3. Servicios de terceros\nLa Aplicación no utiliza ningún servicio de terceros, herramientas de análisis o redes publicitarias que recopilen información utilizada para identificarlo.\n\n4. Seguridad\nGado que todo el procesamiento de datos ocurre localmente en su dispositivo, el riesgo de violaciones de datos por nuestra parte es mínimo. Sin embargo, ningún método de almacenamiento electrónico o transmisión a través de Internet es completamente seguro y no podemos garantizar una seguridad absoluta.\n\n5. Privacidad de los niños\nEste servicio no está dirigido a personas menores de 13 años. No recopilamos a sabiendas información de identificación personal de niños menores de 13 años.\n\n6. Cambios a esta Política de Privacidad\nEs posible que actualicemos nuestra Política de Privacidad de vez en cuando. Cualquier cambio se publicará en esta página. Se le aconseja que revise esta página periódicamente para ver si hay actualizaciones.\n\n7. Contáctenos\nSi tiene alguna pregunta o sugerencia sobre esta Política de Privacidad, puede contactarnos en:\nCorreo electrónico: support.godbeast@gmail.com</string>
@@ -255,12 +176,6 @@
     <string name="title_todays_data_widget">Widget de datos de hoy</string>
     <string name="desc_todays_data_size">2x2 Progreso circular</string>
     <string name="label_todays_data_caps">DATOS DE HOY</string>
-    <string name="desc_detailed_status_size">4x2 Estado detallado</string>
-    <string name="title_speed_monitor_widget">Widget de monitor de velocidad</string>
-    <string name="desc_live_graphs_size">4x2 Gráficos en vivo</string>
-    <string name="label_speed_monitor_caps">MONITOR DE VELOCIDAD</string>
-    <string name="label_download_caps">DESCARGA</string>
-    <string name="label_upload_caps">SUBIDA</string>
     <string name="btn_add">Añadir</string>
     <string name="msg_widget_pin_failed">Tu lanzador no admite la adición directa de widgets.</string>
     <string name="msg_widget_pin_api_error">Esta función requiere Android 8.0 o superior.</string>
@@ -279,8 +194,6 @@
     <string name="toast_app_up_to_date">¡ByteMonitor está actualizado!</string>
     <string name="toast_update_check_failed">No se pudo buscar actualizaciones. Inténtalo de nuevo más tarde.</string>
     <string name="toast_checking_updates">Buscando actualizaciones...</string>
-    <string name="snackbar_support_prompt">¿Te gusta ByteMonitor? ¡Apoya nuestro desarrollo sin anuncios!</string>
-    <string name="snackbar_support_action">Apoyar</string>
     <string name="btn_skip_for_now">Omitir por ahora</string>
     <string name="msg_usage_stats_permission_disabled">Permiso de estadísticas de uso desactivado. Toca para conceder.</string>
     <string name="msg_notification_permission_disabled">Permiso de notificaciones desactivado. Toca para conceder.</string>
@@ -295,20 +208,8 @@
     <string name="cd_manage_widgets">Administrar widgets</string>
     <string name="cd_switch_to_input_mode">Cambiar al modo de entrada</string>
     <string name="cd_switch_to_picker_mode">Cambiar al modo de selección</string>
-    <string name="msg_billing_service_not_ready">El servicio de facturación no está listo. Inténtalo de nuevo en un momento.</string>
-    <string name="msg_billing_error_format">Error de facturación de Google Play (Código: %1$s)</string>
-    <string name="msg_product_details_not_found">Detalles del producto no encontrados. Asegúrate de que la aplicación está instalada desde Google Play.</string>
-    <string name="settings_speed_unit">Unidad de velocidad</string>
-    <string name="settings_speed_unit_desc">Elija entre Bytes por segundo (B/s) o Bits por segundo (bps)</string>
-    <string name="unit_bytes">Bytes por segundo (B/s)</string>
-    <string name="unit_bits">Bits por segundo (bps)</string>
-    <string name="dialog_select_speed_unit_title">Seleccionar unidad de velocidad</string>
     <string name="placeholder_usage">0.0 MB</string>
-    <string name="placeholder_speed">0 KB/s</string>
-    <string name="widget_title_speed_monitor">Monitor de velocidad</string>
     <string name="widget_title_todays_data">Datos de hoy</string>
-    <string name="desc_download_speed_graph">Gráfico de velocidad de descarga</string>
-    <string name="desc_upload_speed_graph">Gráfico de velocidad de subida</string>
     <string name="cd_previous">Anterior</string>
     <string name="cd_next">Siguiente</string>
     <string name="unit_secs">Segs</string>

@@ -15,9 +15,6 @@
     <string name="cd_next_date">Sonraki Tarih</string>
     <string name="cd_toggle_filters">Filtreleri Değiştir</string>
     <string name="cd_app_icon">Uygulama Simgesi</string>
-    <string name="desc_download">İndirme hızı</string>
-    <string name="desc_upload">Yükleme hızı</string>
-    <string name="desc_combined">Toplam hız</string>
     <string name="desc_mobile_data">Mobil veri kullanımı</string>
     <string name="desc_wifi">Wi-Fi kullanımı</string>
 
@@ -54,8 +51,6 @@
     <string name="msg_no_usage_data">Seçilen filtre için kullanım verisi bulunamadı.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Mobil</string>
-    <string name="label_wifi_colon">Wi-Fi:</string>
-    <string name="label_mobile_colon">Mobil:</string>
     <string name="label_system_apps">Sistem uygulamaları</string>
     <string name="title_system_data_usage">Sistem veri kullanımı</string>
     <string name="label_system_processes">Sistem işlemleri</string>
@@ -77,11 +72,6 @@
     <string name="settings_monitoring_desc">Ağ hızını ve veri kullanımını gerçek zamanlı izleyin</string>
     <string name="settings_reset_time">Sıfırlama Saati</string>
     <string name="settings_reset_time_desc">Yeni bir izleme döngüsünün başlayacağı gün saati</string>
-    <string name="settings_speed_unit">Hız Birimi</string>
-    <string name="settings_speed_unit_desc">Saniye başına Bayt (B/s) veya Saniye başına Bit (bps) seçin</string>
-    <string name="unit_bytes">Saniye başına Bayt (B/s)</string>
-    <string name="unit_bits">Saniye başına Bit (bps)</string>
-    <string name="dialog_select_speed_unit_title">Hız Birimi Seçin</string>
     <string name="dialog_reset_time_title">Sıfırlama Saatini Ayarla</string>
     <string name="settings_monthly_reset_day">Aylık Sıfırlama Günü</string>
     <string name="settings_monthly_reset_day_desc">Fatura döngüsü ayın %d. gününde sıfırlanır</string>
@@ -89,24 +79,10 @@
     <string name="msg_reset_day_explanation">Tüm aylık veri kullanımı ayın bu gününden itibaren sayılmaya başlar.</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">Bildirimler &amp; Durum Çubuğu</string>
-    <string name="settings_show_daily_usage">Bildirimi Göster</string>
-    <string name="settings_daily_usage_desc">Bildirim alanında anlık hızları ve kullanımı göster</string>
-    <string name="settings_notification_content">Bildirim İçeriği</string>
-    <string name="option_speed_only">Yalnızca Hız</string>
-    <string name="option_daily_only">Yalnızca Günlük İstatistikler</string>
-    <string name="option_both">Hız &amp; Günlük İstatistikler</string>
-    <string name="settings_high_priority">Yüksek Öncelik</string>
-    <string name="settings_high_priority_desc">Hız göstergesini bildirimlerinizin üst kısmında görünür tutun</string>
-    <string name="settings_hide_offline">Çevrimdışıyken Gizle</string>
-    <string name="settings_hide_offline_desc">Bağlantı kesildiğinde hız göstergesini otomatik gizle</string>
 
     <string name="settings_section_widget">Ana Ekran Araç Takımı</string>
-    <string name="settings_widget_show_speed">Hızı Göster</string>
-    <string name="settings_widget_show_speed_desc">Araç takımında gerçek zamanlı indirme ve yükleme hızlarını gösterin</string>
     <string name="settings_widget_usage_type">Araç Takımı Kullanım Görünümü</string>
 
-    <string name="settings_indicator_size">Simge Boyutu</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Görünüm</string>
@@ -121,9 +97,6 @@
     <string name="settings_accent_color_desc">Özel bir birincil renk seçin</string>
     <string name="settings_amoled_mode">AMOLED Modu</string>
     <string name="settings_amoled_mode_desc">Tamamen siyah arka plan</string>
-    <string name="size_small">Küçük</string>
-    <string name="size_medium">Orta</string>
-    <string name="size_large">Büyük</string>
     <string name="settings_language">Dil</string>
     <string name="dialog_select_language_title">Dil Seçin</string>
     <string name="language_default">Sistem Varsayılanı</string>
@@ -145,50 +118,7 @@
     <string name="language_ukrainian">Ukraynaca (Українська)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">Destek &amp; Geri Bildirim</string>
-    <string name="settings_rate_app">ByteMonitor\'ı Değerlendirin</string>
-    <string name="settings_rate_app_desc">Deneyiminizi paylaşın ve gelişmemize yardımcı olun</string>
-    <string name="settings_share_app">Arkadaşlarınla Paylaş</string>
-    <string name="settings_share_app_desc">ByteMonitor\'ı başkalarına tavsiye edin</string>
-    <string name="label_share_via">Şununla paylaş</string>
-    <string name="share_text_body">ByteMonitor\'a göz atın! Veri kullanımınızı doğru bir şekilde izleyin: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">Yardım &amp; Geri Bildirim</string>
-    <string name="settings_help_feedback_desc">Telegram\'dan güncellemeleri alın veya e-posta ile ulaşın</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">Telegram\'dan güncellemeleri alın</string>
-    <string name="option_email">E-posta</string>
-    <string name="desc_email">Geliştiriciye e-posta gönderin</string>
-    <string name="option_report_bug">Hata Bildir / Özellik Öner</string>
-    <string name="desc_report_bug">Hata bildirmek veya özellik istemek için GitHub Issues açın</string>
-    <string name="settings_donate">Bağış Yap</string>
-    <string name="settings_donate_desc">ByteMonitor\'ın reklamsız ve açık kaynak kalmasına katkıda bulunun</string>
-    <string name="settings_more_apps">Diğer Uygulamalar</string>
-    <string name="settings_more_apps_desc">Geliştiricinin diğer uygulamalarını keşfedin</string>
-    <string name="dialog_more_apps_title">Diğer Uygulamalar</string>
-    <string name="dialog_more_apps_desc">Verimlilik ve özelleştirme için geliştirilmiş diğer araçları keşfedin</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">Cihaz mockup ve şık ekran görüntüsü oluşturucu</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">Dinamik bildirim widget\'ı ve durum çubuğu aracı</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">Akıllı metin genişletici ve hızlı yazma aracı</string>
-    <string name="badge_in_development">Geliştirme Aşamasında</string>
-    <string name="msg_app_in_development">Mookup şu anda geliştirme aşamasındadır. Takipte kalın!</string>
     <string name="btn_view_app">İncele</string>
-    <string name="btn_soon_app">Yakında</string>
-    <string name="dialog_donate_title">ByteMonitor\'ı Destekleyin</string>
-    <string name="label_donate_amount_1">Küçük Bahşiş ($1.00)</string>
-    <string name="label_donate_amount_2_5">Proje Destekçisi ($2.50)</string>
-    <string name="label_donate_amount_6">Proje Hamisi ($6.00)</string>
-    <string name="desc_donate_1">Takdirinizi göstermenin ve projenin sürdürülmesini desteklemenin basit bir yolu.</string>
-    <string name="desc_donate_2_5">Yeni özelliklerin geliştirilmesini ve performans iyileştirmelerini destekler.</string>
-    <string name="desc_donate_6">ByteMonitor\'ın açık kaynak, reklamsız ve bağımsız kalmasına büyük bir katkı.</string>
-    <string name="msg_donation_success_title">Teşekkür Ederiz!</string>
-    <string name="msg_donation_success_body">Desteğiniz bizim için çok değerli ve projenin yaşamasına yardımcı oluyor.</string>
-    <string name="msg_donation_cancelled">Bağış iptal edildi.</string>
-    <string name="msg_donation_failed">Bağış başarısız oldu: %1$s</string>
-    <string name="snackbar_support_prompt">ByteMonitor hoşunuza gitti mi? Reklamsız geliştirmemizi destekleyin!</string>
-    <string name="snackbar_support_action">Destek Ol</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">Hakkında</string>
@@ -223,25 +153,10 @@
     <string name="filter_all">Tümü</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">Hız izleme bu cihazda desteklenmiyor</string>
-    <string name="channel_speed_monitor_name">Hız İzleyici</string>
-    <string name="channel_speed_monitor_desc">Gerçek zamanlı ağ hızı göstergeleri</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">ByteMonitor Hoşunuza Gitti mi?</string>
-    <string name="review_dialog_description">ByteMonitor\'ı faydalı buluyorsanız, lütfen bizi değerlendirmek için bir dakikanızı ayırın! Bu gelişmemize ve uygulamayı reklamsız tutmamıza yardımcı olur.</string>
-    <string name="review_later">Daha Sonra</string>
-    <string name="review_never">Asla</string>
-    <string name="review_submit_feedback">Geri Bildirim Gönder</string>
-    <string name="review_rate_on_play_store">Play Store\'da Değerlendirin</string>
-    <string name="review_feedback_title">Gelişmemize Yardımcı Olun</string>
-    <string name="review_feedback_description">Tam olarak memnun kalmadığınız için üzgünüz. ByteMonitor\'ı sizin için nasıl daha iyi hale getirebileceğimizi lütfen bize bildirin.</string>
-    <string name="review_feedback_placeholder">Önerilerinizi veya geri bildiriminizi buraya girin&#8230;</string>
-    <string name="review_play_store_title">Değerlendirmeniz için teşekkür ederiz!</string>
-    <string name="review_play_store_description">Google Play\'de kısa bir inceleme yazabilirseniz çok seviniriz. Gerçekten çok yardımcı olur!</string>
-    <string name="review_toast_feedback_submitted">Geri bildirim başarıyla gönderildi. Teşekkür ederiz!</string>
 
     <string name="whats_new_reset_day_title">Aylık Sıfırlama Günü</string>
     <string name="whats_new_reset_day_desc">Özel fatura döngüleri desteği. Kullanımınızın sıfırlanması için ayın belirli bir gününü seçin.</string>
@@ -261,12 +176,6 @@
     <string name="title_todays_data_widget">Bugünün Veri Araç Takımı</string>
     <string name="desc_todays_data_size">2x2 Dairesel İlerleme</string>
     <string name="label_todays_data_caps">BUGÜNÜN VERİSİ</string>
-    <string name="desc_detailed_status_size">4x2 Detaylı Durum</string>
-    <string name="title_speed_monitor_widget">Hız İzleyici Araç Takımı</string>
-    <string name="desc_live_graphs_size">4x2 Canlı Grafikler</string>
-    <string name="label_speed_monitor_caps">HIZ İZLEYİCİ</string>
-    <string name="label_download_caps">İNDİRME</string>
-    <string name="label_upload_caps">YÜKLEME</string>
     <string name="btn_add">Ekle</string>
     <string name="msg_widget_pin_failed">Araç takımlarının doğrudan eklenmesi başlatıcınız tarafından desteklenmiyor.</string>
     <string name="msg_widget_pin_api_error">Bu özellik Android 8.0 veya üzerini gerektirir.</string>
@@ -300,13 +209,7 @@
     <string name="cd_manage_widgets">Araç Takımlarını Yönet</string>
     <string name="cd_switch_to_input_mode">Giriş moduna geç</string>
     <string name="cd_switch_to_picker_mode">Seçici moduna geç</string>
-    <string name="msg_billing_service_not_ready">Faturalandırma servisi hazır değil. Birazdan tekrar deneyin.</string>
-    <string name="msg_billing_error_format">Google Play Faturalandırma hatası (Kod: %1$s)</string>
-    <string name="msg_product_details_not_found">Ürün detayları bulunamadı. Uygulamanın Google Play\'den yüklendiğinden emin olun.</string>
-    <string name="widget_title_speed_monitor">Hız İzleyici</string>
     <string name="widget_title_todays_data">Bugünün Verisi</string>
-    <string name="desc_download_speed_graph">İndirme Hızı Grafiği</string>
-    <string name="desc_upload_speed_graph">Yükleme Hızı Grafiği</string>
     <string name="cd_previous">Önceki</string>
     <string name="cd_next">Sonraki</string>
     <string name="unit_secs">Sn</string>

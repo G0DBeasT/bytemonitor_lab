@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import com.godbeast.datamonitor.utils.SpeedFormatter
+import com.godbeast.datamonitor.utils.SizeFormatter
 
 /** How many periods back the ‹ arrow can walk, per range. */
 private val CHART_MAX_BACK = mapOf(
@@ -991,5 +991,5 @@ class HomeViewModel(
         return longArrayOf(rxTotal, txTotal)
     }
 
-    private fun formatDataUsage(bytes: Long): String = SpeedFormatter.formatUsage(bytes)
+    private fun formatDataUsage(bytes: Long): String = SizeFormatter.format(bytes)
 }

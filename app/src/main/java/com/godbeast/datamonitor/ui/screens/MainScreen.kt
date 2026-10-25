@@ -30,9 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.ui.screens.WidgetsScreen
@@ -52,11 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import com.godbeast.datamonitor.ui.dialogs.DonateDialog
-import com.godbeast.datamonitor.utils.BillingEvent
+
 @Serializable
 sealed interface Destination {
     @Serializable
@@ -134,58 +127,6 @@ fun MainScreen(
 
     val context = LocalContext.current
     val repository = remember { UserPreferencesRepository(context.applicationContext) }
-    val locale = LocalConfiguration.current.locales[0]
-    var showDonateDialog by remember { mutableStateOf(false) }
-    var isDonationSuccess by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        settingsViewModel.initBilling(context)
-    }
-
-    val donationCancelledMessage = stringResource(R.string.msg_donation_cancelled)
-    val donationFailedMessage = stringResource(R.string.msg_donation_failed)
-
-    LaunchedEffect(Unit) {
-        settingsViewModel.billingEvents.collect { event ->
-            when (event) {
-                is BillingEvent.Success -> {
-                    isDonationSuccess = true
-                    showDonateDialog = true
-                }
-                is BillingEvent.Cancelled -> {
-                    snackbarHostState.showSnackbar(donationCancelledMessage)
-                }
-                is BillingEvent.Error -> {
-                    snackbarHostState.showSnackbar(String.format(locale, donationFailedMessage, event.message))
-                }
-            }
-        }
-    }
-
-    // Milestone-based support prompt: show a snackbar after sufficient usage.
-    val supportBannerDismissed by settingsViewModel.supportBannerDismissed.collectAsState()
-    val appLaunchCount by settingsViewModel.appLaunchCount.collectAsState()
-    val firstInstallTime by settingsViewModel.firstInstallTime.collectAsState()
-    val supportPromptMessage = stringResource(R.string.snackbar_support_prompt)
-    val supportPromptAction = stringResource(R.string.snackbar_support_action)
-
-    LaunchedEffect(supportBannerDismissed, appLaunchCount, firstInstallTime) {
-        if (!supportBannerDismissed && appLaunchCount >= 5 && firstInstallTime > 0L) {
-            val threeDays = 3.days
-            if ((System.currentTimeMillis() - firstInstallTime).milliseconds >= threeDays) {
-                delay(3.seconds)
-                settingsViewModel.dismissSupportBanner()
-                val result = snackbarHostState.showSnackbar(
-                    message = supportPromptMessage,
-                    actionLabel = supportPromptAction,
-                    duration = SnackbarDuration.Long
-                )
-                if (result == SnackbarResult.ActionPerformed) {
-                    showDonateDialog = true
-                }
-            }
-        }
-    }
 
     // Update data when switching tabs
     LaunchedEffect(currentDestination) {
@@ -527,7 +468,6 @@ fun MainScreen(
                         Destination.Settings -> NavEntry(key) {
                             SettingsScreen(
                                 viewModel = settingsViewModel,
-                                onDonateClick = { showDonateDialog = true },
                                 onCheckForUpdates = onCheckForUpdates,
                                 modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(settingsScrollBehavior.nestedScrollConnection)
                             )
@@ -658,29 +598,5 @@ fun MainScreen(
             }
         }
         }
-
-        if (showDonateDialog) {
-            DonateDialog(
-                isSuccess = isDonationSuccess,
-                onDismiss = {
-                    showDonateDialog = false
-                    isDonationSuccess = false
-                },
-            ) { amount ->
-                val activity = context.findActivity()
-                activity?.let {
-                    settingsViewModel.makeDonation(it, amount)
-                }
-            }
-        }
     }
-}
-
-private fun Context.findActivity(): Activity? {
-    var currentContext = this
-    while (currentContext is ContextWrapper) {
-        if (currentContext is Activity) return currentContext
-        currentContext = currentContext.baseContext
-    }
-    return null
 }

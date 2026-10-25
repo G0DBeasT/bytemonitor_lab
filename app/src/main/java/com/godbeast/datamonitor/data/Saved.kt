@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -32,14 +31,8 @@ class UserPreferencesRepository(private val context: Context) {
         val USE_MATERIAL_YOU = booleanPreferencesKey("use_material_you")
         val USE_AMOLED = booleanPreferencesKey("use_amoled")
         val ACCENT_COLOR = longPreferencesKey("accent_color")
-        val SHOW_NOTIFICATION = booleanPreferencesKey("show_notification")
-        val NOTIFICATION_CONTENT_TYPE = stringPreferencesKey("notification_content_type")
-
-        val NOTIFICATION_ICON_SCALE = floatPreferencesKey("notification_icon_scale")
-        val HIGH_PRIORITY_NOTIFICATION = booleanPreferencesKey("high_priority_notification")
         val RESET_TIME_HOUR = intPreferencesKey("reset_time_hour")
         val RESET_TIME_MINUTE = intPreferencesKey("reset_time_minute")
-        val SHOW_ONLY_WHEN_CONNECTED = booleanPreferencesKey("show_only_when_connected")
 
         val USAGE_TIME_FILTER = stringPreferencesKey("usage_time_filter")
         val USAGE_NETWORK_FILTER = stringPreferencesKey("usage_network_filter")
@@ -54,19 +47,12 @@ class UserPreferencesRepository(private val context: Context) {
         val MONTHLY_RESET_DAY = intPreferencesKey("monthly_reset_day")
         val LANGUAGE = stringPreferencesKey("language")
 
-        val APP_LAUNCH_COUNT = intPreferencesKey("app_launch_count")
-        val FIRST_INSTALL_TIME = longPreferencesKey("first_install_time")
-        val LAST_REVIEW_PROMPT_TIME = longPreferencesKey("last_review_prompt_time")
-        val USER_REVIEWED_RATED = booleanPreferencesKey("user_reviewed_rated")
 
-        val WIDGET_SHOW_SPEED = booleanPreferencesKey("widget_show_speed")
         val WIDGET_USAGE_TYPE = stringPreferencesKey("widget_usage_type") // "DAILY", "MONTHLY"
         val WIDGET_UPDATE_INTERVAL = intPreferencesKey("widget_update_interval")
-        val SUPPORT_BANNER_DISMISSED = booleanPreferencesKey("support_banner_dismissed")
         val CHECK_UPDATES_AUTOMATICALLY = booleanPreferencesKey("check_updates_automatically")
         val LAST_UPDATE_CHECK_TIME = longPreferencesKey("last_update_check_time")
         val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
-        val SPEED_UNIT = stringPreferencesKey("speed_unit")
         val THEME_TRANSITION_KIND = stringPreferencesKey("theme_transition_kind")
         val SCREEN_TRANSITION_KIND = stringPreferencesKey("screen_transition_kind")
     }
@@ -85,11 +71,6 @@ class UserPreferencesRepository(private val context: Context) {
     val onboardingCompleted: Flow<Boolean> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.ONBOARDING_COMPLETED] ?: false
-        }.distinctUntilChanged()
-
-    val supportBannerDismissed: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.SUPPORT_BANNER_DISMISSED] ?: false
         }.distinctUntilChanged()
 
     val monitoringEnabled: Flow<Boolean> = preferencesFlow
@@ -127,26 +108,6 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.SCREEN_TRANSITION_KIND] ?: "FADE"
         }.distinctUntilChanged()
 
-    val showNotification: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.SHOW_NOTIFICATION] ?: true
-        }.distinctUntilChanged()
-
-    val notificationContentType: Flow<String> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.NOTIFICATION_CONTENT_TYPE] ?: "BOTH"
-        }.distinctUntilChanged()
-
-    val notificationIconScale: Flow<Float> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.NOTIFICATION_ICON_SCALE] ?: 1.28f
-        }.distinctUntilChanged()
-
-    val highPriorityNotification: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.HIGH_PRIORITY_NOTIFICATION] ?: true
-        }.distinctUntilChanged()
-
     val resetTimeHour: Flow<Int> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.RESET_TIME_HOUR] ?: 0
@@ -160,11 +121,6 @@ class UserPreferencesRepository(private val context: Context) {
     val monthlyResetDay: Flow<Int> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.MONTHLY_RESET_DAY] ?: 1
-        }.distinctUntilChanged()
-
-    val showOnlyWhenConnected: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.SHOW_ONLY_WHEN_CONNECTED] ?: false
         }.distinctUntilChanged()
 
     val usageTimeFilter: Flow<String> = preferencesFlow
@@ -218,31 +174,6 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.LANGUAGE] ?: ""
         }.distinctUntilChanged()
 
-    val appLaunchCount: Flow<Int> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.APP_LAUNCH_COUNT] ?: 0
-        }.distinctUntilChanged()
-
-    val firstInstallTime: Flow<Long> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.FIRST_INSTALL_TIME] ?: 0L
-        }.distinctUntilChanged()
-
-    val lastReviewPromptTime: Flow<Long> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.LAST_REVIEW_PROMPT_TIME] ?: 0L
-        }.distinctUntilChanged()
-
-    val userReviewedRated: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.USER_REVIEWED_RATED] ?: false
-        }.distinctUntilChanged()
-
-    val widgetShowSpeed: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.WIDGET_SHOW_SPEED] ?: true
-        }.distinctUntilChanged()
-
     val widgetUsageType: Flow<String> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.WIDGET_USAGE_TYPE] ?: "DAILY"
@@ -266,11 +197,6 @@ class UserPreferencesRepository(private val context: Context) {
     val ignoredUpdateVersion: Flow<String> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.IGNORED_UPDATE_VERSION] ?: ""
-        }.distinctUntilChanged()
-
-    val speedUnit: Flow<String> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.SPEED_UNIT] ?: "BYTES"
         }.distinctUntilChanged()
 
     // --- Preferences Write Operations ---
@@ -327,30 +253,6 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setShowNotification(show: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SHOW_NOTIFICATION] = show
-        }
-    }
-
-    suspend fun setNotificationContentType(type: String) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.NOTIFICATION_CONTENT_TYPE] = type
-        }
-    }
-
-    suspend fun setNotificationIconScale(scale: Float) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.NOTIFICATION_ICON_SCALE] = scale
-        }
-    }
-
-    suspend fun setHighPriorityNotification(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.HIGH_PRIORITY_NOTIFICATION] = enabled
-        }
-    }
-
     suspend fun setResetTime(hour: Int, minute: Int) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.RESET_TIME_HOUR] = hour
@@ -361,12 +263,6 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setMonthlyResetDay(day: Int) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.MONTHLY_RESET_DAY] = day.coerceIn(1, 31)
-        }
-    }
-
-    suspend fun setShowOnlyWhenConnected(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SHOW_ONLY_WHEN_CONNECTED] = enabled
         }
     }
 
@@ -420,34 +316,6 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun incrementLaunchCount() {
-        context.dataStore.edit { preferences ->
-            val current = preferences[PreferencesKeys.APP_LAUNCH_COUNT] ?: 0
-            preferences[PreferencesKeys.APP_LAUNCH_COUNT] = current + 1
-            if (preferences[PreferencesKeys.FIRST_INSTALL_TIME] == null || preferences[PreferencesKeys.FIRST_INSTALL_TIME] == 0L) {
-                preferences[PreferencesKeys.FIRST_INSTALL_TIME] = System.currentTimeMillis()
-            }
-        }
-    }
-
-    suspend fun setUserReviewedRated(reviewed: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.USER_REVIEWED_RATED] = reviewed
-        }
-    }
-
-    suspend fun setLastReviewPromptTime(time: Long) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.LAST_REVIEW_PROMPT_TIME] = time
-        }
-    }
-
-    suspend fun setWidgetShowSpeed(show: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.WIDGET_SHOW_SPEED] = show
-        }
-    }
-
     suspend fun setWidgetUsageType(type: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.WIDGET_USAGE_TYPE] = type
@@ -457,12 +325,6 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setWidgetUpdateInterval(intervalMinutes: Int) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.WIDGET_UPDATE_INTERVAL] = intervalMinutes
-        }
-    }
-
-    suspend fun setSupportBannerDismissed(dismissed: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SUPPORT_BANNER_DISMISSED] = dismissed
         }
     }
 
@@ -481,12 +343,6 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setIgnoredUpdateVersion(version: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.IGNORED_UPDATE_VERSION] = version
-        }
-    }
-
-    suspend fun setSpeedUnit(unit: String) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SPEED_UNIT] = unit
         }
     }
 }

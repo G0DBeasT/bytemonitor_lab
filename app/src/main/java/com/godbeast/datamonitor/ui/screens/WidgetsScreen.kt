@@ -18,20 +18,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -43,11 +37,9 @@ import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.receiver.DailyUsageWidget
 import com.godbeast.datamonitor.receiver.MonthlyUsageWidget
-import com.godbeast.datamonitor.receiver.SpeedMonitorWidget
 import com.godbeast.datamonitor.receiver.TodayDataWidget
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Update
-import androidx.compose.material.icons.rounded.Speed
 import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
@@ -329,189 +321,6 @@ fun WidgetsScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White.copy(alpha = 0.6f)
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. Speed Monitor Widget Preview
-            StaggeredEntrance(index = 7) {
-                WidgetPreviewCard(
-                    title = stringResource(R.string.title_speed_monitor_widget),
-                    sizeInfo = stringResource(R.string.desc_live_graphs_size),
-                    onAddClick = { pinWidget(context, SpeedMonitorWidget::class.java) }
-                ) {
-                    WidgetBackgroundPreview {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            // Header
-                            Text(
-                                text = stringResource(R.string.label_speed_monitor_caps),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White.copy(alpha = 0.5f),
-                                letterSpacing = 0.08.sp,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-
-                            // Speeds and curves columns
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                // Download Column
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(bottom = 4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowDownward,
-                                            contentDescription = null,
-                                            tint = Color(0xFF4DE8F4),
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(R.string.label_download_caps),
-                                            color = Color(0xFF4DE8F4),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.05.sp
-                                        )
-                                    }
-
-                                    Row(
-                                        verticalAlignment = Alignment.Bottom,
-                                        modifier = Modifier.padding(bottom = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = "45.2",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Mbps",
-                                            color = Color.White.copy(alpha = 0.5f),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.padding(bottom = 2.dp)
-                                        )
-                                    }
-
-                                    // Download Graph
-                                    val downColor = Color(0xFF4DE8F4)
-                                    Canvas(modifier = Modifier.fillMaxWidth().height(40.dp)) {
-                                        val w = size.width
-                                        val h = size.height
-                                        val path = androidx.compose.ui.graphics.Path().apply {
-                                            moveTo(0f, h * 0.7f)
-                                            cubicTo(w * 0.25f, h * 0.4f, w * 0.4f, h * 0.8f, w * 0.6f, h * 0.2f)
-                                            cubicTo(w * 0.75f, h * 0.1f, w * 0.9f, h * 0.9f, w, h * 0.3f)
-                                        }
-                                        val fillPath = androidx.compose.ui.graphics.Path().apply {
-                                            addPath(path)
-                                            lineTo(w, h)
-                                            lineTo(0f, h)
-                                            close()
-                                        }
-                                        drawPath(
-                                            path = fillPath,
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(downColor.copy(alpha = 0.15f), Color.Transparent),
-                                                startY = 0f,
-                                                endY = h
-                                            )
-                                        )
-                                        drawPath(
-                                            path = path,
-                                            color = downColor,
-                                            style = Stroke(
-                                                width = 2.5.dp.toPx(),
-                                                cap = StrokeCap.Round,
-                                                join = StrokeJoin.Round
-                                            )
-                                        )
-                                    }
-                                }
-
-                                // Upload Column
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(bottom = 4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowUpward,
-                                            contentDescription = null,
-                                            tint = Color(0xFFDDA7FF),
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(R.string.label_upload_caps),
-                                            color = Color(0xFFDDA7FF),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.05.sp
-                                        )
-                                    }
-
-                                    Row(
-                                        verticalAlignment = Alignment.Bottom,
-                                        modifier = Modifier.padding(bottom = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = "12.8",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Mbps",
-                                            color = Color.White.copy(alpha = 0.5f),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.padding(bottom = 2.dp)
-                                        )
-                                    }
-
-                                    // Upload Graph
-                                    val upColor = Color(0xFFDDA7FF)
-                                    Canvas(modifier = Modifier.fillMaxWidth().height(40.dp)) {
-                                        val w = size.width
-                                        val h = size.height
-                                        val path = androidx.compose.ui.graphics.Path().apply {
-                                            moveTo(0f, h * 0.8f)
-                                            cubicTo(w * 0.2f, h * 0.7f, w * 0.4f, h * 0.3f, w * 0.6f, h * 0.6f)
-                                            cubicTo(w * 0.75f, h * 0.8f, w * 0.85f, h * 0.2f, w, h * 0.7f)
-                                        }
-                                        val fillPath = androidx.compose.ui.graphics.Path().apply {
-                                            addPath(path)
-                                            lineTo(w, h)
-                                            lineTo(0f, h)
-                                            close()
-                                        }
-                                        drawPath(
-                                            path = fillPath,
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(upColor.copy(alpha = 0.15f), Color.Transparent),
-                                                startY = 0f,
-                                                endY = h
-                                            )
-                                        )
-                                        drawPath(
-                                            path = path,
-                                            color = upColor,
-                                            style = Stroke(
-                                                width = 2.5.dp.toPx(),
-                                                cap = StrokeCap.Round,
-                                                join = StrokeJoin.Round
-                                            )
-                                        )
-                                    }
                                 }
                             }
                         }

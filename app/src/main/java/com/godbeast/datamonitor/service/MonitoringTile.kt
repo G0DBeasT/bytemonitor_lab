@@ -10,9 +10,9 @@ import com.godbeast.datamonitor.utils.LocaleHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
-// Quick Settings Tile Service that allows the user to quickly toggle foreground network monitoring
+// Quick Settings Tile Service that lets the user quickly toggle foreground usage monitoring
 // directly from the Android system notification tray.
-class SpeedTileService : TileService() {
+class MonitoringTileService : TileService() {
 
     override fun attachBaseContext(newBase: Context) {
         val repository = UserPreferencesRepository(newBase)
@@ -48,7 +48,7 @@ class SpeedTileService : TileService() {
             val newState = !currentState
             repository.setMonitoringEnabled(newState)
 
-            val intent = Intent(this@SpeedTileService, NetworkMonitoringService::class.java)
+            val intent = Intent(this@MonitoringTileService, NetworkMonitoringService::class.java)
             if (newState) {
                 startForegroundService(intent)
             } else {

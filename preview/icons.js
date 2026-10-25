@@ -39,7 +39,6 @@ const ICON_PATHS = {
   check: '<path d="m5.5 12.5 4.2 4.2L18.5 7.5"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   info: '<circle cx="12" cy="12" r="8.4"/><path d="M12 11v5.4"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/>',
-  speed: '<path d="M4.2 17.5a8.4 8.4 0 1 1 15.6 0"/><path d="M12 13.6 15.6 9"/><circle cx="12" cy="14.4" r="1.6" fill="currentColor" stroke="none"/>',
   data: '<ellipse cx="12" cy="6.6" rx="7.4" ry="3"/><path d="M4.6 6.6v5c0 1.7 3.3 3 7.4 3s7.4-1.3 7.4-3v-5M4.6 11.6v5c0 1.7 3.3 3 7.4 3s7.4-1.3 7.4-3v-5"/>',
   warning: '<path d="M12 4.4 21 19.6H3z"/><path d="M12 9.6v4.6"/><circle cx="12" cy="17.2" r=".95" fill="currentColor" stroke="none"/>',
   moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>',

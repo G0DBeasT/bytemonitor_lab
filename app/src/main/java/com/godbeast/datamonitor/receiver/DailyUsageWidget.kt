@@ -7,13 +7,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.view.View
 import android.os.Bundle
 import android.widget.RemoteViews
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.utils.SpeedFormatter
+import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import android.app.usage.NetworkStats
@@ -80,8 +79,6 @@ class DailyUsageWidget : AppWidgetProvider() {
         const val ACTION_UPDATE_WIDGET = "com.godbeast.datamonitor.ACTION_UPDATE_WIDGET"
         const val EXTRA_DAILY_USAGE = "extra_daily_usage"
         const val EXTRA_MONTHLY_USAGE = "extra_monthly_usage"
-        const val EXTRA_RX_SPEED = "extra_rx_speed"
-        const val EXTRA_TX_SPEED = "extra_tx_speed"
 
         // Select either compact or full layout depending on the widget's current vertical span.
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
@@ -113,9 +110,8 @@ class DailyUsageWidget : AppWidgetProvider() {
 
                         withContext(Dispatchers.Main) {
                             try {
-                                views.setTextViewText(R.id.widget_text_usage, SpeedFormatter.formatUsage(totalUsage))
+                                views.setTextViewText(R.id.widget_text_usage, SizeFormatter.format(totalUsage))
                                 views.setTextViewText(R.id.widget_label_usage, context.getString(R.string.label_todays_usage).uppercase())
-                                views.setViewVisibility(R.id.widget_speed_layout, View.GONE)
                                 appWidgetManager.updateAppWidget(appWidgetId, views)
                             } catch (e: Exception) {
                                 Log.e("DailyUsageWidget", "Error updating widget views", e)
@@ -147,14 +143,13 @@ class DailyUsageWidget : AppWidgetProvider() {
                 }
                 val views = RemoteViews(context.packageName, layoutResId)
                 
-                views.setTextViewText(R.id.widget_text_usage, SpeedFormatter.formatUsage(usageBytes))
+                views.setTextViewText(R.id.widget_text_usage, SizeFormatter.format(usageBytes))
                 views.setTextViewText(R.id.widget_label_usage, context.getString(R.string.label_todays_usage).uppercase())
 
                 val intent = Intent(context, MainActivity::class.java)
                 val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
                 views.setOnClickPendingIntent(R.id.widget_container, pendingIntent)
 
-                views.setViewVisibility(R.id.widget_speed_layout, View.GONE)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (e: Exception) {
                 Log.e("DailyUsageWidget", "Error in updateWidgetData", e)
@@ -245,9 +240,8 @@ class MonthlyUsageWidget : AppWidgetProvider() {
 
                         withContext(Dispatchers.Main) {
                             try {
-                                views.setTextViewText(R.id.widget_text_usage, SpeedFormatter.formatUsage(totalUsage))
+                                views.setTextViewText(R.id.widget_text_usage, SizeFormatter.format(totalUsage))
                                 views.setTextViewText(R.id.widget_label_usage, context.getString(R.string.label_this_month).uppercase())
-                                views.setViewVisibility(R.id.widget_speed_layout, View.GONE)
                                 appWidgetManager.updateAppWidget(appWidgetId, views)
                             } catch (e: Exception) {
                                 Log.e("MonthlyUsageWidget", "Error updating widget views", e)
@@ -279,14 +273,13 @@ class MonthlyUsageWidget : AppWidgetProvider() {
                 }
                 val views = RemoteViews(context.packageName, layoutResId)
                 
-                views.setTextViewText(R.id.widget_text_usage, SpeedFormatter.formatUsage(usageBytes))
+                views.setTextViewText(R.id.widget_text_usage, SizeFormatter.format(usageBytes))
                 views.setTextViewText(R.id.widget_label_usage, context.getString(R.string.label_this_month).uppercase())
 
                 val intent = Intent(context, MainActivity::class.java)
                 val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
                 views.setOnClickPendingIntent(R.id.widget_container, pendingIntent)
 
-                views.setViewVisibility(R.id.widget_speed_layout, View.GONE)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (e: Exception) {
                 Log.e("MonthlyUsageWidget", "Error in updateWidgetData", e)
@@ -403,7 +396,7 @@ class TodayDataWidget : AppWidgetProvider() {
                         val mobileUsage = WidgetUsageQuerier.getUsageBytes(context, NetworkCapabilities.TRANSPORT_CELLULAR, "daily", resetHour, resetMinute, monthlyResetDay)
                         val totalUsage = wifiUsage + mobileUsage
 
-                        val formatted = SpeedFormatter.formatUsage(totalUsage)
+                        val formatted = SizeFormatter.format(totalUsage)
                         val parts = formatted.split(" ")
                         val valueText = parts.getOrNull(0) ?: "0"
                         val unitText = parts.getOrNull(1) ?: "B"

@@ -34,7 +34,6 @@ import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
-import com.google.android.play.core.review.ReviewManagerFactory
 import android.util.Log
 import com.godbeast.datamonitor.utils.AppUpdateHelper
 import com.godbeast.datamonitor.utils.UpdateResult
@@ -134,11 +133,6 @@ class MainActivity : ComponentActivity() {
                     LocaleHelper.applyLocale(this@MainActivity, languageCode)
                 }
             }
-        }
-
-        // Track launches to evaluate when to prompt the user for an app review/rating.
-        lifecycleScope.launch {
-            repository.incrementLaunchCount()
         }
 
         setContent {
@@ -245,10 +239,6 @@ class MainActivity : ComponentActivity() {
                     val currentVersionCode = BuildConfig.VERSION_CODE
                     val (showChangelog, setShowChangelog) = remember { mutableStateOf(false) }
 
-                    val appLaunchCount by repository.appLaunchCount.collectAsState(0)
-                    val firstInstallTime by repository.firstInstallTime.collectAsState(0L)
-                    val lastReviewPromptTime by repository.lastReviewPromptTime.collectAsState(0L)
-                    val userReviewedRated by repository.userReviewedRated.collectAsState(false)
                     val lastVersionCode by repository.lastVersionCode.collectAsState(-1)
 
                     val checkUpdatesAutomatically by repository.checkUpdatesAutomatically.collectAsState(true)
@@ -276,49 +266,6 @@ class MainActivity : ComponentActivity() {
                                         }
                                         else -> {}
                                     }
-                                }
-                            }
-                        }
-                    }
-
-                    // Prompt user to rate the app after sufficient launches and time have elapsed.
-                    val context = LocalContext.current
-                    LaunchedEffect(onboardingCompleted, showChangelog, appLaunchCount, firstInstallTime, lastReviewPromptTime, userReviewedRated) {
-                        if (onboardingCompleted == true && !showChangelog && !userReviewedRated) {
-                            val now = System.currentTimeMillis()
-                            val threeDays = 3 * 24 * 60 * 60 * 1000L
-                            val sevenDays = 7 * 24 * 60 * 60 * 1000L
-
-                            val isTimeSinceInstallOk = (now - firstInstallTime) >= threeDays
-                            val isTimeSinceLastPromptOk = (now - lastReviewPromptTime) >= sevenDays
-                            val isLaunchCountOk = appLaunchCount >= 3
-
-                            if (isTimeSinceInstallOk && isTimeSinceLastPromptOk && isLaunchCountOk) {
-                                delay(2000.milliseconds)
-                                try {
-                                    val manager = ReviewManagerFactory.create(context)
-                                    Log.d("MainActivity", "Requesting Play In-App Review Flow")
-                                    manager.requestReviewFlow().addOnCompleteListener { requestTask ->
-                                        if (requestTask.isSuccessful) {
-                                            val reviewInfo = requestTask.result
-                                            Log.d("MainActivity", "Launching Play In-App Review Flow")
-                                            manager.launchReviewFlow(this@MainActivity, reviewInfo).addOnCompleteListener {
-                                                Log.d("MainActivity", "Play In-App Review completed")
-                                                lifecycleScope.launch {
-                                                    repository.setUserReviewedRated(true)
-                                                }
-                                            }
-                                        } else {
-                                            val exception = requestTask.exception
-                                            Log.e("MainActivity", "Play In-App Review request failed", exception)
-                                            lifecycleScope.launch {
-                                                repository.setLastReviewPromptTime(System.currentTimeMillis())
-                                            }
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    Log.e("MainActivity", "Play In-App Review wrapper failed", e)
-                                    repository.setLastReviewPromptTime(System.currentTimeMillis())
                                 }
                             }
                         }

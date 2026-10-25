@@ -15,15 +15,14 @@
     <string name="cd_next_date">Next Date</string>
     <string name="cd_toggle_filters">Toggle Filters</string>
     <string name="cd_app_icon">App Icon</string>
-    <string name="desc_download">Download speed</string>
-    <string name="desc_upload">Upload speed</string>
-    <string name="desc_combined">Combined speed</string>
     <string name="desc_mobile_data">Mobile data usage</string>
     <string name="desc_wifi">Wi-Fi usage</string>
 
     <!-- Home Screen -->
     <string name="label_today_colon">Today:</string>
     <string name="label_separator">|</string>
+    <string name="channel_usage_monitor_name">Data Usage Monitor</string>
+    <string name="channel_usage_monitor_desc">Ongoing tracking of today\'s data usage</string>
     <string name="label_download">Download</string>
     <string name="label_upload">Upload</string>
     <string name="label_this_month">This Month</string>
@@ -69,8 +68,6 @@
     <string name="msg_no_usage_data">No usage data found for the selected filter.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Mobile</string>
-    <string name="label_wifi_colon">Wi-Fi:</string>
-    <string name="label_mobile_colon">Mobile:</string>
     <string name="label_system_apps">System apps</string>
     <string name="title_system_data_usage">System data usage</string>
     <string name="label_system_processes">System processes</string>
@@ -89,14 +86,9 @@
     <!-- Settings: General -->
     <string name="settings_section_general">General</string>
     <string name="settings_monitoring_toggle">Enable Monitoring</string>
-    <string name="settings_monitoring_desc">Track network speed and data usage in real-time</string>
+    <string name="settings_monitoring_desc">Keep a live tally of your data usage</string>
     <string name="settings_reset_time">Reset Time</string>
     <string name="settings_reset_time_desc">Time of day to start a new tracking cycle</string>
-    <string name="settings_speed_unit">Speed Unit</string>
-    <string name="settings_speed_unit_desc">Choose between Bytes per second (B/s) or Bits per second (bps)</string>
-    <string name="unit_bytes">Bytes per second (B/s)</string>
-    <string name="unit_bits">Bits per second (bps)</string>
-    <string name="dialog_select_speed_unit_title">Select Speed Unit</string>
     <string name="dialog_reset_time_title">Set Reset Time</string>
     <string name="settings_monthly_reset_day">Monthly Reset Day</string>
     <string name="settings_monthly_reset_day_desc">Billing cycle resets on day %d of the month</string>
@@ -104,24 +96,10 @@
     <string name="msg_reset_day_explanation">All monthly data usage will start counting from this day of the month.</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">Notifications &amp; Status Bar</string>
-    <string name="settings_show_daily_usage">Show Notification</string>
-    <string name="settings_daily_usage_desc">Display real-time speeds and usage in the notification area</string>
-    <string name="settings_notification_content">Notification Content</string>
-    <string name="option_speed_only">Speed Only</string>
-    <string name="option_daily_only">Daily Stats Only</string>
-    <string name="option_both">Speed &amp; Daily Stats</string>
-    <string name="settings_high_priority">High Priority</string>
-    <string name="settings_high_priority_desc">Keep the speed indicator visible at the top of your notifications</string>
-    <string name="settings_hide_offline">Hide When Offline</string>
-    <string name="settings_hide_offline_desc">Automatically hide the speed indicator when disconnected</string>
 
     <string name="settings_section_widget">Home Widget</string>
-    <string name="settings_widget_show_speed">Show Speed</string>
-    <string name="settings_widget_show_speed_desc">Display real-time download and upload speeds on the widget</string>
     <string name="settings_widget_usage_type">Widget Usage Display</string>
 
-    <string name="settings_indicator_size">Icon Size</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Appearance</string>
@@ -156,9 +134,6 @@
     <string name="transition_random">Random Effect</string>
     <string name="settings_amoled_mode">Amoled Mode</string>
     <string name="settings_amoled_mode_desc">Pitch black background</string>
-    <string name="size_small">Small</string>
-    <string name="size_medium">Medium</string>
-    <string name="size_large">Large</string>
     <string name="settings_language">Language</string>
     <string name="dialog_select_language_title">Select Language</string>
     <string name="language_default">System Default</string>
@@ -180,50 +155,7 @@
     <string name="language_ukrainian">Ukrainian (Українська)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">Support &amp; Feedback</string>
-    <string name="settings_rate_app">Rate ByteMonitor</string>
-    <string name="settings_rate_app_desc">Share your experience and help us improve</string>
-    <string name="settings_share_app">Share with Friends</string>
-    <string name="settings_share_app_desc">Recommend ByteMonitor to others</string>
-    <string name="label_share_via">Share via</string>
-    <string name="share_text_body">Check out ByteMonitor! Track your data usage accurately: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">Help &amp; Feedback</string>
-    <string name="settings_help_feedback_desc">Get updates on Telegram or reach out via Email</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">Get updates on Telegram</string>
-    <string name="option_email">Email</string>
-    <string name="desc_email">Send an email to the developer</string>
-    <string name="option_report_bug">Report Bug / Suggest Feature</string>
-    <string name="desc_report_bug">Open GitHub Issues to report bugs or request features</string>
-    <string name="settings_donate">Donate</string>
-    <string name="settings_donate_desc">Contribute to keeping ByteMonitor ad-free and open source</string>
-    <string name="settings_more_apps">More Apps</string>
-    <string name="settings_more_apps_desc">Explore other apps by the developer</string>
-    <string name="dialog_more_apps_title">More Apps</string>
-    <string name="dialog_more_apps_desc">Discover more tools crafted for productivity and customization</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">Device mockup and beautiful screenshot generator</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">Dynamic notification widget and status tool</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">Smart text expander and typing productivity tool</string>
-    <string name="badge_in_development">In Development</string>
-    <string name="msg_app_in_development">Mookup is currently in development. Stay tuned!</string>
     <string name="btn_view_app">View</string>
-    <string name="btn_soon_app">Soon</string>
-    <string name="dialog_donate_title">Support ByteMonitor</string>
-    <string name="label_donate_amount_1">Small Tip ($1.00)</string>
-    <string name="label_donate_amount_2_5">Project Supporter ($2.50)</string>
-    <string name="label_donate_amount_6">Project Patron ($6.00)</string>
-    <string name="desc_donate_1">A simple way to show your appreciation and support the project\'s maintenance.</string>
-    <string name="desc_donate_2_5">Helps fund the ongoing development of new features and performance improvements.</string>
-    <string name="desc_donate_6">A significant contribution to help keep ByteMonitor open-source, ad-free, and independent.</string>
-    <string name="msg_donation_success_title">Thank You!</string>
-    <string name="msg_donation_success_body">Your support is greatly appreciated and helps keep the project alive.</string>
-    <string name="msg_donation_cancelled">Donation cancelled.</string>
-    <string name="msg_donation_failed">Donation failed: %1$s</string>
-    <string name="snackbar_support_prompt">Enjoying ByteMonitor? Support our ad-free development!</string>
-    <string name="snackbar_support_action">Support</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">About</string>
@@ -246,51 +178,34 @@
     <string name="btn_get_started">Get Started</string>
     <string name="btn_skip_for_now">Skip for now</string>
     <string name="title_welcome">Welcome to ByteMonitor</string>
-    <string name="msg_onboarding_desc">To provide accurate data tracking and live speed monitoring, we need a few permissions.</string>
+    <string name="msg_onboarding_desc">To provide accurate data tracking, we need a few permissions.</string>
     <string name="label_usage_access">Usage Access</string>
     <string name="desc_usage_access">Required to track data usage per application.</string>
     <string name="label_notifications">Notifications</string>
-    <string name="desc_notifications">Required to show live speed in the status bar.</string>
+    <string name="desc_notifications">Required to show the ongoing usage notification.</string>
     <string name="label_battery_optimization">Battery Optimization</string>
-    <string name="desc_battery_optimization">Required to keep the speed monitor running in the background.</string>
+    <string name="desc_battery_optimization">Required to keep usage monitoring running in the background.</string>
     <string name="label_granted">Granted</string>
     <string name="btn_grant">Grant</string>
     <string name="filter_all">All</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">Speed monitoring is not supported on this device</string>
-    <string name="channel_speed_monitor_name">Speed Monitor</string>
-    <string name="channel_speed_monitor_desc">Real-time network speed indicators</string>
 
     <!-- Badges -->
     <string name="option_off">Off</string>
     <string name="option_on">On</string>
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">Enjoying ByteMonitor?</string>
-    <string name="review_dialog_description">If you find ByteMonitor helpful, please take a moment to rate us! It helps us improve and keep the app ad-free.</string>
-    <string name="review_later">Later</string>
-    <string name="review_never">Never</string>
-    <string name="review_submit_feedback">Submit Feedback</string>
-    <string name="review_rate_on_play_store">Rate on Play Store</string>
-    <string name="review_feedback_title">Help Us Improve</string>
-    <string name="review_feedback_description">We\'re sorry to hear you\'re not fully satisfied. Please let us know how we can make ByteMonitor better for you.</string>
-    <string name="review_feedback_placeholder">Enter your suggestions or feedback here&#8230;</string>
-    <string name="review_play_store_title">Thank you for the rating!</string>
-    <string name="review_play_store_description">We would appreciate it if you could write a quick review on Google Play. It really helps a lot!</string>
-    <string name="review_toast_feedback_submitted">Feedback submitted successfully. Thank you!</string>
 
     <string name="whats_new_reset_day_title">Monthly Reset Day</string>
     <string name="whats_new_reset_day_desc">Support for custom billing cycles. Choose a specific day of the month for your usage to reset.</string>
-    <string name="feedback_email_subject" tools:ignore="PluralsCandidate">ByteMonitor Feedback - %1$d Stars</string>
 
-    <string name="legal_privacy_policy">Privacy Policy\nEffective Date: April 29, 2026\n\nI, the developer of ByteMonitor (the \"App\"), provide this application free of charge. The App is offered as-is and is intended for use without any warranties or guarantees.\n\n1. Information Collection and Use\nByteMonitor monitors your device\'s network speeds and data usage (Wi-Fi and cellular) to help you stay in control of your internet. All monitoring and data usage calculations are performed locally on your device. We do not collect, store, or transmit any personal data, including:\n- Browsing history\n- Network traffic content\n- IP address\n- Any personally identifiable information\n\n2. Required Permissions\nTo function correctly, the App requires the following permissions:\n- Usage Access (Network Stats): Used to access network usage statistics (via NetworkStatsManager and TrafficStats) in order to calculate download/upload speeds and track data usage per app.\n- Foreground Service: Allows the App to run a background service to display real-time network speed in the notification bar and ensure consistent monitoring.\n\nAll data accessed through these permissions remains on your device and is used solely to provide the monitoring features within the App.\n\n3. Third-Party Services\nThe App does not use any third-party services, analytics tools, or advertising networks that collect information used to identify you.\n\n4. Security\nSince all data processing occurs locally on your device, the risk of data breaches from our side is minimal. However, no method of electronic storage or transmission over the internet is completely secure, and we cannot guarantee absolute security.\n\n5. Children’s Privacy\nThis Service is not intended for individuals under the age of 13. We do not knowingly collect personally identifiable information from children under 13.\n\n6. Changes to This Privacy Policy\nWe may update this Privacy Policy from time to time. Any changes will be posted on this page. You are advised to review this page periodically for updates.\n\n7. Contact Us\nIf you have any questions or suggestions about this Privacy Policy, you can contact us at:\nEmail: support.godbeast@gmail.com</string>
-    <string name="legal_terms_conditions">Terms and Conditions\n\n1. Acceptance of Terms\nBy using ByteMonitor, you agree to these terms. If you do not agree, please do not use the app.\n\n2. Service Disclaimer\nByteMonitor provides network statistics for informational purposes. While we strive for accuracy, speed measurements and data usage calculations are estimates and may vary from your ISP\'s official billing records.\n\n3. Battery and Performance\nThis app runs a background service to monitor network traffic. While optimized for efficiency, it may have a minor impact on battery life.\n\n4. Limitation of Liability\nWe are not responsible for any data overages, loss of data, or device issues resulting from the use of this application.</string>
+    <string name="legal_privacy_policy">Privacy Policy\nEffective Date: April 29, 2026\n\nI, the developer of ByteMonitor (the \"App\"), provide this application free of charge. The App is offered as-is and is intended for use without any warranties or guarantees.\n\n1. Information Collection and Use\nByteMonitor monitors your device\'s data usage (Wi-Fi and cellular) to help you stay in control of your internet. All monitoring and data usage calculations are performed locally on your device. We do not collect, store, or transmit any personal data, including:\n- Browsing history\n- Network traffic content\n- IP address\n- Any personally identifiable information\n\n2. Required Permissions\nTo function correctly, the App requires the following permissions:\n- Usage Access (Network Stats): Used to read network usage statistics (via NetworkStatsManager) in order to track data usage per app and in total.\n- Foreground Service: Allows the App to run a background service that keeps today\'s usage tally up to date and shows it in the notification bar.\n\nAll data accessed through these permissions remains on your device and is used solely to provide the monitoring features within the App.\n\n3. Third-Party Services\nThe App does not use any third-party services, analytics tools, or advertising networks that collect information used to identify you.\n\n4. Security\nSince all data processing occurs locally on your device, the risk of data breaches from our side is minimal. However, no method of electronic storage or transmission over the internet is completely secure, and we cannot guarantee absolute security.\n\n5. Children’s Privacy\nThis Service is not intended for individuals under the age of 13. We do not knowingly collect personally identifiable information from children under 13.\n\n6. Changes to This Privacy Policy\nWe may update this Privacy Policy from time to time. Any changes will be posted on this page. You are advised to review this page periodically for updates.\n\n7. Contact Us\nIf you have any questions or suggestions about this Privacy Policy, you can contact us at:\nEmail: support.godbeast@gmail.com</string>
+    <string name="legal_terms_conditions">Terms and Conditions\n\n1. Acceptance of Terms\nBy using ByteMonitor, you agree to these terms. If you do not agree, please do not use the app.\n\n2. Service Disclaimer\nByteMonitor provides data usage statistics for informational purposes. While we strive for accuracy, data usage calculations are estimates and may vary from your ISP\'s official billing records.\n\n3. Battery and Performance\nThis app runs a background service to monitor network traffic. While optimized for efficiency, it may have a minor impact on battery life.\n\n4. Limitation of Liability\nWe are not responsible for any data overages, loss of data, or device issues resulting from the use of this application.</string>
     <string name="legal_licenses">Open Source Licenses\n\n- Jetpack Compose: Apache License 2.0\n- Kotlin Coroutines: Apache License 2.0\n- Android Jetpack Libraries (Room, DataStore, Lifecycle): Apache License 2.0\n- Material Components for Android: Apache License 2.0\n- Kotlin Standard Library: Apache License 2.0\n\nThis software is provided \"as is\" without warranty of any kind.</string>
 
     <string name="label_unknown">Unknown</string>
     <string name="placeholder_usage" translatable="false">0.00 MB</string>
-    <string name="placeholder_speed" translatable="false">0 KB/s</string>
 
     <!-- Widgets Screen -->
     <string name="title_homescreen_widgets">Homescreen widgets</string>
@@ -305,12 +220,6 @@
     <string name="title_todays_data_widget">Today\'s Data Widget</string>
     <string name="desc_todays_data_size">2x2 Circular Progress</string>
     <string name="label_todays_data_caps">TODAY\'S DATA</string>
-    <string name="desc_detailed_status_size">4x2 Detailed Status</string>
-    <string name="title_speed_monitor_widget">Speed Monitor Widget</string>
-    <string name="desc_live_graphs_size">4x2 Live Graphs</string>
-    <string name="label_speed_monitor_caps">SPEED MONITOR</string>
-    <string name="label_download_caps">DOWNLOAD</string>
-    <string name="label_upload_caps">UPLOAD</string>
     <string name="btn_add">Add</string>
     <string name="msg_widget_pin_failed">Adding widgets directly is not supported by your launcher.</string>
     <string name="msg_widget_pin_api_error">This feature requires Android 8.0 or above.</string>
@@ -344,13 +253,7 @@
     <string name="cd_manage_widgets">Manage Widgets</string>
     <string name="cd_switch_to_input_mode">Switch to input mode</string>
     <string name="cd_switch_to_picker_mode">Switch to picker mode</string>
-    <string name="msg_billing_service_not_ready">Billing service is not ready. Try again in a moment.</string>
-    <string name="msg_billing_error_format">Google Play Billing error (Code: %1$s)</string>
-    <string name="msg_product_details_not_found">Product details not found. Make sure the app is installed from Google Play.</string>
-    <string name="widget_title_speed_monitor">Speed Monitor</string>
     <string name="widget_title_todays_data">Today\'s Data</string>
-    <string name="desc_download_speed_graph">Download Speed Graph</string>
-    <string name="desc_upload_speed_graph">Upload Speed Graph</string>
     <string name="cd_previous">Previous</string>
     <string name="cd_next">Next</string>
     <string name="unit_secs">Secs</string>

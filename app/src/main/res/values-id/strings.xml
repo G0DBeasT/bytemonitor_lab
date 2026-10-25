@@ -15,9 +15,6 @@
     <string name="cd_next_date">Tanggal Berikutnya</string>
     <string name="cd_toggle_filters">Beralih Filter</string>
     <string name="cd_app_icon">Ikon Aplikasi</string>
-    <string name="desc_download">Kecepatan unduh</string>
-    <string name="desc_upload">Kecepatan unggah</string>
-    <string name="desc_combined">Kecepatan total</string>
     <string name="desc_mobile_data">Penggunaan data seluler</string>
     <string name="desc_wifi">Penggunaan Wi-Fi</string>
 
@@ -54,8 +51,6 @@
     <string name="msg_no_usage_data">Tidak ada data penggunaan untuk filter yang dipilih.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Seluler</string>
-    <string name="label_wifi_colon">Wi-Fi:</string>
-    <string name="label_mobile_colon">Seluler:</string>
     <string name="label_system_apps">Aplikasi sistem</string>
     <string name="title_system_data_usage">Penggunaan data sistem</string>
     <string name="label_system_processes">Proses sistem</string>
@@ -77,11 +72,6 @@
     <string name="settings_monitoring_desc">Pantau kecepatan jaringan dan penggunaan data secara real-time</string>
     <string name="settings_reset_time">Waktu Reset</string>
     <string name="settings_reset_time_desc">Waktu untuk memulai siklus pemantauan baru</string>
-    <string name="settings_speed_unit">Satuan Kecepatan</string>
-    <string name="settings_speed_unit_desc">Pilih antara Byte per detik (B/s) atau Bit per detik (bps)</string>
-    <string name="unit_bytes">Byte per detik (B/s)</string>
-    <string name="unit_bits">Bit per detik (bps)</string>
-    <string name="dialog_select_speed_unit_title">Pilih Satuan Kecepatan</string>
     <string name="dialog_reset_time_title">Atur Waktu Reset</string>
     <string name="settings_monthly_reset_day">Hari Reset Bulanan</string>
     <string name="settings_monthly_reset_day_desc">Siklus penagihan direset pada tanggal %d setiap bulan</string>
@@ -89,24 +79,10 @@
     <string name="msg_reset_day_explanation">Semua penggunaan data bulanan akan mulai dihitung dari tanggal ini setiap bulan.</string>
 
     <!-- Settings: Notifications & Status Bar -->
-    <string name="settings_section_notifications">Notifikasi &amp; Bilah Status</string>
-    <string name="settings_show_daily_usage">Tampilkan Notifikasi</string>
-    <string name="settings_daily_usage_desc">Tampilkan kecepatan real-time dan penggunaan di area notifikasi</string>
-    <string name="settings_notification_content">Konten Notifikasi</string>
-    <string name="option_speed_only">Hanya Kecepatan</string>
-    <string name="option_daily_only">Hanya Statistik Harian</string>
-    <string name="option_both">Kecepatan &amp; Statistik Harian</string>
-    <string name="settings_high_priority">Prioritas Tinggi</string>
-    <string name="settings_high_priority_desc">Jaga indikator kecepatan tetap terlihat di bagian atas notifikasi</string>
-    <string name="settings_hide_offline">Sembunyikan Saat Offline</string>
-    <string name="settings_hide_offline_desc">Sembunyikan indikator kecepatan secara otomatis saat terputus</string>
 
     <string name="settings_section_widget">Widget Layar Utama</string>
-    <string name="settings_widget_show_speed">Tampilkan Kecepatan</string>
-    <string name="settings_widget_show_speed_desc">Tampilkan kecepatan unduh dan unggah di widget</string>
     <string name="settings_widget_usage_type">Tampilan Penggunaan Widget</string>
 
-    <string name="settings_indicator_size">Ukuran Ikon</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Tampilan</string>
@@ -121,9 +97,6 @@
     <string name="settings_accent_color_desc">Pilih warna utama kustom</string>
     <string name="settings_amoled_mode">Mode AMOLED</string>
     <string name="settings_amoled_mode_desc">Latar belakang hitam pekat</string>
-    <string name="size_small">Kecil</string>
-    <string name="size_medium">Sedang</string>
-    <string name="size_large">Besar</string>
     <string name="settings_language">Bahasa</string>
     <string name="dialog_select_language_title">Pilih Bahasa</string>
     <string name="language_default">Default Sistem</string>
@@ -145,50 +118,7 @@
     <string name="language_ukrainian">Ukraina (Українська)</string>
 
     <!-- Settings: Support & Feedback -->
-    <string name="settings_section_support">Dukungan &amp; Umpan Balik</string>
-    <string name="settings_rate_app">Beri Nilai ByteMonitor</string>
-    <string name="settings_rate_app_desc">Bagikan pengalaman Anda dan bantu kami berkembang</string>
-    <string name="settings_share_app">Bagikan dengan Teman</string>
-    <string name="settings_share_app_desc">Rekomendasikan ByteMonitor kepada orang lain</string>
-    <string name="label_share_via">Bagikan melalui</string>
-    <string name="share_text_body">Coba ByteMonitor! Pantau penggunaan data Anda secara akurat: https://play.google.com/store/apps/details?id=%1$s</string>
-    <string name="settings_help_feedback">Bantuan &amp; Umpan Balik</string>
-    <string name="settings_help_feedback_desc">Dapatkan pembaruan di Telegram atau hubungi via Email</string>
-    <string name="option_telegram">Telegram</string>
-    <string name="desc_telegram">Dapatkan pembaruan di Telegram</string>
-    <string name="option_email">Email</string>
-    <string name="desc_email">Kirim email ke pengembang</string>
-    <string name="option_report_bug">Laporkan Bug / Saran Fitur</string>
-    <string name="desc_report_bug">Buka GitHub Issues untuk melaporkan bug atau meminta fitur</string>
-    <string name="settings_donate">Donasi</string>
-    <string name="settings_donate_desc">Bantu menjaga ByteMonitor tetap bebas iklan dan sumber terbuka</string>
-    <string name="settings_more_apps">Aplikasi Lainnya</string>
-    <string name="settings_more_apps_desc">Jelajahi aplikasi lain dari pengembang</string>
-    <string name="dialog_more_apps_title">Aplikasi Lainnya</string>
-    <string name="dialog_more_apps_desc">Temukan alat lainnya yang dirancang untuk produktivitas dan penyesuaian</string>
-    <string name="app_mookup_title">Mookup</string>
-    <string name="app_mookup_desc">Pembuat mockup perangkat dan tangkapan layar yang indah</string>
-    <string name="app_glancebar_title">GlanceBar</string>
-    <string name="app_glancebar_desc">Widget notifikasi dinamis dan alat bilah status</string>
-    <string name="app_texpander_title">Texpander</string>
-    <string name="app_texpander_desc">Pengembang teks pintar dan alat produktivitas mengetik</string>
-    <string name="badge_in_development">Dalam Pengembangan</string>
-    <string name="msg_app_in_development">Mookup saat ini sedang dalam pengembangan. Nantikan segera!</string>
     <string name="btn_view_app">Lihat</string>
-    <string name="btn_soon_app">Segera</string>
-    <string name="dialog_donate_title">Dukung ByteMonitor</string>
-    <string name="label_donate_amount_1">Tip Kecil ($1.00)</string>
-    <string name="label_donate_amount_2_5">Pendukung Proyek ($2.50)</string>
-    <string name="label_donate_amount_6">Pelindung Proyek ($6.00)</string>
-    <string name="desc_donate_1">Cara sederhana untuk menunjukkan apresiasi dan mendukung pemeliharaan proyek.</string>
-    <string name="desc_donate_2_5">Membantu mendanai pengembang fitur baru dan peningkatan kinerja.</string>
-    <string name="desc_donate_6">Kontribusi signifikan untuk menjaga ByteMonitor tetap sumber terbuka, bebas iklan, dan independen.</string>
-    <string name="msg_donation_success_title">Terima Kasih!</string>
-    <string name="msg_donation_success_body">Dukungan Anda sangat dihargai dan membantu menjaga proyek ini tetap hidup.</string>
-    <string name="msg_donation_cancelled">Donasi dibatalkan.</string>
-    <string name="msg_donation_failed">Donasi gagal: %1$s</string>
-    <string name="snackbar_support_prompt">Suka dengan ByteMonitor? Dukung pengembangan bebas iklan kami!</string>
-    <string name="snackbar_support_action">Dukung</string>
 
     <!-- Settings: About -->
     <string name="settings_section_about">Tentang</string>
@@ -223,25 +153,10 @@
     <string name="filter_all">Semua</string>
 
     <!-- Notification Strings -->
-    <string name="status_not_supported">Pemantauan kecepatan tidak didukung di perangkat ini</string>
-    <string name="channel_speed_monitor_name">Pemantau Kecepatan</string>
-    <string name="channel_speed_monitor_desc">Indikator kecepatan jaringan real-time</string>
 
     <!-- Badges -->
 
     <!-- App Review Dialog -->
-    <string name="review_dialog_title">Suka Menggunakan ByteMonitor?</string>
-    <string name="review_dialog_description">Jika ByteMonitor bermanfaat bagi Anda, luangkan waktu sejenak untuk memberi nilai! Ini membantu kami berkembang dan menjaga aplikasi tetap bebas iklan.</string>
-    <string name="review_later">Nanti</string>
-    <string name="review_never">Jangan Pernah</string>
-    <string name="review_submit_feedback">Kirim Umpan Balik</string>
-    <string name="review_rate_on_play_store">Beri Nilai di Play Store</string>
-    <string name="review_feedback_title">Bantu Kami Berkembang</string>
-    <string name="review_feedback_description">Kami mohon maaf jika Anda kurang puas. Beri tahu kami bagaimana kami dapat membuat ByteMonitor lebih baik bagi Anda.</string>
-    <string name="review_feedback_placeholder">Masukkan saran atau umpan balik Anda di sini&#8230;</string>
-    <string name="review_play_store_title">Terima kasih atas penilaian Anda!</string>
-    <string name="review_play_store_description">Kami sangat menghargai jika Anda dapat menulis ulasan singkat di Google Play. Itu sangat membantu!</string>
-    <string name="review_toast_feedback_submitted">Umpan balik berhasil dikirim. Terima kasih!</string>
 
     <string name="whats_new_reset_day_title">Hari Reset Bulanan</string>
     <string name="whats_new_reset_day_desc">Dukungan untuk siklus penagihan kustom. Pilih tanggal tertentu setiap bulan untuk mereset penggunaan Anda.</string>
@@ -261,12 +176,6 @@
     <string name="title_todays_data_widget">Widget Data Hari Ini</string>
     <string name="desc_todays_data_size">2x2 Kemajuan Melingkar</string>
     <string name="label_todays_data_caps">DATA HARI INI</string>
-    <string name="desc_detailed_status_size">4x2 Status Detail</string>
-    <string name="title_speed_monitor_widget">Widget Pemantau Kecepatan</string>
-    <string name="desc_live_graphs_size">4x2 Grafik Langsung</string>
-    <string name="label_speed_monitor_caps">PEMANTAU KECEPATAN</string>
-    <string name="label_download_caps">UNDUH</string>
-    <string name="label_upload_caps">UNGGAH</string>
     <string name="btn_add">Tambah</string>
     <string name="msg_widget_pin_failed">Menambahkan widget secara langsung tidak didukung oleh peluncur Anda.</string>
     <string name="msg_widget_pin_api_error">Fitur ini memerlukan Android 8.0 atau lebih baru.</string>
@@ -300,13 +209,7 @@
     <string name="cd_manage_widgets">Kelola Widget</string>
     <string name="cd_switch_to_input_mode">Beralih ke mode input</string>
     <string name="cd_switch_to_picker_mode">Beralih ke mode pemilih</string>
-    <string name="msg_billing_service_not_ready">Layanan penagihan belum siap. Coba lagi sebentar lagi.</string>
-    <string name="msg_billing_error_format">Kesalahan Google Play Billing (Kode: %1$s)</string>
-    <string name="msg_product_details_not_found">Detail produk tidak ditemukan. Pastikan aplikasi diinstal dari Google Play.</string>
-    <string name="widget_title_speed_monitor">Pemantau Kecepatan</string>
     <string name="widget_title_todays_data">Data Hari Ini</string>
-    <string name="desc_download_speed_graph">Grafik Kecepatan Unduh</string>
-    <string name="desc_upload_speed_graph">Grafik Kecepatan Unggah</string>
     <string name="cd_previous">Sebelumnya</string>
     <string name="cd_next">Berikutnya</string>
     <string name="unit_secs">Det</string>

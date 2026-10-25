@@ -56,7 +56,7 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 - **Usage** — toggle the filter icon in the app bar, change time and network
   filters, step through dates, expand an app row, open *System apps*.
 - **Settings** — change theme (System/Light/Dark), Material You, AMOLED,
-  accent color, icon size, language, reset time/day, speed unit; legal dialogs.
+  accent color, language, reset time/day; legal dialogs.
 - **Widgets** — the widgets button on Home opens the full-screen gallery.
 
 ## Design tokens
