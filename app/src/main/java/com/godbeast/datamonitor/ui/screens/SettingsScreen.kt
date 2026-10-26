@@ -1,5 +1,5 @@
-// System settings screen containing toggle preferences for display, notifications,
-// reset scheduling, background tracking threshold tuning, and app support options.
+// System settings screen containing the monitoring controls, appearance options,
+// reset scheduling and app information.
 package com.godbeast.datamonitor.ui.screens
 
 import android.app.Activity
@@ -30,7 +30,6 @@ import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.dialogs.*
 import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.ThemeMode
-import com.godbeast.datamonitor.ui.theme.ThemeTransitionKind
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -39,7 +38,7 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onDonateClick: () -> Unit,
+    onOpenWidgets: () -> Unit,
     onCheckForUpdates: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -72,24 +71,8 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsState()
     val useMaterialYou by viewModel.useMaterialYou.collectAsState()
     val useAmoled by viewModel.useAmoled.collectAsState()
-    val showNotification by viewModel.showNotification.collectAsState()
-    val notificationContentType by viewModel.notificationContentType.collectAsState()
-    val speedUnit by viewModel.speedUnit.collectAsState()
-    val notificationIconScale by viewModel.notificationIconScale.collectAsState()
     val languageCode by viewModel.language.collectAsState()
     val checkUpdatesAutomatically by viewModel.checkUpdatesAutomatically.collectAsState()
-
-    val highPriorityNotification by viewModel.highPriorityNotification.collectAsState()
-    val showOnlyWhenConnected by viewModel.showOnlyWhenConnected.collectAsState()
-    val appBlockingMasterEnabled by viewModel.appBlockingMasterEnabled.collectAsState()
-    val vpnDisclosureAccepted by viewModel.vpnDisclosureAccepted.collectAsState()
-
-    val highTrafficDetectionEnabled by viewModel.highTrafficDetectionEnabled.collectAsState()
-    val trafficThresholdSpeed by viewModel.trafficThresholdSpeed.collectAsState()
-    val trafficThresholdTime by viewModel.trafficThresholdTime.collectAsState()
-    val trafficAlertCooldown by viewModel.trafficAlertCooldown.collectAsState()
-    val trafficResetBelowThresholdTime by viewModel.trafficResetBelowThresholdTime.collectAsState()
-    val trafficResetSpeed by viewModel.trafficResetSpeed.collectAsState()
 
     val resetTimeHour by viewModel.resetTimeHour.collectAsState()
     val resetTimeMinute by viewModel.resetTimeMinute.collectAsState()
@@ -137,25 +120,14 @@ fun SettingsScreen(
     }
 
     var showThemeDialog by remember { mutableStateOf(value = false) }
-    var showNotificationContentDialog by remember { mutableStateOf(value = false) }
-    var showSpeedUnitDialog by remember { mutableStateOf(value = false) }
-    var showIconScaleDialog by remember { mutableStateOf(value = false) }
     var showLanguageDialog by remember { mutableStateOf(value = false) }
     var showLicensesDialog by remember { mutableStateOf(value = false) }
     var showPrivacyDialog by remember { mutableStateOf(value = false) }
     var showTermsDialog by remember { mutableStateOf(value = false) }
     var showResetTimeDialog by remember { mutableStateOf(false) }
     var showResetDayDialog by remember { mutableStateOf(false) }
-    var showHelpFeedbackDialog by remember { mutableStateOf(false) }
-    var showMoreAppsDialog by remember { mutableStateOf(false) }
-
-    var showTrafficSettingsDialog by remember { mutableStateOf(false) }
-    var showVpnDisclosure by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
-
-    val shareTextTemplate = stringResource(R.string.share_text_body, context.packageName)
-    val shareChooserTitle = stringResource(R.string.label_share_via)
 
     Column(
         modifier = modifier
@@ -212,12 +184,6 @@ fun SettingsScreen(
                 title = stringResource(R.string.settings_monthly_reset_day),
                 subtitle = stringResource(R.string.settings_monthly_reset_day_desc, monthlyResetDay),
                 onClick = { showResetDayDialog = true }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Speed,
-                title = stringResource(R.string.settings_speed_unit),
-                subtitle = if (speedUnit == "BYTES") stringResource(R.string.unit_bytes) else stringResource(R.string.unit_bits),
-                onClick = { showSpeedUnitDialog = true }
             )
         }
 
@@ -291,17 +257,6 @@ fun SettingsScreen(
             }
 
             SettingsItem(
-                icon = Icons.Rounded.FormatSize,
-                title = stringResource(R.string.settings_indicator_size),
-                subtitle = when {
-                    notificationIconScale < 1.25f -> stringResource(R.string.size_small)
-                    notificationIconScale > 1.32f -> stringResource(R.string.size_large)
-                    else -> stringResource(R.string.size_medium)
-                },
-                onClick = { showIconScaleDialog = true }
-            )
-
-            SettingsItem(
                 icon = Icons.Rounded.Language,
                 title = stringResource(R.string.settings_language),
                 subtitle = when (languageCode) {
@@ -327,176 +282,16 @@ fun SettingsScreen(
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_notifications), staggerIndex = 2) {
+        SettingsGroup(title = stringResource(R.string.settings_section_widget), staggerIndex = 2) {
             SettingsItem(
-                icon = Icons.Rounded.Notifications,
-                title = stringResource(R.string.settings_show_daily_usage),
-                subtitle = stringResource(R.string.settings_daily_usage_desc),
-                trailingContent = {
-                    Switch(
-                        checked = showNotification,
-                        onCheckedChange = { viewModel.toggleNotification(it) },
-                        enabled = monitoringEnabled == true,
-                        colors = switchColors,
-                        thumbContent = { thumbContent(showNotification) }
-                    )
-                }
-            )
-            if (showNotification) {
-                SettingsItem(
-                    icon = Icons.Rounded.Dashboard,
-                    title = stringResource(R.string.settings_notification_content),
-                    subtitle = when (notificationContentType) {
-                        "SPEED" -> stringResource(R.string.option_speed_only)
-                        "DAILY" -> stringResource(R.string.option_daily_only)
-                        else -> stringResource(R.string.option_both)
-                    },
-                    onClick = if (monitoringEnabled == true) { { showNotificationContentDialog = true } } else null
-                )
-            }
-            SettingsItem(
-                icon = Icons.Rounded.NotificationImportant,
-                title = stringResource(R.string.settings_high_priority),
-                subtitle = stringResource(R.string.settings_high_priority_desc),
-                trailingContent = {
-                    Switch(
-                        checked = highPriorityNotification,
-                        onCheckedChange = { viewModel.setHighPriorityNotification(it) },
-                        enabled = monitoringEnabled == true,
-                        colors = switchColors,
-                        thumbContent = { thumbContent(highPriorityNotification) }
-                    )
-                }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.WifiTethering,
-                title = stringResource(R.string.settings_hide_offline),
-                subtitle = stringResource(R.string.settings_hide_offline_desc),
-                trailingContent = {
-                    Switch(
-                        checked = showOnlyWhenConnected,
-                        onCheckedChange = { viewModel.setShowOnlyWhenConnected(it) },
-                        enabled = monitoringEnabled == true,
-                        colors = switchColors,
-                        thumbContent = { thumbContent(showOnlyWhenConnected) }
-                    )
-                }
+                icon = Icons.Rounded.Widgets,
+                title = stringResource(R.string.title_homescreen_widgets),
+                subtitle = stringResource(R.string.settings_home_widgets_desc),
+                onClick = onOpenWidgets
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_alerts), staggerIndex = 3) {
-            SettingsItem(
-                icon = Icons.Rounded.WarningAmber,
-                title = stringResource(R.string.settings_data_alerts),
-                subtitle = stringResource(R.string.settings_data_alerts_desc),
-                trailingContent = {
-                    Switch(
-                        checked = highTrafficDetectionEnabled,
-                        onCheckedChange = { viewModel.setHighTrafficDetectionEnabled(it) },
-                        enabled = monitoringEnabled == true,
-                        colors = switchColors,
-                        thumbContent = { thumbContent(highTrafficDetectionEnabled) }
-                    )
-                }
-            )
-
-            if (highTrafficDetectionEnabled) {
-                SettingsItem(
-                    icon = Icons.Rounded.Tune,
-                    title = stringResource(R.string.label_advanced_settings),
-                    subtitle = stringResource(R.string.settings_traffic_threshold_subtitle),
-                    onClick = { showTrafficSettingsDialog = true }
-                )
-            }
-
-            SettingsItem(
-                icon = Icons.Rounded.Security,
-                title = stringResource(R.string.label_block_apps),
-                subtitle = stringResource(R.string.desc_block_apps),
-                trailingContent = {
-                    Switch(
-                        checked = appBlockingMasterEnabled == true,
-                        onCheckedChange = {
-                            if (it && !vpnDisclosureAccepted) {
-                                showVpnDisclosure = true
-                            } else {
-                                viewModel.toggleAppBlockingMaster(it)
-                            }
-                        },
-                        colors = switchColors,
-                        thumbContent = { thumbContent(appBlockingMasterEnabled == true) }
-                    )
-                }
-            )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_section_support), staggerIndex = 4) {
-            SettingsItem(
-                icon = Icons.Rounded.Star,
-                title = stringResource(R.string.settings_rate_app),
-                subtitle = stringResource(R.string.settings_rate_app_desc),
-                onClick = {
-                    viewModel.markAsReviewed()
-                    val intent = Intent(Intent.ACTION_VIEW, "market://details?id=${context.packageName}".toUri())
-                    val activity = context.findActivity()
-                    val targetContext = activity ?: context
-                    if (targetContext !is Activity) {
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        targetContext.startActivity(intent)
-                    } catch (_: Exception) {
-                        val webIntent = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=${context.packageName}".toUri())
-                        if (targetContext !is Activity) {
-                            webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try {
-                            targetContext.startActivity(webIntent)
-                        } catch (_: Exception) {}
-                    }
-                }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Share,
-                title = stringResource(R.string.settings_share_app),
-                subtitle = stringResource(R.string.settings_share_app_desc),
-                onClick = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, shareTextTemplate)
-                    }
-                    val chooserIntent = Intent.createChooser(shareIntent, shareChooserTitle)
-                    val activity = context.findActivity()
-                    val targetContext = activity ?: context
-                    if (targetContext !is Activity) {
-                        chooserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        targetContext.startActivity(chooserIntent)
-                    } catch (_: Exception) {}
-                }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.SupportAgent,
-                title = stringResource(R.string.settings_help_feedback),
-                subtitle = stringResource(R.string.settings_help_feedback_desc),
-                onClick = { showHelpFeedbackDialog = true }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.GridView,
-                title = stringResource(R.string.settings_more_apps),
-                subtitle = stringResource(R.string.settings_more_apps_desc),
-                onClick = { showMoreAppsDialog = true }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Favorite,
-                title = stringResource(R.string.settings_donate),
-                subtitle = stringResource(R.string.settings_donate_desc),
-                onClick = onDonateClick
-            )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 5) {
+        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 3) {
             SettingsItem(
                 icon = Icons.Rounded.Shield,
                 title = stringResource(R.string.settings_privacy_policy),
@@ -565,31 +360,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showNotificationContentDialog) {
-        NotificationContentDialog(
-            currentType = notificationContentType,
-            onDismiss = { showNotificationContentDialog = false },
-            onSelect = viewModel::setNotificationContentType
-        )
-    }
-
-    if (showSpeedUnitDialog) {
-        SpeedUnitDialog(
-            currentUnit = speedUnit,
-            onDismiss = { showSpeedUnitDialog = false },
-            onSelect = viewModel::setSpeedUnit
-        )
-    }
-
-    if (showIconScaleDialog) {
-        IconScaleDialog(
-            currentScale = notificationIconScale,
-            onDismiss = { showIconScaleDialog = false },
-        ) { viewModel.setNotificationIconScale(it) }
-    }
-
-
-
     if (showLanguageDialog) {
         LanguageDialog(
             currentLanguageCode = languageCode,
@@ -638,120 +408,6 @@ fun SettingsScreen(
             viewModel.setMonthlyResetDay(day)
             showResetDayDialog = false
         }
-    }
-
-
-    if (showTrafficSettingsDialog) {
-        TrafficSettingsDialog(
-            currentSpeed = trafficThresholdSpeed,
-            currentTime = trafficThresholdTime,
-            currentCooldown = trafficAlertCooldown,
-            currentResetTime = trafficResetBelowThresholdTime,
-            currentResetSpeed = trafficResetSpeed,
-            onDismiss = { showTrafficSettingsDialog = false },
-        ) { speed, time, cooldown, resetTime, rSpeed ->
-            viewModel.saveTrafficDetectionSettings(speed, time, cooldown, resetTime, rSpeed)
-            showTrafficSettingsDialog = false
-        }
-    }
-
-    if (showVpnDisclosure) {
-        VpnDisclosureDialog(
-            onDismiss = { showVpnDisclosure = false },
-        ) {
-            viewModel.setVpnDisclosureAccepted(accepted = true)
-            viewModel.toggleAppBlockingMaster(enabled = true)
-            showVpnDisclosure = false
-        }
-    }
-
-    if (showHelpFeedbackDialog) {
-        HelpFeedbackDialog(
-            onDismiss = { showHelpFeedbackDialog = false },
-            onTelegramClick = {
-                val username = "G0DBeasT"
-                val telegramAppIntent = Intent(Intent.ACTION_VIEW, "tg://resolve?domain=$username".toUri()).apply {
-                    setPackage("org.telegram.messenger")
-                }
-                val activity = context.findActivity()
-                val targetContext = activity ?: context
-                if (targetContext !is Activity) {
-                    telegramAppIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                try {
-                    targetContext.startActivity(telegramAppIntent)
-                } catch (_: Exception) {
-                    // Fallback to browser if Telegram app is not installed
-                    val browserIntent = Intent(Intent.ACTION_VIEW, "https://t.me/$username".toUri())
-                    if (targetContext !is Activity) {
-                        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        targetContext.startActivity(browserIntent)
-                    } catch (_: Exception) {}
-                }
-            },
-            onEmailClick = {
-                val intent = Intent(Intent.ACTION_SENDTO).apply {
-                    data = "mailto:support.godbeast@gmail.com".toUri()
-                    putExtra(Intent.EXTRA_SUBJECT, "Feedback: ByteMonitor (v$versionName)")
-                }
-                val activity = context.findActivity()
-                val targetContext = activity ?: context
-                if (targetContext !is Activity) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                try {
-                    targetContext.startActivity(intent)
-                } catch (_: Exception) {}
-            },
-            onReportBugClick = {
-                val intent = Intent(Intent.ACTION_VIEW, "https://github.com/G0DBeasT/bytemonitor/issues".toUri())
-                val activity = context.findActivity()
-                val targetContext = activity ?: context
-                if (targetContext !is Activity) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                try {
-                    targetContext.startActivity(intent)
-                } catch (_: Exception) {}
-            }
-        )
-    }
-
-    if (showMoreAppsDialog) {
-        MoreAppsDialog(
-            onDismiss = { showMoreAppsDialog = false },
-            onAppClick = { app ->
-                if (app.isSoon) {
-                    android.widget.Toast.makeText(
-                        context,
-                        context.getString(R.string.msg_app_in_development),
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    val uri = "market://details?id=${app.packageName}".toUri()
-                    val intent = Intent(Intent.ACTION_VIEW, uri)
-                    val activity = context.findActivity()
-                    val targetContext = activity ?: context
-                    if (targetContext !is Activity) {
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        targetContext.startActivity(intent)
-                    } catch (_: Exception) {
-                        val webUrl = app.playStoreUrl ?: "https://play.google.com/store/apps/details?id=${app.packageName}"
-                        val webIntent = Intent(Intent.ACTION_VIEW, webUrl.toUri())
-                        if (targetContext !is Activity) {
-                            webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try {
-                            targetContext.startActivity(webIntent)
-                        } catch (_: Exception) {}
-                    }
-                }
-            }
-        )
     }
 
     if (showAccentColorDialog) {

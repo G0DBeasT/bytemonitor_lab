@@ -1,41 +1,45 @@
-// Main dashboard screen displaying daily/monthly usage progress rings,
-// data limit statistics, and a weekly usage chart.
+// Main dashboard screen displaying usage highlights, the usage chart,
+// the download/upload gauge, and the selection-aware app breakdown.
 package com.godbeast.datamonitor.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.AppIcons
-import com.godbeast.datamonitor.ui.components.ChartType
-import com.godbeast.datamonitor.ui.components.WeeklyBarChart
+import com.godbeast.datamonitor.ui.components.ChartNetworkSelector
+import com.godbeast.datamonitor.ui.components.ChartRange
+import com.godbeast.datamonitor.ui.components.ChartRangeSelector
+import com.godbeast.datamonitor.ui.components.UsageBarChart
+import com.godbeast.datamonitor.ui.components.UsageSemiGauge
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.shimmer
+import com.godbeast.datamonitor.ui.viewmodels.HomeAppUsage
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
+import com.godbeast.datamonitor.utils.SizeFormatter
 import java.util.Calendar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,14 +51,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.godbeast.datamonitor.utils.PermissionHelper
 import android.os.Build
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
     onNavigateToUsage: (Calendar, Offset?) -> Unit = { _, _ -> },
-    onNavigateToTodayUsage: (Offset?) -> Unit = {},
-    onNavigateToMonthUsage: (Offset?) -> Unit = {},
 ) {
     val selectedChartType by viewModel.selectedChartType
 
@@ -72,6 +76,8 @@ fun HomeScreen(
             }
         )
     }
+
+    var showCustomRangeDialog by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -119,8 +125,8 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         userScrollEnabled = true
     ) {
         if (!hasUsageAccess || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission)) {
@@ -221,37 +227,15 @@ fun HomeScreen(
             }
         }
 
+        /* ---- chart card: period + network filters, navigation, thin bars ---- */
         item {
-            var todayCardCenter by remember { mutableStateOf(Offset.Zero) }
-            UsageSummaryCard(
-                title = stringResource(R.string.label_todays_usage),
-                totalUsage = viewModel.dailyUsage,
-                subItems = listOf(
-                    UsageItemData(viewModel.downloadReceived, stringResource(R.string.label_download), MaterialTheme.colorScheme.primary, AppIcons.Download),
-                    UsageItemData(viewModel.uploadSent, stringResource(R.string.label_upload), MaterialTheme.colorScheme.secondary, AppIcons.Upload),
-                    UsageItemData(viewModel.dailyWifiUsage, stringResource(R.string.label_wifi), MaterialTheme.colorScheme.primary, AppIcons.Wifi),
-                    UsageItemData(viewModel.dailyMobileUsage, stringResource(R.string.label_mobile), MaterialTheme.colorScheme.secondary, AppIcons.Mobile)
-                ),
-                icon = AppIcons.TodayUsage,
-                accentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.onGloballyPositioned { coordinates ->
-                    todayCardCenter = coordinates.boundsInRoot().center
-                },
-                onClick = { onNavigateToTodayUsage(todayCardCenter) },
-                staggerIndex = 0
-            )
-        }
-
-
-
-        item {
-            val isChartLoading = viewModel.weeklyDates.isEmpty()
-            StaggeredEntrance(index = 1) {
+            val isChartLoading = viewModel.chartDates.isEmpty()
+            StaggeredEntrance(index = 0) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shimmer(visible = isChartLoading, shape = RoundedCornerShape(32.dp)),
-                    shape = RoundedCornerShape(32.dp),
+                        .shimmer(visible = isChartLoading, shape = RoundedCornerShape(24.dp)),
+                    shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
@@ -260,233 +244,316 @@ fun HomeScreen(
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                     )
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                                shape = CircleShape,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        AppIcons.ChartMain,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(R.string.label_usage_breakdown),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ChartRangeSelector(
+                                selected = viewModel.chartRange,
+                                onSelect = { range ->
+                                    if (range == ChartRange.CUSTOM) {
+                                        showCustomRangeDialog = true
+                                    } else {
+                                        viewModel.setChartRange(range)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            ChartNetworkSelector(
+                                selected = selectedChartType,
+                                onSelect = { type -> viewModel.updateChartType(type) },
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        WeeklyBarChart(
-                            days = viewModel.weekDays,
-                            dates = viewModel.weeklyDates,
-                            mobileData = viewModel.weeklyMobileData,
-                            wifiData = viewModel.weeklyWifiData,
-                            yLabels = viewModel.weeklyYAxisLabels,
-                            selectedType = selectedChartType,
-                            onDayClick = onNavigateToUsage
-                        )
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        FlowRow(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ChartType.entries.forEach { type ->
-                                LegendItem(
-                                    label = type.getLabel(),
-                                    color = type.getColor(),
-                                    isSelected = selectedChartType == type,
-                                ) { viewModel.updateChartType(type) }
+                            IconButton(
+                                onClick = { viewModel.shiftChartPeriod(-1) },
+                                enabled = viewModel.canGoBack(),
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronLeft,
+                                    contentDescription = stringResource(R.string.cd_chart_previous),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = viewModel.chartTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (viewModel.chartSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = viewModel.chartSubtitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { viewModel.shiftChartPeriod(1) },
+                                enabled = viewModel.canGoForward(),
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = stringResource(R.string.cd_chart_next),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        UsageBarChart(
+                            axisLabels = viewModel.chartAxisLabels,
+                            maxLabel = viewModel.chartMaxLabel,
+                            mobileData = viewModel.chartMobileData,
+                            wifiData = viewModel.chartWifiData,
+                            selectedType = selectedChartType,
+                            highlightIndex = viewModel.chartHighlightIndex,
+                            selectedIndex = viewModel.chartSelectedIndex,
+                            onBarClick = { index, _ -> viewModel.selectChartBucket(index) },
+                            onSwipe = { delta -> viewModel.shiftChartPeriod(delta) }
+                        )
+                    }
+                }
+            }
+        }
+
+        /* ---- summary row: download / upload · semi gauge · mobile / wi-fi ---- */
+        item {
+            val total = viewModel.periodTotalBytes
+            val downFraction = if (total > 0) viewModel.periodDownBytes.toFloat() / total else 0f
+            val totalText = SizeFormatter.format(total)
+            val totalParts = totalText.split(" ")
+            val totalValue = totalParts.firstOrNull() ?: "0"
+            val totalUnit = totalParts.getOrNull(1) ?: "B"
+
+            StaggeredEntrance(index = 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HomeStatRow(
+                            icon = AppIcons.Download,
+                            label = stringResource(R.string.label_download),
+                            value = SizeFormatter.format(viewModel.periodDownBytes),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            alignEnd = false
+                        )
+                        HomeStatRow(
+                            icon = AppIcons.Upload,
+                            label = stringResource(R.string.label_upload),
+                            value = SizeFormatter.format(viewModel.periodUpBytes),
+                            tint = MaterialTheme.colorScheme.primary,
+                            alignEnd = false
+                        )
+                    }
+
+                    UsageSemiGauge(
+                        downFraction = downFraction,
+                        totalValue = totalValue,
+                        totalUnit = totalUnit
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HomeStatRow(
+                            icon = AppIcons.Mobile,
+                            label = stringResource(R.string.label_mobile),
+                            value = SizeFormatter.format(viewModel.periodMobileBytes),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            alignEnd = true
+                        )
+                        HomeStatRow(
+                            icon = AppIcons.Wifi,
+                            label = stringResource(R.string.label_wifi),
+                            value = SizeFormatter.format(viewModel.periodWifiBytes),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            alignEnd = true
+                        )
+                    }
+                }
+            }
+        }
+
+        /* ---- app breakdown for the selected period or bar ---- */
+        if (viewModel.homeApps.isNotEmpty()) {
+            item {
+                StaggeredEntrance(index = 2) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chart_apps_title),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = viewModel.homeAppsScope,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            val maxApp = viewModel.homeApps.maxOf { it.totalBytes }.coerceAtLeast(1L)
+                            viewModel.homeApps.forEach { app ->
+                                HomeAppRow(app = app, maxBytes = maxApp)
                             }
                         }
                     }
                 }
             }
         }
+    }
 
-        item {
-            var monthCardCenter by remember { mutableStateOf(Offset.Zero) }
-            UsageSummaryCard(
-                title = stringResource(R.string.label_this_month),
-                totalUsage = viewModel.monthlyUsage,
-                subItems = listOf(
-                    UsageItemData(viewModel.monthlyWifiUsage, stringResource(R.string.label_wifi), MaterialTheme.colorScheme.primary, AppIcons.Wifi),
-                    UsageItemData(viewModel.monthlyMobileUsage, stringResource(R.string.label_mobile), MaterialTheme.colorScheme.secondary, AppIcons.Mobile)
-                ),
-                icon = AppIcons.ThisMonthUsage,
-                accentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.onGloballyPositioned { coordinates ->
-                    monthCardCenter = coordinates.boundsInRoot().center
-                },
-                onClick = { onNavigateToMonthUsage(monthCardCenter) },
-                staggerIndex = 2
-            )
-        }
+    if (showCustomRangeDialog) {
+        CustomChartRangeDialog(
+            initialStartMillis = viewModel.chartCustomStartMillis,
+            initialEndMillis = viewModel.chartCustomEndMillis,
+            onDismiss = { showCustomRangeDialog = false },
+            onConfirm = { start, end ->
+                viewModel.setChartCustomRange(start, end)
+                showCustomRangeDialog = false
+            }
+        )
     }
 }
 
+/**
+ * Date range picker used by the chart period selector when "Custom" is chosen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LegendItem(label: String, color: Color, isSelected: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = if (isSelected) color.copy(alpha = 0.12f) else Color.Transparent,
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            color = if (isSelected) color else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-        ),
-        modifier = Modifier.bounceClick(onClick = onClick)
+private fun CustomChartRangeDialog(
+    initialStartMillis: Long,
+    initialEndMillis: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long) -> Unit,
+) {
+    val today = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+    }
+    val defaultStart = remember(initialStartMillis) {
+        if (initialStartMillis > 0L) initialStartMillis
+        else Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -29) }.timeInMillis
+    }
+    val defaultEnd = remember(initialEndMillis) {
+        if (initialEndMillis > 0L) initialEndMillis else System.currentTimeMillis()
+    }
+
+    val rangeState = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = defaultStart,
+        initialSelectedEndDateMillis = defaultEnd,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= today
+        }
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(if (isSelected) color else color.copy(alpha = 0.3f))
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                color = if (isSelected) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-            )
-        }
-    }
-}
-
-data class UsageItemData(
-    val value: String,
-    val label: String,
-    val color: Color,
-    val icon: ImageVector
-)
-
-@Composable
-fun UsageSummaryCard(
-    title: String,
-    totalUsage: String,
-    subItems: List<UsageItemData>,
-    icon: ImageVector,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(32.dp),
-    onClick: (() -> Unit)? = null,
-    staggerIndex: Int? = null
-) {
-    val isCalculating = totalUsage == "0 B"
-
-    StaggeredEntrance(index = staggerIndex) {
-        Card(
-            modifier = modifier
+        Surface(
+            modifier = Modifier
                 .fillMaxWidth()
-                .then(if (onClick != null) Modifier.bounceClick(onClick = onClick) else Modifier)
-                .shimmer(visible = isCalculating, shape = shape),
-            shape = shape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 3.dp
         ) {
-            UsageSummaryContent(title, totalUsage, subItems, icon, accentColor)
-        }
-    }
-}
-
-@Composable
-fun UsageSummaryContent(
-    title: String,
-    totalUsage: String,
-    subItems: List<UsageItemData>,
-    icon: ImageVector,
-    accentColor: Color
-) {
-    Column(modifier = Modifier.padding(20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                    shape = CircleShape,
-                    modifier = Modifier.size(40.dp)
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResource(R.string.chart_custom_range),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                DateRangePicker(
+                    state = rangeState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp),
+                    showModeToggle = false,
+                    title = null,
+                    headline = null,
+                    colors = DatePickerDefaults.colors(
+                        containerColor = Color.Transparent
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(22.dp))
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.btn_cancel))
                     }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            }
-            Text(totalUsage, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = accentColor)
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.Start) {
-                    if (subItems.isNotEmpty()) {
-                        UsageSubItem(
-                            label = subItems[0].label,
-                            value = subItems[0].value,
-                            icon = subItems[0].icon,
-                            color = subItems[0].color
-                        )
-                    }
-                    if (subItems.size >= 3) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        UsageSubItem(
-                            label = subItems[2].label,
-                            value = subItems[2].value,
-                            icon = subItems[2].icon,
-                            color = subItems[2].color
-                        )
-                    }
-                }
-            }
-
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.Start) {
-                    if (subItems.size >= 2) {
-                        UsageSubItem(
-                            label = subItems[1].label,
-                            value = subItems[1].value,
-                            icon = subItems[1].icon,
-                            color = subItems[1].color
-                        )
-                    }
-                    if (subItems.size >= 4) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        UsageSubItem(
-                            label = subItems[3].label,
-                            value = subItems[3].value,
-                            icon = subItems[3].icon,
-                            color = subItems[3].color
-                        )
+                    TextButton(
+                        enabled = rangeState.selectedStartDateMillis != null &&
+                                rangeState.selectedEndDateMillis != null,
+                        onClick = {
+                            val start = rangeState.selectedStartDateMillis
+                            val end = rangeState.selectedEndDateMillis
+                            if (start != null && end != null) {
+                                onConfirm(start, end)
+                            }
+                        }
+                    ) {
+                        Text(stringResource(R.string.btn_ok))
                     }
                 }
             }
@@ -494,56 +561,150 @@ fun UsageSummaryContent(
     }
 }
 
+/** One label/value pair of the Home summary row. */
 @Composable
-fun UsageSubItem(
+private fun HomeStatRow(
+    icon: ImageVector,
     label: String,
     value: String,
-    icon: ImageVector,
-    color: Color,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start
+    tint: Color,
+    alignEnd: Boolean
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (horizontalAlignment == Alignment.End) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(22.dp)
     ) {
-        if (horizontalAlignment == Alignment.Start) {
-            UsageSubItemIcon(icon, color)
-            Spacer(modifier = Modifier.width(10.dp))
+        if (!alignEnd) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
+            Spacer(modifier = Modifier.width(5.dp))
         }
 
-        Column(horizontalAlignment = horizontalAlignment) {
+        Column(
+            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.defaultMinSize(minWidth = 58.dp)
+        ) {
             Text(
                 text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.5.sp,
-                textAlign = if (horizontalAlignment == Alignment.End) TextAlign.End else TextAlign.Start
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 7.5.sp,
+                    letterSpacing = 0.35.sp,
+                    lineHeight = 9.sp
+                ),
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
+                maxLines = 1
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                textAlign = if (horizontalAlignment == Alignment.End) TextAlign.End else TextAlign.Start
+                maxLines = 1
             )
         }
 
-        if (horizontalAlignment == Alignment.End) {
-            Spacer(modifier = Modifier.width(10.dp))
-            UsageSubItemIcon(icon, color)
+        if (alignEnd) {
+            Spacer(modifier = Modifier.width(5.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
         }
     }
 }
 
+/** Compact app row used by the Home breakdown card. */
 @Composable
-private fun UsageSubItemIcon(icon: ImageVector, color: Color) {
-    Box(
+private fun HomeAppRow(app: HomeAppUsage, maxBytes: Long) {
+    val share = (app.totalBytes.toFloat() / maxBytes.toFloat()).coerceIn(0.04f, 1f)
+    val mobileFraction = if (app.totalBytes > 0) {
+        app.mobileBytes.toFloat() / app.totalBytes.toFloat()
+    } else 0f
+
+    Column(
         modifier = Modifier
-            .size(32.dp)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (app.icon != null) {
+                Image(
+                    bitmap = app.icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = app.appName.take(1).uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(9.dp))
+
+            Text(
+                text = app.appName,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = SizeFormatter.format(app.totalBytes),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                maxLines = 1
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(share)
+                .height(4.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                val wifiWeight = (1f - mobileFraction).coerceIn(0.02f, 1f)
+                val mobileWeight = mobileFraction.coerceIn(0.02f, 1f)
+                Box(
+                    modifier = Modifier
+                        .weight(wifiWeight)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.secondary)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(mobileWeight)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+        }
     }
 }

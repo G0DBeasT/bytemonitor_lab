@@ -1,0 +1,72 @@
+/* Minimal 24px stroke icon set used across the ByteMonitor preview.
+   Shapes are drawn to echo the Material Rounded icons used in the Compose app. */
+
+const ICON_PATHS = {
+  home: '<path d="M4 10.9 12 4.2l8 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4V14H9.5v6.5h-4A1.5 1.5 0 0 1 4 19z"/>',
+  chart: '<path d="M4 20V11M9.3 20V5M14.7 20v-6.5M20 20V8"/>',
+  assessment: '<rect x="4" y="12" width="3.6" height="8" rx="1.2"/><rect x="10.2" y="7" width="3.6" height="13" rx="1.2"/><rect x="16.4" y="4" width="3.6" height="16" rx="1.2"/>',
+  timer: '<circle cx="12" cy="13.2" r="7.2"/><path d="M12 9.6v3.9l2.6 1.5M9.4 2.8h5.2M12 2.8V5"/>',
+  bell: '<path d="M6.2 17.2h11.6c-1.2-1.1-1.7-2-1.7-4.1v-2.4a4.1 4.1 0 1 0-8.2 0v2.4c0 2.1-.5 3-1.7 4.1Z"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3.4v2.4M12 18.2v2.4M20.6 12h-2.4M5.8 12H3.4M18.1 5.9l-1.7 1.7M7.6 16.4l-1.7 1.7M18.1 18.1l-1.7-1.7M7.6 7.6 5.9 5.9"/>',
+  widgets: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  filter: '<path d="M4 7h16M7 12h10M10 17h4"/><circle cx="9" cy="7" r="1.9" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="17" r="1.9" fill="currentColor" stroke="none"/>',
+  tune: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2.3"/><circle cx="9" cy="16" r="2.3"/>',
+  download: '<path d="M12 4.5v11M7.4 11l4.6 4.6L16.6 11M5 20h14"/>',
+  upload: '<path d="M12 19.5v-11M7.4 13 12 8.4l4.6 4.6M5 4h14"/>',
+  wifi: '<path d="M2.8 8.7a13.5 13.5 0 0 1 18.4 0M6 12.1a9.1 9.1 0 0 1 12 0M9.2 15.5a4.9 4.9 0 0 1 5.6 0"/><circle cx="12" cy="19.1" r="1.35" fill="currentColor" stroke="none"/>',
+  mobile: '<path d="M4.5 20v-5.5M9 20V10M13.5 20V6M18 20v-8"/>',
+  calendar: '<rect x="3.8" y="5.4" width="16.4" height="15" rx="3"/><path d="M3.8 10h16.4M8.2 3.4v4M15.8 3.4v4"/>',
+  today: '<rect x="3.8" y="5.4" width="16.4" height="15" rx="3"/><path d="M3.8 10h16.4M8.2 3.4v4M15.8 3.4v4"/><circle cx="12" cy="15.2" r="1.7" fill="currentColor" stroke="none"/>',
+  trash: '<path d="M4.5 7h15M9.2 7V5.2A1.2 1.2 0 0 1 10.4 4h3.2a1.2 1.2 0 0 1 1.2 1.2V7M6.6 7l.8 12.1a1.7 1.7 0 0 0 1.7 1.6h5.8a1.7 1.7 0 0 0 1.7-1.6L17.4 7"/>',
+  edit: '<path d="M4.6 19.4h3.6L19 8.6a2.1 2.1 0 0 0-3-3L5.2 16.4z"/><path d="M14.4 7.2l3 3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chevronLeft: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+  chevronRight: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
+  chevronDown: '<path d="M6 9.5 12 15l6-5.5"/>',
+  arrowBack: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  shield: '<path d="M12 3.2 5 6v5.4c0 4.2 2.9 7.6 7 9.4 4.1-1.8 7-5.2 7-9.4V6z"/><path d="M9.2 12.1l2 2 3.6-3.9"/>',
+  security: '<path d="M12 3.2 5 6v5.4c0 4.2 2.9 7.6 7 9.4 4.1-1.8 7-5.2 7-9.4V6z"/><path d="M12 9v4"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/>',
+  palette: '<path d="M12 3.6a8.4 8.4 0 0 0 0 16.8c1.2 0 1.9-.8 1.9-1.8 0-.9-.7-1.5-.7-2.3 0-.9.7-1.5 1.7-1.5h1.6a4 4 0 0 0 4-4c0-4-3.9-7.2-8.5-7.2Z"/><circle cx="8.1" cy="9.4" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.4" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.7" cy="9.4" r="1.1" fill="currentColor" stroke="none"/>',
+  clock: '<circle cx="12" cy="12" r="8.4"/><path d="M12 7.4v4.8l3.2 1.9"/>',
+  globe: '<circle cx="12" cy="12" r="8.4"/><path d="M3.8 12h16.4M12 3.6c2.3 2.3 3.5 5.3 3.5 8.4S14.3 18.1 12 20.4C9.7 18.1 8.5 15.1 8.5 12S9.7 5.9 12 3.6Z"/>',
+  star: '<path d="m12 4 2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9L9.5 9z"/>',
+  share: '<circle cx="17.5" cy="6" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="m8.8 10.7 6.4-3.4M8.8 13.3l6.4 3.4"/>',
+  help: '<circle cx="12" cy="12" r="8.4"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1 1-1.1 1.8v.3"/><circle cx="12" cy="17" r=".95" fill="currentColor" stroke="none"/>',
+  heart: '<path d="M12 19.6C7 16.3 4 13.4 4 10.2A4.2 4.2 0 0 1 12 8a4.2 4.2 0 0 1 8 2.2c0 3.2-3 6.1-8 9.4Z"/>',
+  apps: '<circle cx="6.6" cy="6.6" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="6.6" r="1.9" fill="currentColor" stroke="none"/><circle cx="17.4" cy="6.6" r="1.9" fill="currentColor" stroke="none"/><circle cx="6.6" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="17.4" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="6.6" cy="17.4" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="17.4" r="1.9" fill="currentColor" stroke="none"/><circle cx="17.4" cy="17.4" r="1.9" fill="currentColor" stroke="none"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4.5h-4.5"/>',
+  check: '<path d="m5.5 12.5 4.2 4.2L18.5 7.5"/>',
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  info: '<circle cx="12" cy="12" r="8.4"/><path d="M12 11v5.4"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/>',
+  data: '<ellipse cx="12" cy="6.6" rx="7.4" ry="3"/><path d="M4.6 6.6v5c0 1.7 3.3 3 7.4 3s7.4-1.3 7.4-3v-5M4.6 11.6v5c0 1.7 3.3 3 7.4 3s7.4-1.3 7.4-3v-5"/>',
+  warning: '<path d="M12 4.4 21 19.6H3z"/><path d="M12 9.6v4.6"/><circle cx="12" cy="17.2" r=".95" fill="currentColor" stroke="none"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>',
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M21.4 12h-2.2M4.8 12H2.6M18.6 5.4l-1.6 1.6M7 17l-1.6 1.6M18.6 18.6 17 17M7 7 5.4 5.4"/>',
+  github: '<path d="M9 19.4c-4.2 1.3-4.2-2.1-6-2.6M15 21v-3.4c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.7 4.7 0 0 0-1.3-3.3 4.4 4.4 0 0 0-.1-3.3s-1.4-.4-4.6 1.7a11.4 11.4 0 0 0-6 0C5 2.6 3.6 3 3.6 3a4.4 4.4 0 0 0-.1 3.3A4.7 4.7 0 0 0 2.2 9.6c0 4.6 2.7 5.7 5.5 6-.5.5-.6 1-.6 1.9V21"/>',
+  update: '<path d="M20 11a8 8 0 0 0-14-4.6M4 5v5h5M4 13a8 8 0 0 0 14 4.6M20 19v-5h-5"/>',
+  battery: '<rect x="2.6" y="7.4" width="16" height="9.2" rx="2.6"/><path d="M21 10.4v3.2"/><path d="m7 12 2 2 3.6-3.8"/>',
+  building: '<rect x="4.6" y="3.6" width="14.8" height="16.8" rx="2"/><path d="M8.4 7.6h1.6M13.8 7.6h1.6M8.4 11.4h1.6M13.8 11.4h1.6M10 20.4v-4.2h3.8v4.2"/>',
+  router: '<rect x="3.4" y="13" width="17.2" height="7" rx="2.2"/><path d="M7 16.5h.01M10.4 16.5h.01M7.3 9.6a6.7 6.7 0 0 1 9.4 0M10 7a10 10 0 0 1 4 0"/>',
+  android: '<path d="M6.4 10.6a5.6 5.6 0 0 1 11.2 0v5.6a1.7 1.7 0 0 1-1.7 1.7H8.1a1.7 1.7 0 0 1-1.7-1.7z"/><path d="M8 10.6 6.4 7.6M16 10.6l1.6-3M9.6 14h.01M14.4 14h.01"/>',
+  play: '<path d="M8 5.4v13.2l10-6.6z"/>',
+  block: '<circle cx="12" cy="12" r="8.4"/><path d="m6.2 6.2 11.6 11.6"/>',
+  category: '<rect x="4" y="4" width="6.6" height="6.6" rx="2"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="2"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="2"/><circle cx="16.7" cy="16.7" r="3.3"/>',
+  description: '<path d="M6 3.8h7.4L19 9.4v10.8H6z"/><path d="M13.2 3.8v5.8H19M9 13h6M9 16.4h6"/>',
+  code: '<path d="m8.4 8.2-4 3.8 4 3.8M15.6 8.2l4 3.8-4 3.8M13.4 5.2 10.6 18.8"/>',
+  history: '<path d="M3.8 12a8.2 8.2 0 1 0 2.6-6"/><path d="M3.6 4.6V9h4.4M12 7.8V12l3 1.8"/>',
+  fav: '<path d="M12 19.6C7 16.3 4 13.4 4 10.2A4.2 4.2 0 0 1 12 8a4.2 4.2 0 0 1 8 2.2c0 3.2-3 6.1-8 9.4Z"/>',
+  rocket: '<path d="M14.5 4.5c2.6-1.3 5-.7 5-.7s.6 2.4-.7 5c-1.2 2.4-4.2 5-6.6 6.2l-3.9-3.9c1.2-2.4 3.8-5.4 6.2-6.6Z"/><path d="M9.4 15.8 6 19.2M8 12.4l-.6 3.4 3.4-.6"/>',
+  wallet: '<rect x="3.6" y="6.4" width="16.8" height="13" rx="3"/><path d="M3.6 10.4h16.8M16.6 15.2h.01"/>',
+  sound: '<path d="M5 9.6h3.2L13 5.6v12.8L8.2 14.4H5z"/><path d="M16.4 9.2a4 4 0 0 1 0 5.6M18.8 6.8a7.4 7.4 0 0 1 0 10.4"/>',
+  bolt: '<path d="M13.4 3 5.8 13.4h5.2L10.6 21l7.6-10.4h-5.2z"/>',
+  tree: '<path d="M12 4v16M12 8.4 8 5.4M12 12 16 9M12 15.6 8 12.8"/>',
+  sync: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/>'
+};
+
+function ico(name, cls) {
+  const inner = ICON_PATHS[name] || ICON_PATHS.info;
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' +
+    (cls ? ' class="' + cls + '"' : '') + '>' + inner + '</svg>';
+}
