@@ -1,100 +1,106 @@
-# Usage history: what the app keeps today, and how to keep more
+# Usage history: choosing the storage
 
-## 1. Audit — the app stores no usage history at all
+## Decision
 
-Every usage number in ByteMonitor is re-queried from the OS at display time.
+**SQLite through the platform `SQLiteOpenHelper`** (not Room, not JSON/CSV, not
+DataStore, not a hand-rolled binary file).
 
-| What | Where |
-| --- | --- |
-| The only persistence in the app | `data/Saved.kt` — a single DataStore named `user_preferences` |
-| Contents of that DataStore | 26 preference keys only: theme, accent, language, filters, chart range, widget settings, reset time, update checks |
-| Every device usage figure | `NetworkStatsManager.querySummary(...)` — 7 call sites |
-| Call sites | `HomeViewModel.kt:889/941/958/975`, `AppUsageViewModel.kt:712`, `NetworkMonitoringService.kt:203`, `DailyUsageWidget.kt:322` |
-| Room / SQLite / JSON files / any file write | none — no `Room`, no `SQLiteOpenHelper`, no `openFileOutput`, no `filesDir`/`cacheDir` use, no serialized usage model |
+One table, one row per day, four counters per row. Ten years of history is about
+**100 KB** — roughly the size of one photo thumbnail. There is therefore no reason
+to ever prune, and "keep it as long as possible" means: keep every day, forever.
 
-So "history" is not a feature that exists and has a retention setting — it is simply
-whatever `netstats` (the OS database behind Data usage in Settings) still holds.
-When Android prunes a day, the app can never show that day again. That is the
-~4-month wall, and it is outside the app's control.
+## Why this and not the alternatives
 
-One clarification: `HomeViewModel.kt:588` (`dayCount <= 120`) is **not** a retention
-cap. It only picks the display bucket — daily slots up to 31 days, weekly up to 120,
-monthly beyond — so a long range does not draw thousands of bars. The data limit is
-purely the OS `netstats` window.
+| Option | Cost for 1 day | 10 years | Range queries | Crash safety | Build risk here |
+| --- | --- | --- | --- | --- | --- |
+| **SQLite (`SQLiteOpenHelper`)** | ~28 B | **~100 KB** | yes, indexed by day | yes (journal/WAL) | none — framework API |
+| Room over SQLite | ~28 B + generated DAO | ~100 KB + ~200 KB code | yes | yes | **new dependency + KSP processor** |
+| JSON lines | ~45 B | ~165 KB | parse whole file | no (truncated write = corrupt) | none |
+| CSV | ~24 B | ~90 KB | parse whole file | no | none |
+| Fixed-width binary (`4×long`) | 16 B | ~60 KB | by offset only | no, needs its own crc + lock | none |
+| DataStore / SharedPreferences | ~30 B | ~110 KB | no | rewrites the entire file on every update | none |
 
-Consequences of today's design:
+The last three rows are *smaller or equal* on disk but lose on everything that
+matters once more than one component touches the data: the service writes every
+minute while the chart and the widget read, and the app gets killed at arbitrary
+points. A daily snapshot has to be atomic (a torn write must not lose the archive)
+and queryable by day range. SQLite gives both for free, at a size difference of a
+few tens of kilobytes over a decade.
 
-- Reinstalling the app, or the OS pruning `netstats`, silently removes old data.
-- Nothing can be shown for a period the OS has dropped, even if the app was running
-  the whole time.
-- The Year chart and any Custom range longer than the OS window are thin or empty.
+**Why not Room**, which is the usual default: Room is worth its boilerplate the
+moment there are relations, migrations that must be type-checked, or reactive
+`Flow` queries. This is a single append-only table with one `SELECT ... BETWEEN`
+and one `INSERT OR REPLACE`. Against that, Room costs a dependency plus a KSP
+processor, and this project pins AGP 9.3.1 / Kotlin 2.4.10 / `compileSdk 37` — a
+combination where the matching Room artifact has to be checked rather than assumed.
+The framework's `android.database.sqlite` classes ship with the OS: nothing to
+resolve, nothing to keep in step with the toolchain, `minSdk 29` is more than
+enough. If the archive later grows a second table (per-app rows), moving to Room is
+a mechanical refactor and the schema below carries over unchanged.
 
-## 2. What "keep history as long as possible" should mean
+## Schema
 
-Archive a copy of each day's total **inside the app's own database**, as soon as that
-day is over, and keep the rows forever. Daily rows are tiny, so "forever" is free.
-
-Size: one row ≈ 40–60 bytes plus index. Ten years = 3,650 rows ≈ 0.2 MB. There is no
-reason to prune, so the retention policy is: **never delete**.
-
-The archive is also **self-healing**: on every app start, ask the OS for any day the
-archive is missing and still inside the OS window. A gap caused by the phone being
-off, an app update, or the service being killed gets filled the next time the app
-opens, for as long as the OS still remembers the day.
-
-## 3. Proposed schema (Room)
-
-```kotlin
-@Entity(tableName = "daily_usage")
-data class DailyUsage(
-    @PrimaryKey val epochDay: Long,   // LocalDate of the day boundary, e.g. 2026-11-03
-    val mobileBytes: Long,            // TRANSPORT_CELLULAR, the only two the app queries
-    val wifiBytes: Long,              // TRANSPORT_WIFI
-    val capturedAt: Long,             // last time this row was refreshed
-    val isFinal: Boolean              // true once the day is closed and needs no refresh
-)
+```sql
+CREATE TABLE daily_usage (
+    day         INTEGER PRIMARY KEY,   -- epoch day of the day-boundary date
+    cellular_rx INTEGER NOT NULL DEFAULT 0,
+    cellular_tx INTEGER NOT NULL DEFAULT 0,
+    wifi_rx     INTEGER NOT NULL DEFAULT 0,
+    wifi_tx     INTEGER NOT NULL DEFAULT 0
+);
 ```
 
-- `epochDay` is computed from the same day-boundary code `HomeViewModel` already uses
-  (12:00 AM today; the `RESET_TIME_HOUR` preference is honoured the same way), so
-  archive buckets and live queries cannot disagree by a boundary hour.
-- Monthly, weekly and yearly totals are `GROUP BY` over this table. A second table
-  would be redundant at this size: summing 3,650 rows is sub-millisecond.
-- Per-app history would need a `uid` column and would multiply row count by the number
-  of apps per day (a few thousand rows a year). Worth doing later, not required here.
+- `day INTEGER PRIMARY KEY` **is** the row id: no surrogate key, no second index to
+  maintain. A day's record is a 3-byte header plus four varints, ~28 B including
+  cell overhead, about 140 rows per 4 KB page.
+- The receive/transmit split is stored, not just the total, because the chart has
+  Down/Up metrics. Storing only totals would make those two metrics read zero for
+  archived days — a visible regression.
+- Day boundaries honour the app's reset hour/minute, so an archive bucket and a live
+  query can never disagree by an hour.
+- Monthly, weekly and yearly figures are `GROUP BY` over this table. At 3,650 rows
+  that is a sub-millisecond query, so no rollup table is needed. If history ever
+  passes ~50 years, a monthly rollup table for rows older than 10 years would be
+  the first thing to add — not before.
 
-## 4. Filling it
+## Where it is written
 
-1. **Ongoing:** `NetworkMonitoringService` already polls and computes today's totals in
-   `updateDailyUsage()`. Add an upsert of today's row on each poll (cheap; once a
-   minute at most), and when the day rolls over, flip the previous day to `isFinal`.
-2. **Closing a day the service missed:** a `WorkManager` daily job shortly after the
-   day boundary writes yesterday's row, plus a boot receiver catch-up.
-3. **Backfill:** on first launch, walk backwards day by day until the OS returns
-   nothing for three consecutive days or throws `SecurityException`. That captures
-   everything the OS still has — typically the last few months — as a one-off seed.
+- `NetworkMonitoringService.updateDailyUsage()` already polls once a second while
+  the screen is on, so the archive write is throttled to at most one per minute and
+  always fires when the day changes.
+- `UsageArchive.backfill()` walks backwards from yesterday, filling days the
+  archive is missing and still inside the OS window, stopping after three
+  consecutive days with no OS data. It runs once per process start, capped at 120
+  queries per run, so a fresh install seeds itself over the first couple of launches
+  instead of blocking startup.
 
-## 5. Reading it
+## Where it is read
 
-- Archive row is authoritative for any day where `isFinal = true`.
-- Today stays live (`querySummary` from midnight to now), so the current day never
-  lags behind a poll interval.
-- Days between the archive's last final row and today fall back to a live query if the
-  OS still has them, and are then written to the archive.
-- The chart's existing bucketing (`DAILY` ≤ 31 days, `WEEKLY` ≤ 120, `MONTHLY` beyond)
-  keeps working — it just reads from the merged series, so a Year view or a five-year
-  Custom range finally has real numbers in it instead of an empty skeleton.
-- The widget can read the same table, so `DailyUsageWidget` stops depending on the OS
-  retaining anything.
+`HomeViewModel.buildChartData()` asks the archive first for any bucket that ends
+before today, and only falls back to a live `NetworkStatsManager` query when the
+archive cannot cover the window (a partial day at either end, or a range older than
+the archive). Today is always live, so the current bar never lags a poll interval.
 
-## 6. Caveats to state in the UI, not hide
+## Where the code lives
 
-- History begins when the archive is created. Days already pruned by the OS before
-  that cannot be recovered, by anyone — the data no longer exists on the device.
-- Clearing app data, uninstalling without backup, or a factory reset drops the
-  archive. Enabling `android:allowBackup` covers the database (it is under a
-  megabyte), so a reinstall keeps history.
-- The app queries exactly two transports (cellular and Wi-Fi), so the archive records
-  those two. Ethernet, VPN and Bluetooth traffic is not counted today and would not be
-  counted retroactively by the archive either — that is a parity decision, not a
-  regression, but it should be fixed in both places at once if it matters.
+| File | Role |
+| --- | --- |
+| `data/history/UsageHistoryDb.kt` | `SQLiteOpenHelper` plus `DayUsage`; `upsert`, `upsertAll`, `read`, `bounds` |
+| `data/history/UsageArchive.kt` | Day boundaries, throttled `recordToday`, `backfill`, `splitForWindow` |
+| `service/NetworkMonitoringService.kt` | Writes today's row from the existing poll loop; heals on start |
+| `ui/viewmodels/HomeViewModel.kt` | Prefers the archive for closed buckets in `buildChartData` |
+
+Known limits of the first cut: the backfill is capped at 120 day-queries per process
+start, so a fresh install needs two or three launches to pull in the full OS window;
+per-app history is still live-only, because storing it multiplies the row count by
+the number of apps; and a bucket that only partly falls inside the archived span
+falls back to a live query rather than mixing two sources in one bar.
+
+## Caveats worth stating in the UI
+
+- History starts when the archive is created. Days the OS pruned before that are
+  gone from the device — no app can recover them.
+- Clearing app data or uninstalling drops the archive unless backup is on. At ~100 KB
+  it is worth enabling `android:allowBackup`.
+- Only cellular and Wi-Fi are counted, exactly as today. Ethernet/VPN traffic is not
+  counted now and would not be counted retroactively.

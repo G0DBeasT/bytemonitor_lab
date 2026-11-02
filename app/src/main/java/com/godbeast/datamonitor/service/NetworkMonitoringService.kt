@@ -21,6 +21,7 @@ import androidx.core.app.NotificationCompat
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -110,6 +111,10 @@ class NetworkMonitoringService : Service() {
         serviceScope.launch { repository.resetTimeMinute.collect { resetMinute = it } }
         serviceScope.launch { repository.monthlyResetDay.collect { monthlyResetDay = it } }
         serviceScope.launch { repository.widgetUsageType.collect { widgetUsageType = it } }
+
+        // Keep a permanent daily archive: the OS only remembers a few months, and the
+        // chart falls back to whatever the archive still holds.
+        serviceScope.launch(Dispatchers.IO) { UsageArchive.backfill(applicationContext) }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -219,6 +224,10 @@ class NetworkMonitoringService : Service() {
             cachedMonthlyMobileUsage = getSumUsage(NetworkCapabilities.TRANSPORT_CELLULAR, "monthly")
 
             lastUsageQueryTime = System.currentTimeMillis()
+
+            // Throttled inside the archive to one write a minute, and forced through
+            // whenever the day rolls over.
+            UsageArchive.recordToday(applicationContext, resetHour, resetMinute)
         } catch (e: Exception) {
             e.printStackTrace()
         }

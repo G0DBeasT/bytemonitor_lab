@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
@@ -621,13 +622,29 @@ class HomeViewModel(
             val end = minOf(nextStart - 1, currentTime)
             if (end <= start) continue
 
-            val cellular = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
-            val wifi = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
+            // Closed days come from the local archive when it can answer them, so the
+            // chart keeps showing periods the OS has already pruned. Anything touching
+            // today, or a window the archive cannot cover exactly, stays a live query.
+            val archived = UsageArchive.splitForWindow(applicationContext, start, end, resetHour, resetMinute)
+            if (archived != null) {
+                val cellularRx = archived[0]
+                val cellularTx = archived[1]
+                val wifiRx = archived[2]
+                val wifiTx = archived[3]
 
-            mobileBytes[i] = cellular[0] + cellular[1]
-            wifiBytes[i] = wifi[0] + wifi[1]
-            downBytes[i] = cellular[0] + wifi[0]
-            upBytes[i] = cellular[1] + wifi[1]
+                mobileBytes[i] = cellularRx + cellularTx
+                wifiBytes[i] = wifiRx + wifiTx
+                downBytes[i] = cellularRx + wifiRx
+                upBytes[i] = cellularTx + wifiTx
+            } else {
+                val cellular = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
+                val wifi = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
+
+                mobileBytes[i] = cellular[0] + cellular[1]
+                wifiBytes[i] = wifi[0] + wifi[1]
+                downBytes[i] = cellular[0] + wifi[0]
+                upBytes[i] = cellular[1] + wifi[1]
+            }
         }
 
         // Pick a round ceiling that fits the busiest bucket of the selected period.
