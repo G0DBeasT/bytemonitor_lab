@@ -544,7 +544,7 @@ button { font-family: inherit; }
 .home-filters .filter-chip-wrap { flex: 0 0 auto; }
 
 /* The two chart chips hug their longest option instead of splitting the row:
-   "Custom" and "Mobile Only" always fit, so the label never truncates. */
+   "Custom" and "Mobile" always fit, so a label never truncates. */
 .home-filters .filter-chip {
   width: auto;
   justify-content: center;
@@ -556,14 +556,17 @@ button { font-family: inherit; }
   overflow: visible;
   text-overflow: clip;
 }
-.filter-chip--range { min-width: calc(6ch + 30px); }
-.filter-chip--network { min-width: calc(11ch + 30px); }
+.filter-chip--range { min-width: calc(6ch + 36px); }    /* "Custom" + a little more room */
+.filter-chip--network { min-width: calc(6ch + 34px); }  /* "Mobile" sits fully inside */
 .filter-chip-wrap .dropdown {
   top: calc(100% + 5px);
   left: 0;
   right: 0;
-  min-width: 0;
+  /* Never narrower than its longest row, whatever font ends up loading. */
+  min-width: max-content;
 }
+/* The right-hand chip opens leftwards so a wide menu stays inside the card. */
+.home-filters .filter-chip-wrap:last-child .dropdown { left: auto; right: 0; }
 .filter-chip-wrap .range-menu button { justify-content: flex-start; gap: 8px; }
 
 .period-nav {

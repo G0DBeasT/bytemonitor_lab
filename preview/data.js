@@ -180,8 +180,8 @@ const CHART_MAX_BACK = { TODAY: 90, WEEK: 52, MONTH: 36, YEAR: 20, CUSTOM: 0 };
 
 const NETWORK_FILTERS = [
   { id: "combined", label: "Both" },
-  { id: "mobile", label: "Mobile Only" },
-  { id: "wifi", label: "Wi-Fi Only" },
+  { id: "mobile", label: "Mobile" },
+  { id: "wifi", label: "Wi-Fi" },
 ];
 
 function dayStart(date) {

@@ -41,11 +41,11 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
   - **Period dropdown**: Today / Week / Month / Year / Custom — no "This …"
     wording. *Year* is a **calendar year (Jan → Dec)**; a new year starts a
     fresh graph with January filled and the rest of the year still to come.
-  - **Network dropdown**: Both / Mobile only / Wi-Fi only. It
-    drives the bars, the summary row *and* the app list.
+  - **Network dropdown**: Both / Mobile / Wi-Fi. It drives the bars, the
+    summary row *and* the app list.
   - **Both dropdowns** size themselves to their longest option ("Custom",
-    "Mobile Only") so labels never truncate, carry no dropdown caret, and mark
-    the active row with a Material 3 tonal block instead of a checkmark.
+    "Mobile") so labels never truncate, carry no dropdown caret, and mark the
+    active row with a Material 3 tonal block instead of a checkmark.
   - **Navigation**: `‹` / `›` arrows, or swipe the graph sideways, to walk to
     previous days, weeks, months and years. Every period fits the card width —
     bars are thin pills (6px on dense ranges, 13–18px on sparse ones) and the

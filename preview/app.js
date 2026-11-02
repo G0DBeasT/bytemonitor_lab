@@ -568,7 +568,7 @@ function appRow(app, index, max) {
 function renderUsage() {
   const u = state.usage;
   const timeLabels = { day: "Daily", month: "Monthly", custom: "Custom" };
-  const netLabels = { all: "Both", mobile: "Mobile Only", wifi: "Wi-Fi Only" };
+  const netLabels = { all: "Both", mobile: "Mobile", wifi: "Wi-Fi" };
 
   const timeMenu = u.timeMenu
     ? `<div class="dropdown">
