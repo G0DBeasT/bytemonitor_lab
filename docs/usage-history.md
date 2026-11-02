@@ -81,6 +81,9 @@ before today, and only falls back to a live `NetworkStatsManager` query when the
 archive cannot cover the window (a partial day at either end, or a range older than
 the archive). Today is always live, so the current bar never lags a poll interval.
 
+> Storing *per-app* detail (so a tapped bar can list apps) is a much larger dataset;
+> sizes, tiers and the recommended schema are in [per-app-history.md](per-app-history.md).
+
 ## Where the code lives
 
 | File | Role |
