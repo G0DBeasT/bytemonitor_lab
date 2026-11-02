@@ -111,6 +111,10 @@ object AppUsageArchive {
     /** How long hour-by-hour detail is kept before it rolls up into daily rows. */
     private const val HOURLY_RETENTION_YEARS = 5L
 
+    /** The service polls every second; recomputing a day slot that often is waste. */
+    private const val TICK_CHECK_INTERVAL_MS = 15_000L
+
+    @Volatile private var lastTickCheck = 0L
     @Volatile private var lastSlotKey = Long.MIN_VALUE
     @Volatile private var caughtUp = false
     @Volatile private var rolledUp = false
@@ -123,6 +127,9 @@ object AppUsageArchive {
      */
     suspend fun onTick(context: Context, resetHour: Int, resetMinute: Int) {
         val now = System.currentTimeMillis()
+        if (now - lastTickCheck < TICK_CHECK_INTERVAL_MS) return
+        lastTickCheck = now
+
         val slot = hourSlot(now, resetHour, resetMinute)
         val key = slot.first.toEpochDay() * 24 + slot.second
         if (key == lastSlotKey) return
