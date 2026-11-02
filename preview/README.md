@@ -11,9 +11,14 @@ Compose screens can be reviewed, clicked through and demoed without an emulator.
 
 ```bash
 cd preview
-python3 -m http.server 8000
+python3 serve.py 8000
 # open http://localhost:8000
 ```
+
+`serve.py` is a small wrapper around `http.server` that adds `no-store`
+headers, so an edit on disk shows up on the next reload. Plain
+`python3 -m http.server 8000` works too, but it sends no `Cache-Control` and
+the browser may keep showing a cached `styles.css` / `app.js`.
 
 No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 `data.js`, `icons.js` and the app icon in `assets/`.
