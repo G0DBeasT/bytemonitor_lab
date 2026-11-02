@@ -21,6 +21,7 @@ import androidx.core.app.NotificationCompat
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.LiveUsage
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.utils.SizeFormatter
@@ -232,6 +233,14 @@ class NetworkMonitoringService : Service() {
             cachedMonthlyMobileUsage = getSumUsage(NetworkCapabilities.TRANSPORT_CELLULAR, "monthly")
 
             lastUsageQueryTime = System.currentTimeMillis()
+
+            // The screens tick off these values instead of re-querying the system.
+            LiveUsage.publish(
+                dailyMobile = cachedMobileUsage,
+                dailyWifi = cachedWifiUsage,
+                monthlyMobile = cachedMonthlyMobileUsage,
+                monthlyWifi = cachedMonthlyWifiUsage
+            )
 
             // Throttled inside the archive to one write a minute, and forced through
             // whenever the day rolls over.

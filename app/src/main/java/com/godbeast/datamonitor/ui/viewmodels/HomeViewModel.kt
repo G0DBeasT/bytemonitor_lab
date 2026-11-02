@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.LiveUsage
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.R
@@ -177,6 +178,22 @@ class HomeViewModel(
         viewModelScope.launch {
             repository.language.collect {
                 updateTotalUsage()
+            }
+        }
+
+        // The service recalculates every couple of seconds; follow it so the headline
+        // figures move while they are on screen, without a second query per tick.
+        viewModelScope.launch {
+            LiveUsage.totals.collect { live ->
+                if (live.stamp == 0L) return@collect
+                dailyMobileUsage = formatDataUsage(live.dailyMobile)
+                dailyWifiUsage = formatDataUsage(live.dailyWifi)
+                dailyUsage = formatDataUsage(live.daily)
+                monthlyMobileUsage = formatDataUsage(live.monthlyMobile)
+                monthlyWifiUsage = formatDataUsage(live.monthlyWifi)
+                monthlyUsage = formatDataUsage(live.monthly)
+                dailyMobileUsageBytes = live.dailyMobile
+                dailyWifiUsageBytes = live.dailyWifi
             }
         }
     }

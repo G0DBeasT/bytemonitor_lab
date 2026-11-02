@@ -84,6 +84,24 @@ the archive). Today is always live, so the current bar never lags a poll interva
 > Storing *per-app* detail (so a tapped bar can list apps) is a much larger dataset;
 > sizes, tiers and the recommended schema are in [per-app-history.md](per-app-history.md).
 
+## Refresh cadence, and why the archive is not per-second
+
+| What | Cadence | Where |
+| --- | --- | --- |
+| Query of the system counters | ~2 s (screen on) / 10 s (off) | `NetworkMonitoringService.startMonitoring()` |
+| Notification + widget push | every display tick | `updateDisplay()` |
+| In-app headline totals | follows the service, no extra query | `LiveUsage` |
+| Live totals written to the archive | once a minute | `UsageArchive.recordToday()` |
+| Hour-by-hour per-app rows | once, when the hour closes | `AppUsageArchive.onTick()` |
+| Widget's scheduled refresh | 30 min (user setting) | `WIDGET_UPDATE_INTERVAL` |
+
+Two limits are worth stating plainly. First, the system collects network stats on its
+own repeating poll (`Settings.Global.NETSTATS_POLL_INTERVAL`, 2 s on stock Android),
+so querying faster than that returns the same numbers — there is no "per byte" stream
+to subscribe to, for this app or for any other. Second, the archive is throttled on
+purpose: it stores *hourly* buckets, so rewriting the same hour 3,600 times would add
+no information and only wear the flash.
+
 ## Where the code lives
 
 | File | Role |
