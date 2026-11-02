@@ -704,29 +704,75 @@ function renderSettings() {
 
 /* ---------------- widgets route ---------------- */
 
-function widgetPreview(w) {
-  if (w.kind === "simple") {
-    return `<div class="widget-preview"><div>
+/* Daily usage as a real graph: one bar per hour of today, future hours empty. */
+function widgetDayGraph(w) {
+  const series = chartSeries("TODAY", null, null, 0);
+  const vals = series.values.map((v) => v.mobile + v.wifi);
+  const max = Math.max(...vals, 1);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const bars = vals.map((v, i) => {
+    const h = v > 0 ? Math.max(6, Math.round((v / max) * 100)) : 0;
+    return `<i class="${v > 0 ? "" : "empty"}" style="height:${h}%" title="${series.labels[i]} · ${formatBytes(v)}"></i>`;
+  }).join("");
+
+  return `<div class="widget-preview wg">
+    <div class="wg-head">
+      <span class="wp-label">${w.label}</span>
+      <span class="wg-total">${formatBytes(total)}</span>
+    </div>
+    <div class="wg-bars">${bars}</div>
+    <div class="wg-axis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>
+  </div>`;
+}
+
+/* Month as a contribution grid: one square per day, darker = more data. */
+function widgetHeatmap(w) {
+  const series = chartSeries("MONTH", null, null, 0);
+  const vals = series.values.map((v) => v.mobile + v.wifi);
+  const max = Math.max(...vals, 1);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const first = series.dates[0];
+
+  // Squares line up under their weekday, so day 1 sits in the right column.
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push('<span class="hm-cell blank"></span>');
+  series.dates.forEach((d, i) => {
+    const v = vals[i];
+    const future = d.getTime() > midnight.getTime();
+    const level = v <= 0 ? 0 : 1 + Math.min(3, Math.floor((v / max) * 3.999));
+    const stamp = d.toLocaleDateString("en-US", { day: "numeric", month: "short" });
+    cells.push(`<span class="hm-cell l${level}${future ? " future" : ""}" title="${stamp} · ${formatBytes(v)}"></span>`);
+  });
+
+  return `<div class="widget-preview hm">
+    <div class="hm-head">
+      <div class="hm-figures">
+        <span class="wp-label">${w.label}</span>
+        <span class="hm-total">${formatBytes(total)}</span>
+      </div>
+      <span class="hm-month">${first.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span>
+    </div>
+    <div class="hm-grid">${cells.join("")}</div>
+    <div class="hm-legend"><span>Less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span></div>
+  </div>`;
+}
+
+function widgetRing(w) {
+  return `<div class="widget-preview">
+    <div class="ring" style="background:conic-gradient(#8ce0a8 0 ${w.ringPct}%, rgba(255,255,255,.18) ${w.ringPct}% 100%)"><div>${w.ringPct}%</div></div>
+    <div>
       <div class="wp-label">${w.label}</div>
       <div class="wp-value">${w.value}</div>
-    </div></div>`;
-  }
-  if (w.kind === "ring") {
-    return `<div class="widget-preview">
-      <div class="ring" style="background:conic-gradient(#8ce0a8 0 ${w.ringPct}%, rgba(255,255,255,.18) ${w.ringPct}% 100%)"><div>${w.ringPct}%</div></div>
-      <div>
-        <div class="wp-label">${w.label}</div>
-        <div class="wp-value">${w.value}</div>
-      </div>
-    </div>`;
-  }
-  return `<div class="widget-preview" style="flex-direction:column;align-items:stretch;gap:8px">
-    <div class="wp-label">${w.label}</div>
-    <div class="wp-value" style="font-size:19px">${w.value}</div>
-    <div style="height:6px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden">
-      <div style="height:100%;width:${w.pct}%;border-radius:999px;background:#fff"></div>
     </div>
   </div>`;
+}
+
+function widgetPreview(w) {
+  if (w.kind === "day-graph") return widgetDayGraph(w);
+  if (w.kind === "heatmap") return widgetHeatmap(w);
+  return widgetRing(w);
 }
 
 function renderWidgetsRoute() {
@@ -747,10 +793,6 @@ function renderWidgetsRoute() {
     </div>
     <main class="screen">
       <div class="stack">
-        <div class="card r24 widget-desc-card">
-          <div class="w-title">Customize &amp; Add Widgets</div>
-          <div class="w-body">Toggle options below to customize all widget styles instantly. Click 'Add' on any card to pin that specific widget to your home screen launcher.</div>
-        </div>
         <div class="section-label" style="padding-left:2px">WIDGET SETTINGS</div>
         <div class="card r24" style="overflow:hidden">
           ${settingsRow({

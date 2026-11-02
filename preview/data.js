@@ -145,8 +145,8 @@ const SYSTEM_APPS = [
 /* ---------- Widget gallery ---------- */
 
 const WIDGETS = [
-  { id: "daily_usage", title: "Daily Usage Widget", size: "4×1 Compact / 4×2 Daily", kind: "simple", label: "TODAY'S USAGE", value: "1.31 GB" },
-  { id: "monthly_usage", title: "Monthly Usage Widget", size: "4×1 Compact / 4×2 Monthly", kind: "simple", label: "THIS MONTH", value: "47.8 GB" },
+  { id: "daily_usage", title: "Daily Usage Widget", size: "4×2 · Day graph", kind: "day-graph", label: "TODAY'S USAGE" },
+  { id: "monthly_usage", title: "Monthly Usage Widget", size: "4×2 · Month heatmap", kind: "heatmap", label: "THIS MONTH" },
   { id: "today_data", title: "Today's Data Widget", size: "2×2 Ring", kind: "ring", label: "TODAY'S DATA", value: "1.31 GB", ringPct: 100 },
 ];
 

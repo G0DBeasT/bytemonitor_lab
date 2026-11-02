@@ -1305,10 +1305,6 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 }
 .route-topbar .title { font-size: 18px; font-weight: 900; letter-spacing: -.3px; }
 
-.widget-desc-card { padding: 14px; }
-.widget-desc-card .w-title { font-size: 14px; font-weight: 800; margin-bottom: 5px; }
-.widget-desc-card .w-body { font-size: 12px; line-height: 1.5; color: var(--on-surface-variant); }
-
 .widget-card { border-radius: 20px; padding: 12px; background: var(--sc-low); border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent); }
 .widget-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .widget-card-head .wname { font-size: 12.5px; font-weight: 800; }
@@ -1369,6 +1365,103 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 
 .sparkline { width: 100%; height: 30px; opacity: .95; }
 .widget-preview .wp-line svg { width: 13px; height: 13px; }
+
+/* ---- widget: today's usage as an hourly graph ---- */
+
+.widget-preview.wg,
+.widget-preview.hm { flex-direction: column; align-items: stretch; gap: 8px; }
+
+.widget-preview.wg .wg-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wg-total { font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
+
+.wg-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 58px;
+}
+.wg-bars i {
+  flex: 1 1 0;
+  min-width: 0;
+  display: block;
+  border-radius: 2px;
+  background: #fff;
+  opacity: .92;
+}
+.wg-bars i.empty { opacity: 0; }
+
+.wg-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  color: rgba(255, 255, 255, .5);
+}
+
+/* ---- widget: month as a contribution grid ---- */
+
+/* Light surface on purpose: the ramp only reads as "darker = more data"
+   against a pale background. */
+.widget-preview.hm {
+  background: #f7faff;
+  color: #0d1a30;
+}
+.widget-preview.hm::after { display: none; }
+.widget-preview.hm .wp-label { color: #61708c; }
+
+.hm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hm-figures { display: flex; flex-direction: column; gap: 1px; }
+.hm-total { font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
+.hm-month { font-size: 10px; font-weight: 800; color: #61708c; white-space: nowrap; }
+
+.hm-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.hm-cell {
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+  display: block;
+}
+.hm-cell.blank { background: transparent; }
+.hm-cell.l0 { background: #e5eaf3; }
+.hm-cell.l1 { background: #bfd7ff; }
+.hm-cell.l2 { background: #7ea9f2; }
+.hm-cell.l3 { background: #3a6ad4; }
+.hm-cell.l4 { background: #10327d; }
+/* Days that haven't happened yet stay hollow rather than counting as zero. */
+.hm-cell.future {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #dbe2ee;
+}
+
+.hm-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #61708c;
+}
+.hm-legend i { width: 8px; height: 8px; border-radius: 2px; display: block; }
+.hm-legend i.l0 { background: #e5eaf3; }
+.hm-legend i.l1 { background: #bfd7ff; }
+.hm-legend i.l2 { background: #7ea9f2; }
+.hm-legend i.l3 { background: #3a6ad4; }
+.hm-legend i.l4 { background: #10327d; }
 
 /* ---------------- onboarding ---------------- */
 

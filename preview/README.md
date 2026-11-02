@@ -31,7 +31,7 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 | Home: network-activity chart at the top, period + network filters, download/upload · semi gauge · mobile/Wi-Fi row, app breakdown | `ui/screens/HomeScreen.kt`, `ui/components/WeekChart.kt` |
 | App Usage: filters, date navigation, summary, expandable per-app rows, system apps | `ui/screens/AppUsageScreen.kt` |
 | Settings: Appearance / Home Widget / About groups, switches and pickers | `ui/screens/SettingsScreen.kt`, `ui/components/SettingsRows.kt` |
-| Widget gallery (4 widget styles) | `ui/screens/WidgetsScreen.kt`, widget layouts |
+| Widget gallery: hourly day graph, month contribution heatmap, 2×2 ring | `ui/screens/WidgetsScreen.kt`, widget layouts |
 | Theme engine: Light / Dark / System, Material You, AMOLED, custom accent | `ui/theme/Theme.kt` |
 | Bottom navigation, top app bar, screen transitions, dialogs | `ui/screens/MainScreen.kt` |
 
@@ -75,7 +75,14 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
   dialogs. The General group is gone by design: monitoring is always on, the
   month starts on the 1st and a new day begins at 12 AM, so there is nothing
   to configure.
-- **Widgets** — Settings → *Home Widget* opens the full-screen widget gallery.
+- **Widgets** — Settings → *Home Widget* opens the full-screen widget gallery:
+  - **Daily Usage Widget** draws today as a bar per hour, scaled to the busiest
+    hour, with hours still to come left empty.
+  - **Monthly Usage Widget** is a contribution grid (one square per day of the
+    month, weeks lined up under their weekday) where the square gets darker the
+    more data that day used; days yet to come are hollow. A Less → More legend
+    spells out the ramp.
+  - **Today's Data Widget** stays a 2×2 ring.
 
 ## Design tokens
 
