@@ -40,19 +40,29 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 - **Home** — the graph sits at the top of the screen.
   - **Period dropdown**: Today / Week / Month / Year / Custom — no "This …"
     wording. *Year* is a **calendar year (Jan → Dec)**; a new year starts a
-    fresh graph whose first bar is January only.
+    fresh graph with January filled and the rest of the year still to come.
   - **Network dropdown**: Both / Mobile only / Wi-Fi only. It
     drives the bars, the summary row *and* the app list.
+  - **Both dropdowns** size themselves to their longest option ("Custom",
+    "Mobile Only") so labels never truncate, carry no dropdown caret, and mark
+    the active row with a Material 3 tonal block instead of a checkmark.
   - **Navigation**: `‹` / `›` arrows, or swipe the graph sideways, to walk to
     previous days, weeks, months and years. Every period fits the card width —
     bars are thin pills (6px on dense ranges, 13–18px on sparse ones) and the
     axis labels thin out.
+  - **Complete axis, always**: the graph is laid out for the whole period from
+    the start, not grown as time passes. A week is Sunday → Saturday, a day is
+    all 24 hours, a month is all 28/29/30/31 days and a year is Jan → Dec. Slots
+    that haven't happened yet stay empty — no bar, but the space is reserved.
   - **Summary row**: download · upload on the left, a semi circular gauge with
     two shades of blue (light = download, dark = upload) and the total in the
     middle, mobile · Wi-Fi on the right.
   - **App breakdown**: follows the chart — the whole period by default, or the
     exact day/week/month/hour you tap on a bar (tap again to clear).
-  - Custom opens a date-range picker.
+  - **Custom** opens a date-range picker and always draws one bar per day.
+    Up to four months is squeezed onto the card (bars and gaps shrink to fit);
+    anything longer keeps its daily bars and scrolls horizontally, free-form,
+    with no `‹` `›` steppers. Month names mark the 1st of each month.
 - **Usage** — toggle the filter icon in the app bar, change time and network
   filters, step through dates, expand an app row, open *System apps*.
 - **Settings** — change theme (System/Light/Dark), Material You, AMOLED,

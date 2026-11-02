@@ -241,17 +241,18 @@ function networkFilterLabel() {
 }
 
 function chartRangeSelector() {
+  // Selected state is carried by the filled block only — no leading checkmark.
   const menu = state.chart.menuOpen
     ? `<div class="dropdown range-menu">${CHART_RANGES.map(
-        (r) => `<button class="${state.chart.range === r.id ? "selected" : ""}" data-action="set-chart-range" data-range="${r.id}">
-          ${state.chart.range === r.id ? ico("check") : ""}<span>${r.label}</span>
+        (r) => `<button class="${state.chart.range === r.id ? "selected" : ""}" data-action="set-chart-range" data-range="${r.id}" aria-pressed="${state.chart.range === r.id}">
+          <span>${r.label}</span>
         </button>`
       ).join("")}</div>`
     : "";
 
   return `<div class="filter-chip-wrap">
-    <button class="filter-chip ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-label="Change chart period">
-      <span>${chartRangeLabel()}</span><span class="chev">${ico("chevronDown")}</span>
+    <button class="filter-chip filter-chip--range ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-expanded="${state.chart.menuOpen}" aria-label="Change chart period">
+      <span>${chartRangeLabel()}</span>
     </button>
     ${menu}
   </div>`;
@@ -260,15 +261,15 @@ function chartRangeSelector() {
 function networkFilterSelector() {
   const menu = state.chart.networkMenu
     ? `<div class="dropdown range-menu right">${NETWORK_FILTERS.map(
-        (f) => `<button class="${state.chartMetric === f.id ? "selected" : ""}" data-action="set-chart-metric" data-metric="${f.id}">
-          ${state.chartMetric === f.id ? ico("check") : ""}<span>${f.label}</span>
+        (f) => `<button class="${state.chartMetric === f.id ? "selected" : ""}" data-action="set-chart-metric" data-metric="${f.id}" aria-pressed="${state.chartMetric === f.id}">
+          <span>${f.label}</span>
         </button>`
       ).join("")}</div>`
     : "";
 
   return `<div class="filter-chip-wrap">
-    <button class="filter-chip ${state.chart.networkMenu ? "open" : ""}" data-action="toggle-chart-network" aria-haspopup="menu" aria-label="Change network filter">
-      <span>${networkFilterLabel()}</span><span class="chev">${ico("chevronDown")}</span>
+    <button class="filter-chip filter-chip--network ${state.chart.networkMenu ? "open" : ""}" data-action="toggle-chart-network" aria-haspopup="menu" aria-expanded="${state.chart.networkMenu}" aria-label="Change network filter">
+      <span>${networkFilterLabel()}</span>
     </button>
     ${menu}
   </div>`;
@@ -278,19 +279,25 @@ function metricColor() {
   return state.chartMetric === "wifi" ? "var(--secondary)" : state.chartMetric === "mobile" ? "var(--tertiary)" : "var(--primary)";
 }
 
-/* Thin pill bars, dotted baseline, sparse axis — GlassWire-like. */
+/* Thin pill bars, dotted baseline, sparse axis — GlassWire-like.
+   Bars and their axis label share one column, so the two can never drift
+   apart however many slots a period draws. */
 function buildChart() {
   const series = chartSeries(state.chart.range, state.chart.customStart, state.chart.customEnd, state.chart.offset);
   const ceiling = chartCeiling(state.chart.range, series.values);
   const metric = state.chartMetric;
   const color = metricColor();
+  const isCustom = state.chart.range === "CUSTOM";
 
   const raws = series.values.map((v) =>
     metric === "combined" ? v.mobile + v.wifi : metric === "wifi" ? v.wifi : v.mobile
   );
   const isEmpty = raws.every((v) => v < 1);
   const count = series.labels.length;
-  const barSize = count <= 7 ? "wide" : count <= 12 ? "mid" : count <= 16 ? "slim" : "thin";
+  // Custom ranges size their bars from the day count instead of a bucket class.
+  const barSize = isCustom
+    ? (series.scrollable ? "custom-scroll" : "custom-fit")
+    : count <= 7 ? "wide" : count <= 12 ? "mid" : count <= 16 ? "slim" : "thin";
   const selected = state.chart.selected;
 
   const bars = series.labels.map((label, i) => {
@@ -301,38 +308,44 @@ function buildChart() {
     const isSelected = i === selected;
     const isCurrent = i === series.highlightIndex;
     const dim = selected >= 0 && !isSelected;
+    const axisLabel = series.axis[i] || "";
+    const monthLabel = isCustom && series.axisStarts[i] && axisLabel;
     return `<div class="chart-col ${isSelected ? "selected" : ""} ${isCurrent ? "current" : ""} ${dim ? "dim" : ""}"
-        data-action="select-bar" data-index="${i}" title="${series.labels[i]} · ${formatBytes(raw)}">
+        data-action="select-bar" data-index="${i}" title="${label} · ${formatBytes(raw)}">
       <div class="bar-area">
         <div class="bar" style="height:${Math.round(visual * 100)}%;--bar-color:${isSelected ? "var(--secondary)" : color}"></div>
       </div>
+      <div class="col-label${monthLabel ? " month" : ""}">${axisLabel ? `<span>${axisLabel}</span>` : ""}</div>
     </div>`;
   }).join("");
 
-  const axis = series.axis.map(
-    (label, i) => `<div class="axis-slot">${label ? `<span>${label}</span>` : ""}</div>`
-  ).join("");
+  // A custom range scrubs by scrolling, so it has no ‹ › period steppers.
+  const titleBlock = `<div class="period-title">
+        <span class="period-name">${series.title}</span>
+        <span class="period-sub">${series.subtitle}</span>
+      </div>`;
+  const nav = isCustom
+    ? `<div class="period-nav bare">${titleBlock}</div>`
+    : `<div class="period-nav">
+      <button class="period-arrow" data-action="chart-prev" ${series.canBack ? "" : "disabled"} aria-label="Previous period">${ico("chevronLeft")}</button>
+      ${titleBlock}
+      <button class="period-arrow" data-action="chart-next" ${series.canForward ? "" : "disabled"} aria-label="Next period">${ico("chevronRight")}</button>
+    </div>`;
 
   return `<section class="card chart-card">
     <div class="home-filters">
       ${chartRangeSelector()}
       ${networkFilterSelector()}
     </div>
-    <div class="period-nav">
-      <button class="period-arrow" data-action="chart-prev" ${series.canBack ? "" : "disabled"} aria-label="Previous period">${ico("chevronLeft")}</button>
-      <div class="period-title">
-        <span class="period-name">${series.title}</span>
-        <span class="period-sub">${series.subtitle}</span>
-      </div>
-      <button class="period-arrow" data-action="chart-next" ${series.canForward ? "" : "disabled"} aria-label="Next period">${ico("chevronRight")}</button>
-    </div>
-    <div class="chart-swipe">
+    ${nav}
+    <div class="chart-swipe"${series.scrollable ? ' data-scroll="1"' : ""}>
       <div class="chart-max">${formatBytes(ceiling)}</div>
       <div class="chart-plot">
-        ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded</span></div>` : ""}
-        <div class="chart-bars ${barSize}">${bars}</div>
+        <div class="chart-viewport${series.scrollable ? " scrollable" : ""}">
+          <div class="chart-bars ${barSize}">${bars}</div>
+          ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded</span></div>` : ""}
+        </div>
         <div class="chart-baseline"></div>
-        <div class="chart-axis">${axis}</div>
       </div>
     </div>
   </section>`;
@@ -852,7 +865,7 @@ function customRangeDialog() {
   const endDate = state.chart.customEnd ? new Date(state.chart.customEnd) : today;
 
   openDialog(`<div class="dialog-title">Custom Date Range</div>
-    <div class="dialog-body">Pick the period to plot. The chart adapts its buckets automatically: up to 31 days is drawn per day, up to 120 days per week, and longer spans per month.</div>
+    <div class="dialog-body">Pick the period to plot. Every day gets its own bar: up to four months fits on one screen, and anything longer stays daily and scrolls sideways.</div>
     <div class="date-inputs">
       <label>From<input type="date" id="rangeStart" value="${isoDay(startDate)}" max="${isoDay(today)}"></label>
       <label>To<input type="date" id="rangeEnd" value="${isoDay(endDate)}" max="${isoDay(today)}"></label>
@@ -996,12 +1009,25 @@ function screenHTML() {
   }
 }
 
+/* Identifies "which chart is on screen", so scrolling isn't reset needlessly. */
+let lastChartSig = null;
+function chartSignature() {
+  const c = state.chart;
+  return `${c.range}|${c.customStart || ""}|${c.customEnd || ""}|${state.chartMetric}|${c.offset}`;
+}
+
 function render() {
   applyTheme();
 
   const scroller = $("#screen");
   const key = state.route || (state.onboardingDone ? state.tab : "onboarding");
   if (state.lastKey) state.scrollPos[state.lastKey] = scroller ? scroller.scrollTop : 0;
+
+  // A scrollable custom chart keeps its place when only the selection changes,
+  // and parks at the most recent day whenever the range itself changes.
+  const sig = chartSignature();
+  const vpBefore = $(".chart-viewport.scrollable");
+  const prevChartScroll = vpBefore && sig === lastChartSig ? vpBefore.scrollLeft : null;
 
   renderBottomNav();
   renderTopbar();
@@ -1016,7 +1042,12 @@ function render() {
   }
 
   const saved = state.scrollPos[key] || 0;
-  requestAnimationFrame(() => { if (scroller) scroller.scrollTop = saved; });
+  requestAnimationFrame(() => {
+    if (scroller) scroller.scrollTop = saved;
+    const vp = $(".chart-viewport.scrollable");
+    if (vp) vp.scrollLeft = prevChartScroll === null ? vp.scrollWidth : prevChartScroll;
+    lastChartSig = sig;
+  });
 
   renderOverlay();
   state.lastKey = key;
@@ -1350,7 +1381,8 @@ $("#scrim").addEventListener("click", closeDialog);
 
   const down = (e) => {
     const zone = e.target.closest && e.target.closest(".chart-swipe");
-    if (!zone) { start = null; return; }
+    // A scrollable custom chart owns horizontal drags — don't steal them.
+    if (!zone || zone.dataset.scroll === "1") { start = null; return; }
     const point = e.touches ? e.touches[0] : e;
     start = { x: point.clientX, y: point.clientY };
   };
