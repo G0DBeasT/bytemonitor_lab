@@ -1406,14 +1406,15 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 
 /* ---- widget: month as a contribution grid ---- */
 
-/* Light surface on purpose: the ramp only reads as "darker = more data"
-   against a pale background. */
+/* Styled after the real GitHub contributions widget: near-black surface,
+   rounded green cells, brighter green the more data that day used. */
 .widget-preview.hm {
-  background: #f7faff;
-  color: #0d1a30;
+  background: #0d1117;
+  color: #e6edf3;
+  border: 1px solid rgba(255, 255, 255, .07);
 }
 .widget-preview.hm::after { display: none; }
-.widget-preview.hm .wp-label { color: #61708c; }
+.widget-preview.hm .wp-label { color: rgba(230, 237, 243, .55); }
 
 .hm-head {
   display: flex;
@@ -1423,28 +1424,30 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 }
 .hm-figures { display: flex; flex-direction: column; gap: 1px; }
 .hm-total { font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
-.hm-month { font-size: 10px; font-weight: 800; color: #61708c; white-space: nowrap; }
+.hm-month { font-size: 10px; font-weight: 800; color: rgba(230, 237, 243, .55); white-space: nowrap; }
 
 .hm-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
+  gap: 6px;
+  padding: 2px 0 1px;
 }
 .hm-cell {
   aspect-ratio: 1 / 1;
-  border-radius: 3px;
+  border-radius: 26%;
   display: block;
 }
 .hm-cell.blank { background: transparent; }
-.hm-cell.l0 { background: #e5eaf3; }
-.hm-cell.l1 { background: #bfd7ff; }
-.hm-cell.l2 { background: #7ea9f2; }
-.hm-cell.l3 { background: #3a6ad4; }
-.hm-cell.l4 { background: #10327d; }
+/* GitHub's own five-step scale: empty, then four greens getting brighter. */
+.hm-cell.l0 { background: #1b2028; }
+.hm-cell.l1 { background: #0e4429; }
+.hm-cell.l2 { background: #006d32; }
+.hm-cell.l3 { background: #26a641; }
+.hm-cell.l4 { background: #39d353; }
 /* Days that haven't happened yet stay hollow rather than counting as zero. */
 .hm-cell.future {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px #dbe2ee;
+  box-shadow: inset 0 0 0 1.5px #232b36;
 }
 
 .hm-legend {
@@ -1454,14 +1457,14 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   gap: 3px;
   font-size: 8px;
   font-weight: 800;
-  color: #61708c;
+  color: rgba(230, 237, 243, .45);
 }
-.hm-legend i { width: 8px; height: 8px; border-radius: 2px; display: block; }
-.hm-legend i.l0 { background: #e5eaf3; }
-.hm-legend i.l1 { background: #bfd7ff; }
-.hm-legend i.l2 { background: #7ea9f2; }
-.hm-legend i.l3 { background: #3a6ad4; }
-.hm-legend i.l4 { background: #10327d; }
+.hm-legend i { width: 8px; height: 8px; border-radius: 2.5px; display: block; }
+.hm-legend i.l0 { background: #1b2028; }
+.hm-legend i.l1 { background: #0e4429; }
+.hm-legend i.l2 { background: #006d32; }
+.hm-legend i.l3 { background: #26a641; }
+.hm-legend i.l4 { background: #39d353; }
 
 /* ---------------- onboarding ---------------- */
 
