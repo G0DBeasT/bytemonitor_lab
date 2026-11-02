@@ -52,9 +52,6 @@ const state = {
     filtersOpen: true,
   },
   settings: {
-    monitoring: true,
-    resetTime: "12:00 AM",
-    resetDay: 1,
     language: "System Default",
     autoUpdate: true,
   },
@@ -643,7 +640,7 @@ function settingsRow({ icon, title, sub, action, sw, danger, attrs = "" }) {
   </div>`;
 }
 
-function settingsGroup(label, rows, index) {
+function settingsGroup(label, rows) {
   return `<div class="settings-group">
     <div class="section-label">${label}</div>
     <div class="card settings-card">${rows.join("")}</div>
@@ -653,21 +650,6 @@ function settingsGroup(label, rows, index) {
 function renderSettings() {
   const s = state.settings;
   const themeLabel = state.themeMode === "light" ? "Light" : state.themeMode === "dark" ? "Dark" : "System";
-
-  const general = settingsGroup("General", [
-    settingsRow({
-      icon: "data", title: "Enable Monitoring", sub: "Keep a live tally of your data usage",
-      action: "toggle-setting", sw: switchEl(s.monitoring, "toggle-setting", "sm"),
-    }),
-    settingsRow({
-      icon: "clock", title: "Reset Time", sub: `Time of day to start a new tracking cycle (${s.resetTime})`,
-      action: "dlg-reset-time",
-    }),
-    settingsRow({
-      icon: "calendar", title: "Monthly Reset Day", sub: `Billing cycle resets on day ${s.resetDay} of the month`,
-      action: "dlg-reset-day",
-    }),
-  ], 0);
 
   const appearanceRows = [
     settingsRow({ icon: "palette", title: "App Theme", sub: themeLabel, action: "dlg-theme" }),
@@ -688,14 +670,14 @@ function renderSettings() {
     }),
     settingsRow({ icon: "globe", title: "Language", sub: s.language, action: "dlg-language" })
   );
-  const appearance = settingsGroup("Appearance", appearanceRows, 1);
+  const appearance = settingsGroup("Appearance", appearanceRows);
 
   const widgets = settingsGroup("Home Widget", [
     settingsRow({
       icon: "widgets", title: "Homescreen widgets",
       sub: "Add usage widgets to your launcher", action: "open-widgets",
     }),
-  ], 2);
+  ]);
 
   const about = settingsGroup("About", [
     settingsRow({ icon: "description", title: "Privacy Policy", action: "dlg-privacy" }),
@@ -708,10 +690,10 @@ function renderSettings() {
     }),
     settingsRow({ icon: "sync", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
     settingsRow({ icon: "info", title: "Version", sub: "2.4.0 (42)", action: "dlg-version" }),
-  ], 3);
+  ]);
 
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
-    ${general}${appearance}${widgets}${about}
+    ${appearance}${widgets}${about}
     <div class="version-block">
       <div class="logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
       <div class="v">ByteMonitor 2.4.0</div>
@@ -773,7 +755,7 @@ function renderWidgetsRoute() {
         <div class="card r24" style="overflow:hidden">
           ${settingsRow({
             icon: "update", title: "Update Interval",
-            sub: "Frequency of background updates (when monitoring is disabled): 30 Minutes",
+            sub: "How often the widgets refresh: 30 Minutes",
             action: "dlg-widget-interval",
           })}
         </div>
@@ -950,20 +932,6 @@ const DIALOGS = {
       <div class="swatch-grid">${grid}</div>
       <div class="dialog-actions"><button data-action="close-dialog">Close</button></div>`);
   },
-  "dlg-reset-time": () => optionsDialog({
-    title: "Set Reset Time",
-    body: "Time of day to start a new tracking cycle.",
-    options: ["12:00 AM", "03:00 AM", "06:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"].map((t) => ({ label: t })),
-    selected: ["12:00 AM", "03:00 AM", "06:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"].indexOf(state.settings.resetTime),
-    action: "pick-reset-time",
-  }),
-  "dlg-reset-day": () => optionsDialog({
-    title: "Select Reset Day of Month",
-    body: "All monthly data usage will start counting from this day of the month.",
-    options: [1, 5, 10, 15, 20, 25, 28].map((d) => ({ label: `Day ${d}` })),
-    selected: [1, 5, 10, 15, 20, 25, 28].indexOf(state.settings.resetDay),
-    action: "pick-reset-day",
-  }),
   "dlg-language": () => optionsDialog({
     title: "Select Language",
     options: LANGUAGES.map((l) => ({ label: l })),
@@ -1267,8 +1235,7 @@ function handleAction(action, el) {
     case "toggle-setting": {
       const row = el.closest(".settings-row");
       const title = row ? row.querySelector(".row-title").textContent : "";
-      if (title.includes("Monitoring")) state.settings.monitoring = !state.settings.monitoring;
-      else if (title.includes("Material You")) state.materialYou = !state.materialYou;
+      if (title.includes("Material You")) state.materialYou = !state.materialYou;
       else if (title.includes("Amoled")) state.amoled = !state.amoled;
       else if (title.includes("Auto Update")) state.settings.autoUpdate = !state.settings.autoUpdate;
       render();
@@ -1276,7 +1243,7 @@ function handleAction(action, el) {
     }
 
     /* settings dialogs */
-    case "dlg-theme": case "dlg-accent": case "dlg-reset-time": case "dlg-reset-day":
+    case "dlg-theme": case "dlg-accent":
     case "dlg-language": case "dlg-traffic": case "dlg-privacy": case "dlg-terms": case "dlg-licenses":
     case "dlg-version": case "dlg-widget-interval":
       DIALOGS[action]();
@@ -1294,20 +1261,6 @@ function handleAction(action, el) {
       closeDialog();
       render();
       break;
-    case "pick-reset-time": {
-      const times = ["12:00 AM", "03:00 AM", "06:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"];
-      state.settings.resetTime = times[Number(el.dataset.index)];
-      closeDialog();
-      render();
-      break;
-    }
-    case "pick-reset-day": {
-      const days = [1, 5, 10, 15, 20, 25, 28];
-      state.settings.resetDay = days[Number(el.dataset.index)];
-      closeDialog();
-      render();
-      break;
-    }
     case "pick-language":
       state.settings.language = LANGUAGES[Number(el.dataset.index)];
       closeDialog();

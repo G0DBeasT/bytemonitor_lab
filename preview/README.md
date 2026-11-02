@@ -30,7 +30,7 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 | Onboarding / permissions wizard | `ui/screens/OnboardingScreen.kt` |
 | Home: network-activity chart at the top, period + network filters, download/upload · semi gauge · mobile/Wi-Fi row, app breakdown | `ui/screens/HomeScreen.kt`, `ui/components/WeekChart.kt` |
 | App Usage: filters, date navigation, summary, expandable per-app rows, system apps | `ui/screens/AppUsageScreen.kt` |
-| Settings: 5 groups, switches and pickers | `ui/screens/SettingsScreen.kt`, `ui/components/SettingsRows.kt` |
+| Settings: Appearance / Home Widget / About groups, switches and pickers | `ui/screens/SettingsScreen.kt`, `ui/components/SettingsRows.kt` |
 | Widget gallery (4 widget styles) | `ui/screens/WidgetsScreen.kt`, widget layouts |
 | Theme engine: Light / Dark / System, Material You, AMOLED, custom accent | `ui/theme/Theme.kt` |
 | Bottom navigation, top app bar, screen transitions, dialogs | `ui/screens/MainScreen.kt` |
@@ -71,8 +71,10 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 - **Usage** — toggle the filter icon in the app bar, change time and network
   filters, step through dates, expand an app row, open *System apps*.
 - **Settings** — change theme (System/Light/Dark), Material You, AMOLED,
-  accent color, language, reset time/day; open the widget gallery from
-  *Home Widget*; legal dialogs.
+  accent color, language; open the widget gallery from *Home Widget*; legal
+  dialogs. The General group is gone by design: monitoring is always on, the
+  month starts on the 1st and a new day begins at 12 AM, so there is nothing
+  to configure.
 - **Widgets** — Settings → *Home Widget* opens the full-screen widget gallery.
 
 ## Design tokens
