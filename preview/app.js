@@ -1371,6 +1371,38 @@ document.addEventListener("click", (e) => {
   handleAction(action, el);
 });
 
+/* ---------------- dropdown dismissal ---------------- */
+
+function anyMenuOpen() {
+  return !!(state.chart.menuOpen || state.chart.networkMenu ||
+            state.usage.timeMenu || state.usage.networkMenu);
+}
+
+/* Clears every open dropdown and reports whether anything was actually open. */
+function closeAllMenus() {
+  const wasOpen = anyMenuOpen();
+  state.chart.menuOpen = false;
+  state.chart.networkMenu = false;
+  state.usage.timeMenu = false;
+  state.usage.networkMenu = false;
+  return wasOpen;
+}
+
+/* A tap anywhere outside an open dropdown closes it. Registered after the
+   action handler so selecting a row still runs its own action first; the chip
+   wrappers are excluded so the toggle keeps working instead of closing and
+   immediately reopening. */
+document.addEventListener("click", (e) => {
+  if (!anyMenuOpen()) return;
+  if (e.target.closest && e.target.closest(".filter-chip-wrap, .chip-wrap")) return;
+  if (closeAllMenus()) render();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (closeAllMenus()) render();
+});
+
 $("#scrim").addEventListener("click", closeDialog);
 
 /* Horizontal swipe on the chart walks to the previous / next period. */
