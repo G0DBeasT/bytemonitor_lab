@@ -812,17 +812,13 @@ function widgetPreview(w, size) {
 
 function renderWidgetsRoute() {
   const cards = WIDGETS.map((w) => {
-    const size = w.defaultSize ? (state.widgetSizes[w.id] || w.defaultSize) : null;
-    const sizeLabel = w.defaultSize
-      ? `${size.replace("x", "×")} · ${w.kindLabel}`
-      : w.fixedSize;
-    const picker = w.defaultSize
-      ? `<div class="widget-sizes" role="group" aria-label="${w.title} size">${WIDGET_SIZES.map(
-          (sz) => `<button class="ws-chip ${sz.id === size ? "selected" : ""}"
-            data-action="set-widget-size" data-widget="${w.id}" data-size="${sz.id}"
-            aria-pressed="${sz.id === size}"><b>${sz.label}</b><i>${sz.hint}</i></button>`
-        ).join("")}</div>`
-      : "";
+    const size = state.widgetSizes[w.id] || w.defaultSize;
+    const sizeLabel = `${size.replace("x", "×")} · ${w.kindLabel}`;
+    const picker = `<div class="widget-sizes" role="group" aria-label="${w.title} size">${WIDGET_SIZES.map(
+      (sz) => `<button class="ws-chip ${sz.id === size ? "selected" : ""}"
+        data-action="set-widget-size" data-widget="${w.id}" data-size="${sz.id}"
+        aria-pressed="${sz.id === size}"><b>${sz.label}</b><i>${sz.hint}</i></button>`
+    ).join("")}</div>`;
 
     return `<div class="widget-card">
       <div class="widget-card-head">
