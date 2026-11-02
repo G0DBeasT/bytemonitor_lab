@@ -22,6 +22,7 @@ import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.UsageArchive
+import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -115,6 +116,13 @@ class NetworkMonitoringService : Service() {
         // Keep a permanent daily archive: the OS only remembers a few months, and the
         // chart falls back to whatever the archive still holds.
         serviceScope.launch(Dispatchers.IO) { UsageArchive.backfill(applicationContext) }
+
+        // Hour-by-hour per-app detail cannot be recovered later: the OS only keeps it
+        // for a few hours, so it is recorded as it happens.
+        serviceScope.launch(Dispatchers.IO) {
+            AppUsageArchive.catchUp(applicationContext)
+            AppUsageArchive.rollup(applicationContext)
+        }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -228,6 +236,7 @@ class NetworkMonitoringService : Service() {
             // Throttled inside the archive to one write a minute, and forced through
             // whenever the day rolls over.
             UsageArchive.recordToday(applicationContext, resetHour, resetMinute)
+            AppUsageArchive.onTick(applicationContext, resetHour, resetMinute)
         } catch (e: Exception) {
             e.printStackTrace()
         }

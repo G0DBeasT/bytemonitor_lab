@@ -122,6 +122,9 @@ object UsageArchive {
                     val row = queryDay(context, day, resetHour, resetMinute, dayEnd(day, resetHour, resetMinute))
                     if (row != null) {
                         fresh.add(row)
+                        // The same query that just gave us the day's totals can give
+                        // us its per-app split, so old days keep an app list too.
+                        AppUsageArchive.recordDay(context, day, resetHour, resetMinute)
                         gaps = 0
                     } else {
                         gaps++

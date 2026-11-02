@@ -18,6 +18,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.UsageArchive
+import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
@@ -318,7 +319,9 @@ class HomeViewModel(
                 manager = networkStatsManager,
                 start = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart,
                 end = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd,
-                metric = metric
+                metric = metric,
+                resetHour = resetHour,
+                resetMinute = resetMinute
             )
 
             withContext(Dispatchers.Main) {
@@ -843,7 +846,9 @@ class HomeViewModel(
         manager: NetworkStatsManager,
         start: Long,
         end: Long,
-        metric: ChartType
+        metric: ChartType,
+        resetHour: Int,
+        resetMinute: Int
     ): List<HomeAppUsage> {
         if (end <= start || end <= 0L) return emptyList()
 
@@ -852,8 +857,23 @@ class HomeViewModel(
         val cellDown = mutableMapOf<Int, Long>()
         val cellUp = mutableMapOf<Int, Long>()
 
-        collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end, wifiDown, wifiUp)
-        collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end, cellDown, cellUp)
+        // A bar from a past day is answered from the archive, so tapping 4 pm five
+        // months ago still lists apps the OS has long since forgotten. Today, and any
+        // window the archive cannot cover, stays a live query.
+        val archived = AppUsageArchive.appsForWindow(
+            applicationContext, start, end, resetHour, resetMinute, limit = 10
+        )
+        if (archived != null) {
+            archived.forEach { slice ->
+                if (slice.cellularRx > 0) cellDown[slice.uid] = (cellDown[slice.uid] ?: 0L) + slice.cellularRx
+                if (slice.cellularTx > 0) cellUp[slice.uid] = (cellUp[slice.uid] ?: 0L) + slice.cellularTx
+                if (slice.wifiRx > 0) wifiDown[slice.uid] = (wifiDown[slice.uid] ?: 0L) + slice.wifiRx
+                if (slice.wifiTx > 0) wifiUp[slice.uid] = (wifiUp[slice.uid] ?: 0L) + slice.wifiTx
+            }
+        } else {
+            collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end, wifiDown, wifiUp)
+            collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end, cellDown, cellUp)
+        }
 
         val uids = (wifiDown.keys + wifiUp.keys + cellDown.keys + cellUp.keys).toSet()
         if (uids.isEmpty()) return emptyList()
