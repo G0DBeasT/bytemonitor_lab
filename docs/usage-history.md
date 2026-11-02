@@ -89,11 +89,19 @@ the archive). Today is always live, so the current bar never lags a poll interva
 | What | Cadence | Where |
 | --- | --- | --- |
 | Query of the system counters | ~2 s (screen on) / 10 s (off) | `NetworkMonitoringService.startMonitoring()` |
-| Notification + widget push | every display tick | `updateDisplay()` |
+| Notification re-post | only when a figure actually changed (~2 s) | `updateDisplay()` |
+| Widget push | 5 s visible / 60 s screen off | `updateWidget()` |
 | In-app headline totals | follows the service, no extra query | `LiveUsage` |
+| Live bar of the chart | 5 s, only while the Home screen is visible | `HomeViewModel.refreshLiveTail()` |
+| Full chart rebuild | on interaction, period change, or a bucket rollover | `updateTotalUsage()` |
 | Live totals written to the archive | once a minute | `UsageArchive.recordToday()` |
 | Hour-by-hour per-app rows | once, when the hour closes | `AppUsageArchive.onTick()` |
 | Widget's scheduled refresh | 30 min (user setting) | `WIDGET_UPDATE_INTERVAL` |
+
+The cost of each is deliberately small: a chart tick reads **one** bucket (2 system
+queries) instead of rebuilding all 24, and stops entirely when the screen is not in
+front; a notification is only re-posted when a number moved; and the widget is pushed
+at human speed rather than at the poll rate.
 
 Two limits are worth stating plainly. First, the system collects network stats on its
 own repeating poll (`Settings.Global.NETSTATS_POLL_INTERVAL`, 2 s on stock Android),

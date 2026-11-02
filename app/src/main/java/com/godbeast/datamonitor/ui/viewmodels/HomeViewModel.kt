@@ -25,6 +25,8 @@ import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -96,6 +98,12 @@ class HomeViewModel(
 
     /** 0 = current period, -1 = previous one, … */
     var chartPeriodOffset by mutableIntStateOf(0)
+
+    /** The chart as last built, so one bar can be refreshed without rebuilding it. */
+    @Volatile private var lastChart: ChartData? = null
+    private var liveChartActive = false
+    private var liveTailIndex = -1
+    private var liveTickerJob: Job? = null
         private set
 
     // Totals of the current period (or of the selected bar).
@@ -195,6 +203,110 @@ class HomeViewModel(
                 dailyMobileUsageBytes = live.dailyMobile
                 dailyWifiUsageBytes = live.dailyWifi
             }
+        }
+    }
+
+    // --- live chart tail ------------------------------------------------------
+
+    /**
+     * How often the bar that is still growing is re-read. Five seconds is quick
+     * enough to watch a download move and slow enough that the whole app costs two
+     * queries per tick instead of the forty-eight a full rebuild needs.
+     */
+    private val liveTickMs = 5_000L
+
+    /** Called by the Home screen while it is actually on screen. */
+    fun setLiveChartActive(active: Boolean) {
+        liveChartActive = active
+        if (active) {
+            if (liveTickerJob?.isActive == true) return
+            liveTickerJob = viewModelScope.launch {
+                while (isActive) {
+                    delay(liveTickMs)
+                    if (liveChartActive) refreshLiveTail()
+                }
+            }
+        } else {
+            liveTickerJob?.cancel()
+            liveTickerJob = null
+        }
+    }
+
+    /**
+     * Refreshes only the bar that is still growing, instead of rebuilding the chart.
+     *
+     * A rebuild walks every bucket — 24 buckets times two transports for today — and
+     * would cost ~48 system queries each tick. This asks for the one open bucket, so
+     * a tick costs two. A finished period has nothing to add and returns immediately.
+     */
+    private suspend fun refreshLiveTail() {
+        val data = lastChart ?: return
+        if (data.starts.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        // The bar that is still growing is the last one whose window has begun —
+        // today's chart is pre-populated, so its last bucket is 11 pm, not now.
+        val index = data.starts.indexOfLast { it <= now }
+        if (index < 0) return
+
+        // The hour (or day) rolled over while this was on screen: the chart's shape,
+        // highlight and labels are all a bucket behind, so rebuild once.
+        if (index != liveTailIndex) {
+            liveTailIndex = index
+            updateTotalUsage()
+            return
+        }
+
+        val end = minOf(data.bucketEnd(index, now), now)
+        if (end < now - liveTickMs) return
+        val start = data.bucketStart(index)
+        if (end <= start) return
+
+        val manager = applicationContext.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
+            ?: return
+
+        val (cellular, wifi) = withContext(Dispatchers.IO) {
+            getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end) to
+                getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
+        }
+
+        // A full rebuild may have landed while those two queries were in flight; its
+        // chart is newer than ours, so drop this tick rather than overwrite it.
+        if (lastChart !== data) return
+
+        val mobile = cellular[0] + cellular[1]
+        val wifiTotal = wifi[0] + wifi[1]
+        if (mobile == data.mobileBytes[index] && wifiTotal == data.wifiBytes[index]) return
+
+        // Outgrown the axis: rebuild, so the bar stops clipping at the top.
+        if (mobile + wifiTotal > data.ceilingBytes) {
+            updateTotalUsage()
+            return
+        }
+
+        val ceiling = data.ceilingBytes.toDouble()
+        chartMobileData = chartMobileData.toMutableList().also {
+            if (index in it.indices) it[index] = (mobile / ceiling).toFloat().coerceIn(0f, 1f)
+        }
+        chartWifiData = chartWifiData.toMutableList().also {
+            if (index in it.indices) it[index] = (wifiTotal / ceiling).toFloat().coerceIn(0f, 1f)
+        }
+
+        lastChart = data.copy(
+            mobileBytes = data.mobileBytes.copyOf().also { it[index] = mobile },
+            wifiBytes = data.wifiBytes.copyOf().also { it[index] = wifiTotal },
+            downBytes = data.downBytes.copyOf().also { it[index] = cellular[0] + wifi[0] },
+            upBytes = data.upBytes.copyOf().also { it[index] = cellular[1] + wifi[1] }
+        )
+
+        // A selected live bar shows its own figure; keep that number moving too.
+        if (chartSelectedIndex == index) {
+            val totals = lastChart?.totalsFor(index, _selectedChartType.value) ?: return
+            periodDownBytes = totals.down
+            periodUpBytes = totals.up
+            periodWifiBytes = totals.wifi
+            periodMobileBytes = totals.mobile
+            periodTotalBytes = totals.total
         }
     }
 
@@ -341,6 +453,8 @@ class HomeViewModel(
                 resetMinute = resetMinute
             )
 
+            lastChart = chartData
+
             withContext(Dispatchers.Main) {
                 dailyUsage = formatDataUsage(dailyBytes)
                 dailyMobileUsage = formatDataUsage(mDaily)
@@ -419,7 +533,8 @@ class HomeViewModel(
         val mobileBytes: LongArray,
         val wifiBytes: LongArray,
         val downBytes: LongArray,
-        val upBytes: LongArray
+        val upBytes: LongArray,
+        val ceilingBytes: Long
     ) {
         fun bucketStart(index: Int): Long = starts.getOrElse(index) { windowStart }
 
@@ -853,7 +968,8 @@ class HomeViewModel(
             mobileBytes = mobileBytes,
             wifiBytes = wifiBytes,
             downBytes = downBytes,
-            upBytes = upBytes
+            upBytes = upBytes,
+            ceilingBytes = chartCeilingBytes.toLong()
         )
     }
 
