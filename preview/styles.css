@@ -48,6 +48,14 @@
   --gauge-dark: #0056d2;
   --gauge-track: rgba(26, 27, 30, .07);
 
+  /* Widget mocks follow the theme and the accent: light surfaces here,
+     dark ones in the dark scheme below. */
+  --widget-surface: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  --widget-ink: var(--on-surface);
+  --widget-ink-dim: color-mix(in srgb, var(--on-surface-variant) 85%, transparent);
+  --widget-line: color-mix(in srgb, var(--on-surface) 13%, transparent);
+  --widget-cell: color-mix(in srgb, var(--on-surface) 11%, var(--surface));
+
   --check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
 
   --nav-h: 66px;
@@ -94,6 +102,10 @@ html[data-theme="dark"] {
   --scrim: rgba(0, 0, 0, .6);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .25);
   --chart-track: rgba(227, 226, 230, .05);
+  --widget-surface: color-mix(in srgb, var(--primary) 10%, #141b24);
+  --widget-ink-dim: color-mix(in srgb, var(--on-surface) 58%, transparent);
+  --widget-line: color-mix(in srgb, var(--on-surface) 17%, transparent);
+  --widget-cell: color-mix(in srgb, var(--on-surface) 15%, #141b24);
   --gauge-light: #afc6ff;
   --gauge-dark: #4d7fe6;
   --gauge-track: rgba(255, 255, 255, .09);
@@ -1366,10 +1378,23 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 .sparkline { width: 100%; height: 30px; opacity: .95; }
 .widget-preview .wp-line svg { width: 13px; height: 13px; }
 
-/* ---- widget: today's usage as an hourly graph ---- */
+/* ---- widget mocks: both follow the light and dark schemes ---- */
 
 .widget-preview.wg,
-.widget-preview.hm { flex-direction: column; align-items: stretch; gap: 8px; }
+.widget-preview.hm {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  background: var(--widget-surface);
+  color: var(--widget-ink);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+}
+.widget-preview.wg::after,
+.widget-preview.hm::after { display: none; }
+.widget-preview.wg .wp-label,
+.widget-preview.hm .wp-label { color: var(--widget-ink-dim); }
+
+/* ---- widget: today's usage as an hourly graph ---- */
 
 .widget-preview.wg .wg-head {
   display: flex;
@@ -1390,8 +1415,7 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   min-width: 0;
   display: block;
   border-radius: 2px;
-  background: #fff;
-  opacity: .92;
+  background: var(--primary);
 }
 .wg-bars i.empty { opacity: 0; }
 
@@ -1401,20 +1425,10 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   font-size: 8px;
   font-weight: 800;
   letter-spacing: .3px;
-  color: rgba(255, 255, 255, .5);
+  color: var(--widget-ink-dim);
 }
 
 /* ---- widget: month as a contribution grid ---- */
-
-/* Styled after the real GitHub contributions widget: near-black surface,
-   rounded green cells, brighter green the more data that day used. */
-.widget-preview.hm {
-  background: #0d1117;
-  color: #e6edf3;
-  border: 1px solid rgba(255, 255, 255, .07);
-}
-.widget-preview.hm::after { display: none; }
-.widget-preview.hm .wp-label { color: rgba(230, 237, 243, .55); }
 
 .hm-head {
   display: flex;
@@ -1424,7 +1438,7 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 }
 .hm-figures { display: flex; flex-direction: column; gap: 1px; }
 .hm-total { font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
-.hm-month { font-size: 10px; font-weight: 800; color: rgba(230, 237, 243, .55); white-space: nowrap; }
+.hm-month { font-size: 10px; font-weight: 800; color: var(--widget-ink-dim); white-space: nowrap; }
 
 .hm-grid {
   display: grid;
@@ -1438,16 +1452,20 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   display: block;
 }
 .hm-cell.blank { background: transparent; }
-/* GitHub's own five-step scale: empty, then four greens getting brighter. */
-.hm-cell.l0 { background: #1b2028; }
-.hm-cell.l1 { background: #0e4429; }
-.hm-cell.l2 { background: #006d32; }
-.hm-cell.l3 { background: #26a641; }
-.hm-cell.l4 { background: #39d353; }
+
+/* Sequential blue ramp: the more data a day used, the more of the accent
+   colour its square carries. Light mode reads deeper, dark mode brighter —
+   both move away from the surface, which is the point. */
+.hm-cell.l0 { background: var(--widget-cell); }
+.hm-cell.l1 { background: color-mix(in srgb, var(--primary) 24%, var(--widget-cell)); }
+.hm-cell.l2 { background: color-mix(in srgb, var(--primary) 48%, var(--widget-cell)); }
+.hm-cell.l3 { background: color-mix(in srgb, var(--primary) 74%, var(--widget-cell)); }
+.hm-cell.l4 { background: var(--primary); }
+
 /* Days that haven't happened yet stay hollow rather than counting as zero. */
 .hm-cell.future {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px #232b36;
+  box-shadow: inset 0 0 0 1.5px var(--widget-cell);
 }
 
 .hm-legend {
@@ -1457,14 +1475,14 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   gap: 3px;
   font-size: 8px;
   font-weight: 800;
-  color: rgba(230, 237, 243, .45);
+  color: var(--widget-ink-dim);
 }
 .hm-legend i { width: 8px; height: 8px; border-radius: 2.5px; display: block; }
-.hm-legend i.l0 { background: #1b2028; }
-.hm-legend i.l1 { background: #0e4429; }
-.hm-legend i.l2 { background: #006d32; }
-.hm-legend i.l3 { background: #26a641; }
-.hm-legend i.l4 { background: #39d353; }
+.hm-legend i.l0 { background: var(--widget-cell); }
+.hm-legend i.l1 { background: color-mix(in srgb, var(--primary) 24%, var(--widget-cell)); }
+.hm-legend i.l2 { background: color-mix(in srgb, var(--primary) 48%, var(--widget-cell)); }
+.hm-legend i.l3 { background: color-mix(in srgb, var(--primary) 74%, var(--widget-cell)); }
+.hm-legend i.l4 { background: var(--primary); }
 
 /* ---------------- onboarding ---------------- */
 

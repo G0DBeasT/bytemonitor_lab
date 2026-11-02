@@ -78,11 +78,15 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 - **Widgets** — Settings → *Home Widget* opens the full-screen widget gallery:
   - **Daily Usage Widget** draws today as a bar per hour, scaled to the busiest
     hour, with hours still to come left empty.
-  - **Monthly Usage Widget** is a GitHub-style contributions grid: a near-black
-    card of rounded squares, one per day of the month, weeks lined up under
-    their weekday. The square turns a brighter green the more data that day
-    used, empty days sit at a dark grey, and days yet to come are hollow. A
-    Less → More legend spells out the ramp.
+  - **Monthly Usage Widget** is a GitHub-style contributions grid: rounded
+    squares, one per day of the month, weeks lined up under their weekday. The
+    square carries more of the accent blue the more data that day used, and
+    days yet to come are hollow. A Less → More legend spells out the ramp.
+
+  Both widgets are theme-aware — they read their surface, ink and ramp from the
+  same `--primary` / `--surface` / `--on-surface` tokens as the rest of the UI,
+  so they follow light, dark, AMOLED, Material You and any custom accent
+  instead of hard-coding colours.
   - **Today's Data Widget** stays a 2×2 ring.
 
 ## Design tokens
