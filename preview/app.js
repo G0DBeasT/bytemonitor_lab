@@ -57,6 +57,8 @@ const state = {
   },
   dialogPick: null,
   dialogData: 0,
+  /* Launcher size picked per widget; defaults come from WIDGETS. */
+  widgetSizes: {},
   scrollPos: {},
   lastKey: null,
   toastTimer: null,
@@ -704,33 +706,41 @@ function renderSettings() {
 
 /* ---------------- widgets route ---------------- */
 
-/* Daily usage as a real graph: one bar per hour of today, future hours empty. */
-function widgetDayGraph(w) {
+/* Daily usage as a real graph: one bar per hour of today, future hours empty.
+   `size` is the launcher cell size the user picked, and drives how much of the
+   widget is drawn — a 2×2 drops the axis, a 4×4 adds a peak readout. */
+function widgetDayGraph(w, size) {
+  const compact = size === "2x2";
   const series = chartSeries("TODAY", null, null, 0);
   const vals = series.values.map((v) => v.mobile + v.wifi);
   const max = Math.max(...vals, 1);
   const total = vals.reduce((a, b) => a + b, 0);
+  const peak = vals.indexOf(max);
   const bars = vals.map((v, i) => {
     const h = v > 0 ? Math.max(6, Math.round((v / max) * 100)) : 0;
     return `<i class="${v > 0 ? "" : "empty"}" style="height:${h}%" title="${series.labels[i]} · ${formatBytes(v)}"></i>`;
   }).join("");
 
-  return `<div class="widget-preview wg">
+  return `<div class="widget-preview wg size-${size}">
     <div class="wg-head">
       <span class="wp-label">${w.label}</span>
       <span class="wg-total">${formatBytes(total)}</span>
     </div>
     <div class="wg-bars">${bars}</div>
-    <div class="wg-axis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>
+    ${compact ? "" : `<div class="wg-axis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>`}
+    ${size === "4x4" ? `<div class="wg-foot">Peak ${series.labels[peak]} · ${formatBytes(max)}</div>` : ""}
   </div>`;
 }
 
-/* Month as a contribution grid: one square per day, darker = more data. */
-function widgetHeatmap(w) {
+/* Month as a contribution grid: one square per day, darker/brighter in the
+   accent colour as that day's usage grows. A 2×2 keeps only the squares. */
+function widgetHeatmap(w, size) {
+  const compact = size === "2x2";
   const series = chartSeries("MONTH", null, null, 0);
   const vals = series.values.map((v) => v.mobile + v.wifi);
   const max = Math.max(...vals, 1);
   const total = vals.reduce((a, b) => a + b, 0);
+  const peak = vals.indexOf(max);
   const now = new Date();
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const first = series.dates[0];
@@ -746,16 +756,19 @@ function widgetHeatmap(w) {
     cells.push(`<span class="hm-cell l${level}${future ? " future" : ""}" title="${stamp} · ${formatBytes(v)}"></span>`);
   });
 
-  return `<div class="widget-preview hm">
+  const peakDate = series.dates[peak].toLocaleDateString("en-US", { day: "numeric", month: "short" });
+
+  return `<div class="widget-preview hm size-${size}">
     <div class="hm-head">
       <div class="hm-figures">
         <span class="wp-label">${w.label}</span>
         <span class="hm-total">${formatBytes(total)}</span>
       </div>
-      <span class="hm-month">${first.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span>
+      ${compact ? "" : `<span class="hm-month">${first.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span>`}
     </div>
     <div class="hm-grid">${cells.join("")}</div>
-    <div class="hm-legend"><span>Less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span></div>
+    ${compact ? "" : `<div class="hm-legend"><span>Less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span></div>`}
+    ${size === "4x4" ? `<div class="hm-foot">Busiest ${peakDate} · ${formatBytes(max)}</div>` : ""}
   </div>`;
 }
 
@@ -769,23 +782,38 @@ function widgetRing(w) {
   </div>`;
 }
 
-function widgetPreview(w) {
-  if (w.kind === "day-graph") return widgetDayGraph(w);
-  if (w.kind === "heatmap") return widgetHeatmap(w);
+function widgetPreview(w, size) {
+  if (w.kind === "day-graph") return widgetDayGraph(w, size);
+  if (w.kind === "heatmap") return widgetHeatmap(w, size);
   return widgetRing(w);
 }
 
 function renderWidgetsRoute() {
-  const cards = WIDGETS.map((w) => `<div class="widget-card">
-    <div class="widget-card-head">
-      <div>
-        <div class="wname">${w.title}</div>
-        <div class="wsize">${w.size}</div>
+  const cards = WIDGETS.map((w) => {
+    const size = w.defaultSize ? (state.widgetSizes[w.id] || w.defaultSize) : null;
+    const sizeLabel = w.defaultSize
+      ? `${size.replace("x", "×")} · ${w.kindLabel}`
+      : w.fixedSize;
+    const picker = w.defaultSize
+      ? `<div class="widget-sizes" role="group" aria-label="${w.title} size">${WIDGET_SIZES.map(
+          (sz) => `<button class="ws-chip ${sz.id === size ? "selected" : ""}"
+            data-action="set-widget-size" data-widget="${w.id}" data-size="${sz.id}"
+            aria-pressed="${sz.id === size}"><b>${sz.label}</b><i>${sz.hint}</i></button>`
+        ).join("")}</div>`
+      : "";
+
+    return `<div class="widget-card">
+      <div class="widget-card-head">
+        <div>
+          <div class="wname">${w.title}</div>
+          <div class="wsize">${sizeLabel}</div>
+        </div>
+        <button class="add-widget-btn" data-action="add-widget" data-widget="${w.title}">Add</button>
       </div>
-      <button class="add-widget-btn" data-action="add-widget" data-widget="${w.title}">Add</button>
-    </div>
-    ${widgetPreview(w)}
-  </div>`).join("");
+      ${picker}
+      ${widgetPreview(w, size)}
+    </div>`;
+  }).join("");
 
   return `<div class="route-topbar">
       ${iconBtn("arrowBack", "close-route", { title: "Navigate back" })}
@@ -1326,6 +1354,10 @@ function handleAction(action, el) {
       break;
 
     /* routes */
+    case "set-widget-size":
+      state.widgetSizes[el.dataset.widget] = el.dataset.size;
+      render();
+      break;
     case "open-widgets":
       state.route = "widgets";
       render();

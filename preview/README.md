@@ -87,6 +87,12 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
   same `--primary` / `--surface` / `--on-surface` tokens as the rest of the UI,
   so they follow light, dark, AMOLED, Material You and any custom accent
   instead of hard-coding colours.
+  - **Resizable**: each graph widget opens at its default 4×2 and has a
+    2×2 / 4×2 / 4×4 picker, mirroring the launcher. The layout re-formats per
+    size rather than stretching: 2×2 halves the width and drops the hour axis
+    (day graph) or the month caption and legend (heatmap), 4×4 adds a peak /
+    busiest-day readout, and every size is checked in both themes. Sizes are
+    held per widget, so changing one leaves the other alone.
   - **Today's Data Widget** stays a 2×2 ring.
 
 ## Design tokens

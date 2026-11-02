@@ -144,10 +144,20 @@ const SYSTEM_APPS = [
 
 /* ---------- Widget gallery ---------- */
 
+/* Sizes a widget can be dragged to on the launcher. */
+const WIDGET_SIZES = [
+  { id: "2x2", label: "2×2", hint: "Compact" },
+  { id: "4x2", label: "4×2", hint: "Default" },
+  { id: "4x4", label: "4×4", hint: "Tall" },
+];
+
 const WIDGETS = [
-  { id: "daily_usage", title: "Daily Usage Widget", size: "4×2 · Day graph", kind: "day-graph", label: "TODAY'S USAGE" },
-  { id: "monthly_usage", title: "Monthly Usage Widget", size: "4×2 · Month heatmap", kind: "heatmap", label: "THIS MONTH" },
-  { id: "today_data", title: "Today's Data Widget", size: "2×2 Ring", kind: "ring", label: "TODAY'S DATA", value: "1.31 GB", ringPct: 100 },
+  { id: "daily_usage", title: "Daily Usage Widget", kind: "day-graph", kindLabel: "Day graph",
+    label: "TODAY'S USAGE", defaultSize: "4x2" },
+  { id: "monthly_usage", title: "Monthly Usage Widget", kind: "heatmap", kindLabel: "Month heatmap",
+    label: "THIS MONTH", defaultSize: "4x2" },
+  { id: "today_data", title: "Today's Data Widget", kind: "ring", label: "TODAY'S DATA",
+    value: "1.31 GB", ringPct: 100, fixedSize: "2×2 Ring" },
 ];
 
 /* ---------- Accent palette ---------- */
