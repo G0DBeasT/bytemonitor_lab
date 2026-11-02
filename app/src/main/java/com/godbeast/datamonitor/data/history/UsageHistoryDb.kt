@@ -179,11 +179,6 @@ class UsageHistoryDb private constructor(context: Context) :
         return null
     }
 
-    fun hasTotalsFor(day: Long): Boolean {
-        readableDatabase.rawQuery("SELECT 1 FROM $TABLE_TOTALS WHERE day = ? LIMIT 1", arrayOf(day.toString()))
-            .use { return it.moveToFirst() }
-    }
-
     // --- per-app hourly tier -------------------------------------------------
 
     fun upsertAppHours(day: Long, uid: Int, hours: ByteArray) {
@@ -213,11 +208,6 @@ class UsageHistoryDb private constructor(context: Context) :
             }
         }
         return rows
-    }
-
-    fun hasAppHoursFor(day: Long): Boolean {
-        readableDatabase.rawQuery("SELECT 1 FROM $TABLE_APP_HOUR WHERE day = ? LIMIT 1", arrayOf(day.toString()))
-            .use { return it.moveToFirst() }
     }
 
     fun deleteAppHoursBefore(day: Long) {

@@ -161,23 +161,28 @@ object AppUsageArchive {
 
     private fun recordSlot(context: Context, day: LocalDate, hour: Int, resetHour: Int, resetMinute: Int) {
         if (hour !in 0..23) return
-        val start = UsageArchive.dayStart(day, resetHour, resetMinute) + hour * HOUR_MS
-        val end = start + HOUR_MS - 1
-        if (end > System.currentTimeMillis()) return
+        try {
+            val start = UsageArchive.dayStart(day, resetHour, resetMinute) + hour * HOUR_MS
+            val end = start + HOUR_MS - 1
+            if (end > System.currentTimeMillis()) return
 
-        val perUid = collectPerUid(context, start, end) ?: return
-        if (perUid.isEmpty()) return
+            val perUid = collectPerUid(context, start, end) ?: return
+            if (perUid.isEmpty()) return
 
-        val db = UsageHistoryDb.get(context)
-        val epochDay = day.toEpochDay()
-        val existing = db.readAppHours(epochDay).associateBy { it.uid }
-        val now = System.currentTimeMillis()
+            val db = UsageHistoryDb.get(context)
+            val epochDay = day.toEpochDay()
+            val existing = db.readAppHours(epochDay).associateBy { it.uid }
+            val now = System.currentTimeMillis()
 
-        perUid.forEach { (uid, split) ->
-            val hours = existing[uid]?.let { HourBlob.decode(it.hours) } ?: HashMap()
-            hours[hour] = split
-            db.upsertAppHours(epochDay, uid, HourBlob.encode(hours))
-            rememberUid(context, db, uid, now)
+            perUid.forEach { (uid, split) ->
+                val hours = existing[uid]?.let { HourBlob.decode(it.hours) } ?: HashMap()
+                hours[hour] = split
+                db.upsertAppHours(epochDay, uid, HourBlob.encode(hours))
+                rememberUid(context, db, uid, now)
+            }
+        } catch (e: Exception) {
+            // One bad write must not take the recorder - or the service - down.
+            Log.w("AppUsageArchive", "recordSlot failed", e)
         }
     }
 
@@ -324,7 +329,11 @@ object AppUsageArchive {
         // Older days live in the rolled-up tier; its day-level rows are all that
         // survived the rollup, so they answer a whole-day window and nothing finer.
         if (onlyHour == null) {
+            val hourlyDays = db.appHourDays(first.toEpochDay(), last.toEpochDay()).toHashSet()
             db.readAppDays(first.toEpochDay(), last.toEpochDay()).forEach { row ->
+                // A day can hold rows in both tiers once a backfill has run; count it
+                // from the hourly tier only, or it would be added twice.
+                if (row.day in hourlyDays) return@forEach
                 val entry = acc.getOrPut(row.uid) { LongArray(4) }
                 entry[0] += row.cellularRx
                 entry[1] += row.cellularTx
@@ -356,6 +365,10 @@ object AppUsageArchive {
         val slotEnd = dayStart + (hour + 1) * HOUR_MS - 1
         return if (endMillis >= slotEnd) hour else null
     }
+
+    /** uid → package as recorded when the data was captured. */
+    fun knownPackages(context: Context): Map<Int, String> =
+        UsageHistoryDb.get(context).knownUids()
 
     // --- day boundaries ------------------------------------------------------
 

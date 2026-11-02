@@ -98,13 +98,13 @@ class HomeViewModel(
 
     /** 0 = current period, -1 = previous one, … */
     var chartPeriodOffset by mutableIntStateOf(0)
+        private set
 
     /** The chart as last built, so one bar can be refreshed without rebuilding it. */
     @Volatile private var lastChart: ChartData? = null
     private var liveChartActive = false
     private var liveTailIndex = -1
     private var liveTickerJob: Job? = null
-        private set
 
     // Totals of the current period (or of the selected bar).
     var periodDownBytes by mutableLongStateOf(0L)
@@ -482,6 +482,10 @@ class HomeViewModel(
                 chartTitle = chartData.title
                 chartSubtitle = chartData.subtitle
                 chartSelectedIndex = index
+
+                // The bar that is growing is already known, so the first live tick
+                // patches it instead of triggering a redundant rebuild.
+                liveTailIndex = chartData.starts.indexOfLast { it <= currentTime }
 
                 periodDownBytes = totals.down
                 periodUpBytes = totals.up
@@ -1012,6 +1016,13 @@ class HomeViewModel(
         if (uids.isEmpty()) return emptyList()
 
         val packageManager = applicationContext.packageManager
+        // For an archived day, the archive's uid → package map is the better authority:
+        // PackageManager no longer knows who held a uid if the app has been removed.
+        val archivedPackages = if (archived != null) {
+            AppUsageArchive.knownPackages(applicationContext)
+        } else {
+            emptyMap()
+        }
         val rows = mutableListOf<HomeAppUsage>()
 
         uids.forEach { uid ->
@@ -1029,7 +1040,7 @@ class HomeViewModel(
             }
             if (total <= 0L) return@forEach
 
-            val resolved = resolveAppInfo(uid, packageManager)
+            val resolved = resolveAppInfo(uid, packageManager, archivedPackages)
             rows.add(
                 HomeAppUsage(
                     packageName = resolved.first,
@@ -1071,7 +1082,8 @@ class HomeViewModel(
 
     private fun resolveAppInfo(
         uid: Int,
-        packageManager: PackageManager
+        packageManager: PackageManager,
+        archivedPackages: Map<Int, String> = emptyMap()
     ): Triple<String, String, ImageBitmap?> {
         if (uid <= 0) {
             val label = applicationContext.getString(R.string.label_system_processes)
@@ -1079,19 +1091,29 @@ class HomeViewModel(
         }
         return try {
             val pkg = packageManager.getPackagesForUid(uid)?.firstOrNull()
+                ?: archivedPackages[uid]
             if (pkg == null) {
                 Triple("uid_$uid", "UID $uid", null)
             } else {
-                val info = packageManager.getApplicationInfo(pkg, 0)
-                val name = packageManager.getApplicationLabel(info).toString()
-                val icon = try {
-                    packageManager.getApplicationIcon(info)
-                        .toBitmap(width = 72, height = 72)
-                        .asImageBitmap()
+                val info = try {
+                    packageManager.getApplicationInfo(pkg, 0)
                 } catch (_: Exception) {
                     null
                 }
-                Triple(pkg, name, icon)
+                if (info == null) {
+                    // Uninstalled since: the package name is all the archive kept.
+                    Triple(pkg, pkg, null)
+                } else {
+                    val name = packageManager.getApplicationLabel(info).toString()
+                    val icon = try {
+                        packageManager.getApplicationIcon(info)
+                            .toBitmap(width = 72, height = 72)
+                            .asImageBitmap()
+                    } catch (_: Exception) {
+                        null
+                    }
+                    Triple(pkg, name, icon)
+                }
             }
         } catch (_: Exception) {
             Triple("uid_$uid", "UID $uid", null)
