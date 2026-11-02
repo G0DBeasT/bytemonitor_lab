@@ -31,7 +31,7 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
 | Home: network-activity chart at the top, period + network filters, download/upload · semi gauge · mobile/Wi-Fi row, app breakdown | `ui/screens/HomeScreen.kt`, `ui/components/WeekChart.kt` |
 | App Usage: filters, date navigation, summary, expandable per-app rows, system apps | `ui/screens/AppUsageScreen.kt` |
 | Settings: Appearance / Home Widget / About groups, switches and pickers | `ui/screens/SettingsScreen.kt`, `ui/components/SettingsRows.kt` |
-| Widget gallery: hourly day graph, month contribution heatmap, 2×2 ring | `ui/screens/WidgetsScreen.kt`, widget layouts |
+| Widget gallery: hourly day graph + month contribution heatmap | `ui/screens/WidgetsScreen.kt`, widget layouts |
 | Theme engine: Light / Dark / System, Material You, AMOLED, custom accent | `ui/theme/Theme.kt` |
 | Bottom navigation, top app bar, screen transitions, dialogs | `ui/screens/MainScreen.kt` |
 
@@ -82,6 +82,11 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
     squares, one per day of the month, weeks lined up under their weekday. The
     square carries more of the accent blue the more data that day used, and
     days yet to come are hollow. A Less → More legend spells out the ramp.
+    Shades are ranked *against the month* rather than scaled by the month's
+    peak, so the four steps stay distinct from the first day of the month (a
+    ratio scale left a two-day month sitting entirely on the darkest step) and
+    heavier days always land on a heavier step. Days within ~1 % of each other
+    share a step rather than inventing a difference.
 
   Both widgets are theme-aware — they read their surface, ink and ramp from the
   same `--primary` / `--surface` / `--on-surface` tokens as the rest of the UI,
@@ -93,7 +98,6 @@ No build step, no dependencies — just `index.html`, `styles.css`, `app.js`,
     (day graph) or the month caption and legend (heatmap), 4×4 adds a peak /
     busiest-day readout, and every size is checked in both themes. Sizes are
     held per widget, so changing one leaves the other alone.
-  - **Today's Data Widget** stays a 2×2 ring.
 
 ## Design tokens
 

@@ -732,6 +732,39 @@ function widgetDayGraph(w, size) {
   </div>`;
 }
 
+/* Shades are ranked against the month itself, the way GitHub ranks
+   contributions: each day with data is placed on the ramp by how it compares
+   with the other days. Scaling by "value / month max" instead collapses a young
+   month onto a single shade — with two days of 822 MB and 926 MB both landed on
+   the darkest step — so the ramp looked broken until the month filled up.
+   Days with identical usage deliberately share a shade. */
+function heatLevels(vals) {
+  const levels = vals.map(() => 0);
+  const active = vals.map((v, i) => i).filter((i) => vals[i] > 0);
+  const n = active.length;
+  if (!n) return levels;
+  if (n === 1) {
+    // One day of data: it is the busiest day by definition.
+    levels[active[0]] = 4;
+    return levels;
+  }
+
+  // Two significant digits before ranking, so two days a megabyte apart share a
+  // shade instead of inventing a difference the grid cannot honestly show.
+  const key = vals.map((v) => (v > 0 ? Number(v.toPrecision(2)) : 0));
+  const order = [...active].sort((a, b) => key[a] - key[b]);
+  let i = 0;
+  while (i < n) {
+    let j = i;
+    while (j + 1 < n && key[order[j + 1]] === key[order[i]]) j++;
+    const rank = ((i + j) / 2) / (n - 1);
+    const level = 1 + Math.min(3, Math.floor(rank * 3.999));
+    for (let k = i; k <= j; k++) levels[order[k]] = level;
+    i = j + 1;
+  }
+  return levels;
+}
+
 /* Month as a contribution grid: one square per day, darker/brighter in the
    accent colour as that day's usage grows. A 2×2 keeps only the squares. */
 function widgetHeatmap(w, size) {
@@ -746,14 +779,14 @@ function widgetHeatmap(w, size) {
   const first = series.dates[0];
 
   // Squares line up under their weekday, so day 1 sits in the right column.
+  const levels = heatLevels(vals);
   const cells = [];
   for (let i = 0; i < first.getDay(); i++) cells.push('<span class="hm-cell blank"></span>');
   series.dates.forEach((d, i) => {
     const v = vals[i];
     const future = d.getTime() > midnight.getTime();
-    const level = v <= 0 ? 0 : 1 + Math.min(3, Math.floor((v / max) * 3.999));
     const stamp = d.toLocaleDateString("en-US", { day: "numeric", month: "short" });
-    cells.push(`<span class="hm-cell l${level}${future ? " future" : ""}" title="${stamp} · ${formatBytes(v)}"></span>`);
+    cells.push(`<span class="hm-cell l${levels[i]}${future ? " future" : ""}" title="${stamp} · ${formatBytes(v)}"></span>`);
   });
 
   const peakDate = series.dates[peak].toLocaleDateString("en-US", { day: "numeric", month: "short" });
@@ -772,20 +805,9 @@ function widgetHeatmap(w, size) {
   </div>`;
 }
 
-function widgetRing(w) {
-  return `<div class="widget-preview">
-    <div class="ring" style="background:conic-gradient(#8ce0a8 0 ${w.ringPct}%, rgba(255,255,255,.18) ${w.ringPct}% 100%)"><div>${w.ringPct}%</div></div>
-    <div>
-      <div class="wp-label">${w.label}</div>
-      <div class="wp-value">${w.value}</div>
-    </div>
-  </div>`;
-}
-
 function widgetPreview(w, size) {
   if (w.kind === "day-graph") return widgetDayGraph(w, size);
-  if (w.kind === "heatmap") return widgetHeatmap(w, size);
-  return widgetRing(w);
+  return widgetHeatmap(w, size);
 }
 
 function renderWidgetsRoute() {

@@ -156,8 +156,6 @@ const WIDGETS = [
     label: "TODAY'S USAGE", defaultSize: "4x2" },
   { id: "monthly_usage", title: "Monthly Usage Widget", kind: "heatmap", kindLabel: "Month heatmap",
     label: "THIS MONTH", defaultSize: "4x2" },
-  { id: "today_data", title: "Today's Data Widget", kind: "ring", label: "TODAY'S DATA",
-    value: "1.31 GB", ringPct: 100, fixedSize: "2×2 Ring" },
 ];
 
 /* ---------- Accent palette ---------- */
