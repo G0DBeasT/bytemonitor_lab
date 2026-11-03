@@ -21,9 +21,6 @@ import androidx.core.app.NotificationCompat
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.data.LiveUsage
-import com.godbeast.datamonitor.data.history.UsageArchive
-import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -59,8 +56,6 @@ class NetworkMonitoringService : Service() {
     private var cachedMonthlyWifiUsage: Long = 0
     private var cachedMonthlyMobileUsage: Long = 0
     private var lastUsageQueryTime: Long = 0
-    private var lastDisplayKey: String = ""
-    private var lastWidgetPushAt: Long = 0
 
     private val serviceJob = Job()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
@@ -115,17 +110,6 @@ class NetworkMonitoringService : Service() {
         serviceScope.launch { repository.resetTimeMinute.collect { resetMinute = it } }
         serviceScope.launch { repository.monthlyResetDay.collect { monthlyResetDay = it } }
         serviceScope.launch { repository.widgetUsageType.collect { widgetUsageType = it } }
-
-        // Keep a permanent daily archive: the OS only remembers a few months, and the
-        // chart falls back to whatever the archive still holds.
-        serviceScope.launch(Dispatchers.IO) { UsageArchive.backfill(applicationContext) }
-
-        // Hour-by-hour per-app detail cannot be recovered later: the OS only keeps it
-        // for a few hours, so it is recorded as it happens.
-        serviceScope.launch(Dispatchers.IO) {
-            AppUsageArchive.catchUp(applicationContext)
-            AppUsageArchive.rollup(applicationContext)
-        }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -235,19 +219,6 @@ class NetworkMonitoringService : Service() {
             cachedMonthlyMobileUsage = getSumUsage(NetworkCapabilities.TRANSPORT_CELLULAR, "monthly")
 
             lastUsageQueryTime = System.currentTimeMillis()
-
-            // The screens tick off these values instead of re-querying the system.
-            LiveUsage.publish(
-                dailyMobile = cachedMobileUsage,
-                dailyWifi = cachedWifiUsage,
-                monthlyMobile = cachedMonthlyMobileUsage,
-                monthlyWifi = cachedMonthlyWifiUsage
-            )
-
-            // Throttled inside the archive to one write a minute, and forced through
-            // whenever the day rolls over.
-            UsageArchive.recordToday(applicationContext, resetHour, resetMinute)
-            AppUsageArchive.onTick(applicationContext, resetHour, resetMinute)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -265,23 +236,18 @@ class NetworkMonitoringService : Service() {
 
     private suspend fun updateDisplay() {
         statsMutex.withLock {
-            // Only re-post when a figure actually moved: rebuilding RemoteViews and
-            // notifying once a second with identical numbers is pure battery cost.
-            val key = "$cachedWifiUsage|$cachedMobileUsage|$cachedMonthlyWifiUsage|$cachedMonthlyMobileUsage"
-            val changed = key != lastDisplayKey
+            val notification = createNotification(buildNotificationLayout())
 
             if (!isForeground) {
                 try {
-                    safeStartForeground(createNotification(buildNotificationLayout()))
+                    safeStartForeground(notification)
                     isForeground = true
-                    lastDisplayKey = key
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
-            } else if (changed) {
+            } else {
                 val manager = getSystemService(NotificationManager::class.java)
-                manager.safeNotify(NOTIFICATION_ID, createNotification(buildNotificationLayout()))
-                lastDisplayKey = key
+                manager.safeNotify(NOTIFICATION_ID, notification)
             }
 
             updateWidget()
@@ -289,13 +255,6 @@ class NetworkMonitoringService : Service() {
     }
 
     private fun updateWidget() {
-        // Launchers coalesce widget updates anyway; pushing every second only wakes
-        // the widget's process for nothing. 5 s visible, 60 s with the screen off.
-        val now = System.currentTimeMillis()
-        val minGap = if (isScreenOn) 5_000L else 60_000L
-        if (now - lastWidgetPushAt < minGap) return
-        lastWidgetPushAt = now
-
         val dailyUsage = cachedWifiUsage + cachedMobileUsage
         val monthlyUsage = cachedMonthlyWifiUsage + cachedMonthlyMobileUsage
 

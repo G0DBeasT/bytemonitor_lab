@@ -79,25 +79,10 @@ fun HomeScreen(
 
     var showCustomRangeDialog by remember { mutableStateOf(false) }
 
-    // Keep the last bar of the chart live while this screen is actually visible, and
-    // stop the ticker the moment it leaves — nothing should poll from the background.
-    DisposableEffect(viewModel) {
-        viewModel.setLiveChartActive(true)
-        onDispose { viewModel.setLiveChartActive(false) }
-    }
-
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                // Backgrounded: stop the chart ticker. Nothing should poll when the
-                // screen is not in front of the user.
-                viewModel.setLiveChartActive(false)
-            }
-
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.setLiveChartActive(true)
-
                 val currentHasAccess = PermissionHelper.hasUsageAccess(context)
                 if (currentHasAccess != hasUsageAccess) {
                     hasUsageAccess = currentHasAccess

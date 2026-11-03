@@ -17,16 +17,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.data.LiveUsage
-import com.godbeast.datamonitor.data.history.UsageArchive
-import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -99,12 +94,6 @@ class HomeViewModel(
     /** 0 = current period, -1 = previous one, … */
     var chartPeriodOffset by mutableIntStateOf(0)
         private set
-
-    /** The chart as last built, so one bar can be refreshed without rebuilding it. */
-    @Volatile private var lastChart: ChartData? = null
-    private var liveChartActive = false
-    private var liveTailIndex = -1
-    private var liveTickerJob: Job? = null
 
     // Totals of the current period (or of the selected bar).
     var periodDownBytes by mutableLongStateOf(0L)
@@ -187,126 +176,6 @@ class HomeViewModel(
             repository.language.collect {
                 updateTotalUsage()
             }
-        }
-
-        // The service recalculates every couple of seconds; follow it so the headline
-        // figures move while they are on screen, without a second query per tick.
-        viewModelScope.launch {
-            LiveUsage.totals.collect { live ->
-                if (live.stamp == 0L) return@collect
-                dailyMobileUsage = formatDataUsage(live.dailyMobile)
-                dailyWifiUsage = formatDataUsage(live.dailyWifi)
-                dailyUsage = formatDataUsage(live.daily)
-                monthlyMobileUsage = formatDataUsage(live.monthlyMobile)
-                monthlyWifiUsage = formatDataUsage(live.monthlyWifi)
-                monthlyUsage = formatDataUsage(live.monthly)
-                dailyMobileUsageBytes = live.dailyMobile
-                dailyWifiUsageBytes = live.dailyWifi
-            }
-        }
-    }
-
-    // --- live chart tail ------------------------------------------------------
-
-    /**
-     * How often the bar that is still growing is re-read. Five seconds is quick
-     * enough to watch a download move and slow enough that the whole app costs two
-     * queries per tick instead of the forty-eight a full rebuild needs.
-     */
-    private val liveTickMs = 5_000L
-
-    /** Called by the Home screen while it is actually on screen. */
-    fun setLiveChartActive(active: Boolean) {
-        liveChartActive = active
-        if (active) {
-            if (liveTickerJob?.isActive == true) return
-            liveTickerJob = viewModelScope.launch {
-                while (isActive) {
-                    delay(liveTickMs)
-                    if (liveChartActive) refreshLiveTail()
-                }
-            }
-        } else {
-            liveTickerJob?.cancel()
-            liveTickerJob = null
-        }
-    }
-
-    /**
-     * Refreshes only the bar that is still growing, instead of rebuilding the chart.
-     *
-     * A rebuild walks every bucket — 24 buckets times two transports for today — and
-     * would cost ~48 system queries each tick. This asks for the one open bucket, so
-     * a tick costs two. A finished period has nothing to add and returns immediately.
-     */
-    private suspend fun refreshLiveTail() {
-        val data = lastChart ?: return
-        if (data.starts.isEmpty()) return
-
-        val now = System.currentTimeMillis()
-        // The bar that is still growing is the last one whose window has begun —
-        // today's chart is pre-populated, so its last bucket is 11 pm, not now.
-        val index = data.starts.indexOfLast { it <= now }
-        if (index < 0) return
-
-        // The hour (or day) rolled over while this was on screen: the chart's shape,
-        // highlight and labels are all a bucket behind, so rebuild once.
-        if (index != liveTailIndex) {
-            liveTailIndex = index
-            updateTotalUsage()
-            return
-        }
-
-        val end = minOf(data.bucketEnd(index, now), now)
-        if (end < now - liveTickMs) return
-        val start = data.bucketStart(index)
-        if (end <= start) return
-
-        val manager = applicationContext.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
-            ?: return
-
-        val (cellular, wifi) = withContext(Dispatchers.IO) {
-            getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end) to
-                getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
-        }
-
-        // A full rebuild may have landed while those two queries were in flight; its
-        // chart is newer than ours, so drop this tick rather than overwrite it.
-        if (lastChart !== data) return
-
-        val mobile = cellular[0] + cellular[1]
-        val wifiTotal = wifi[0] + wifi[1]
-        if (mobile == data.mobileBytes[index] && wifiTotal == data.wifiBytes[index]) return
-
-        // Outgrown the axis: rebuild, so the bar stops clipping at the top.
-        if (mobile + wifiTotal > data.ceilingBytes) {
-            updateTotalUsage()
-            return
-        }
-
-        val ceiling = data.ceilingBytes.toDouble()
-        chartMobileData = chartMobileData.toMutableList().also {
-            if (index in it.indices) it[index] = (mobile / ceiling).toFloat().coerceIn(0f, 1f)
-        }
-        chartWifiData = chartWifiData.toMutableList().also {
-            if (index in it.indices) it[index] = (wifiTotal / ceiling).toFloat().coerceIn(0f, 1f)
-        }
-
-        lastChart = data.copy(
-            mobileBytes = data.mobileBytes.copyOf().also { it[index] = mobile },
-            wifiBytes = data.wifiBytes.copyOf().also { it[index] = wifiTotal },
-            downBytes = data.downBytes.copyOf().also { it[index] = cellular[0] + wifi[0] },
-            upBytes = data.upBytes.copyOf().also { it[index] = cellular[1] + wifi[1] }
-        )
-
-        // A selected live bar shows its own figure; keep that number moving too.
-        if (chartSelectedIndex == index) {
-            val totals = lastChart?.totalsFor(index, _selectedChartType.value) ?: return
-            periodDownBytes = totals.down
-            periodUpBytes = totals.up
-            periodWifiBytes = totals.wifi
-            periodMobileBytes = totals.mobile
-            periodTotalBytes = totals.total
         }
     }
 
@@ -448,12 +317,8 @@ class HomeViewModel(
                 manager = networkStatsManager,
                 start = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart,
                 end = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd,
-                metric = metric,
-                resetHour = resetHour,
-                resetMinute = resetMinute
+                metric = metric
             )
-
-            lastChart = chartData
 
             withContext(Dispatchers.Main) {
                 dailyUsage = formatDataUsage(dailyBytes)
@@ -482,10 +347,6 @@ class HomeViewModel(
                 chartTitle = chartData.title
                 chartSubtitle = chartData.subtitle
                 chartSelectedIndex = index
-
-                // The bar that is growing is already known, so the first live tick
-                // patches it instead of triggering a redundant rebuild.
-                liveTailIndex = chartData.starts.indexOfLast { it <= currentTime }
 
                 periodDownBytes = totals.down
                 periodUpBytes = totals.up
@@ -537,8 +398,7 @@ class HomeViewModel(
         val mobileBytes: LongArray,
         val wifiBytes: LongArray,
         val downBytes: LongArray,
-        val upBytes: LongArray,
-        val ceilingBytes: Long
+        val upBytes: LongArray
     ) {
         fun bucketStart(index: Int): Long = starts.getOrElse(index) { windowStart }
 
@@ -761,29 +621,13 @@ class HomeViewModel(
             val end = minOf(nextStart - 1, currentTime)
             if (end <= start) continue
 
-            // Closed days come from the local archive when it can answer them, so the
-            // chart keeps showing periods the OS has already pruned. Anything touching
-            // today, or a window the archive cannot cover exactly, stays a live query.
-            val archived = UsageArchive.splitForWindow(applicationContext, start, end, resetHour, resetMinute)
-            if (archived != null) {
-                val cellularRx = archived[0]
-                val cellularTx = archived[1]
-                val wifiRx = archived[2]
-                val wifiTx = archived[3]
+            val cellular = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
+            val wifi = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
 
-                mobileBytes[i] = cellularRx + cellularTx
-                wifiBytes[i] = wifiRx + wifiTx
-                downBytes[i] = cellularRx + wifiRx
-                upBytes[i] = cellularTx + wifiTx
-            } else {
-                val cellular = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
-                val wifi = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
-
-                mobileBytes[i] = cellular[0] + cellular[1]
-                wifiBytes[i] = wifi[0] + wifi[1]
-                downBytes[i] = cellular[0] + wifi[0]
-                upBytes[i] = cellular[1] + wifi[1]
-            }
+            mobileBytes[i] = cellular[0] + cellular[1]
+            wifiBytes[i] = wifi[0] + wifi[1]
+            downBytes[i] = cellular[0] + wifi[0]
+            upBytes[i] = cellular[1] + wifi[1]
         }
 
         // Pick a round ceiling that fits the busiest bucket of the selected period.
@@ -972,8 +816,7 @@ class HomeViewModel(
             mobileBytes = mobileBytes,
             wifiBytes = wifiBytes,
             downBytes = downBytes,
-            upBytes = upBytes,
-            ceilingBytes = chartCeilingBytes.toLong()
+            upBytes = upBytes
         )
     }
 
@@ -983,9 +826,7 @@ class HomeViewModel(
         manager: NetworkStatsManager,
         start: Long,
         end: Long,
-        metric: ChartType,
-        resetHour: Int,
-        resetMinute: Int
+        metric: ChartType
     ): List<HomeAppUsage> {
         if (end <= start || end <= 0L) return emptyList()
 
@@ -994,35 +835,13 @@ class HomeViewModel(
         val cellDown = mutableMapOf<Int, Long>()
         val cellUp = mutableMapOf<Int, Long>()
 
-        // A bar from a past day is answered from the archive, so tapping 4 pm five
-        // months ago still lists apps the OS has long since forgotten. Today, and any
-        // window the archive cannot cover, stays a live query.
-        val archived = AppUsageArchive.appsForWindow(
-            applicationContext, start, end, resetHour, resetMinute, limit = 10
-        )
-        if (archived != null) {
-            archived.forEach { slice ->
-                if (slice.cellularRx > 0) cellDown[slice.uid] = (cellDown[slice.uid] ?: 0L) + slice.cellularRx
-                if (slice.cellularTx > 0) cellUp[slice.uid] = (cellUp[slice.uid] ?: 0L) + slice.cellularTx
-                if (slice.wifiRx > 0) wifiDown[slice.uid] = (wifiDown[slice.uid] ?: 0L) + slice.wifiRx
-                if (slice.wifiTx > 0) wifiUp[slice.uid] = (wifiUp[slice.uid] ?: 0L) + slice.wifiTx
-            }
-        } else {
-            collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end, wifiDown, wifiUp)
-            collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end, cellDown, cellUp)
-        }
+        collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end, wifiDown, wifiUp)
+        collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end, cellDown, cellUp)
 
         val uids = (wifiDown.keys + wifiUp.keys + cellDown.keys + cellUp.keys).toSet()
         if (uids.isEmpty()) return emptyList()
 
         val packageManager = applicationContext.packageManager
-        // For an archived day, the archive's uid → package map is the better authority:
-        // PackageManager no longer knows who held a uid if the app has been removed.
-        val archivedPackages = if (archived != null) {
-            AppUsageArchive.knownPackages(applicationContext)
-        } else {
-            emptyMap()
-        }
         val rows = mutableListOf<HomeAppUsage>()
 
         uids.forEach { uid ->
@@ -1040,7 +859,7 @@ class HomeViewModel(
             }
             if (total <= 0L) return@forEach
 
-            val resolved = resolveAppInfo(uid, packageManager, archivedPackages)
+            val resolved = resolveAppInfo(uid, packageManager)
             rows.add(
                 HomeAppUsage(
                     packageName = resolved.first,
@@ -1082,8 +901,7 @@ class HomeViewModel(
 
     private fun resolveAppInfo(
         uid: Int,
-        packageManager: PackageManager,
-        archivedPackages: Map<Int, String> = emptyMap()
+        packageManager: PackageManager
     ): Triple<String, String, ImageBitmap?> {
         if (uid <= 0) {
             val label = applicationContext.getString(R.string.label_system_processes)
@@ -1091,29 +909,19 @@ class HomeViewModel(
         }
         return try {
             val pkg = packageManager.getPackagesForUid(uid)?.firstOrNull()
-                ?: archivedPackages[uid]
             if (pkg == null) {
                 Triple("uid_$uid", "UID $uid", null)
             } else {
-                val info = try {
-                    packageManager.getApplicationInfo(pkg, 0)
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                val name = packageManager.getApplicationLabel(info).toString()
+                val icon = try {
+                    packageManager.getApplicationIcon(info)
+                        .toBitmap(width = 72, height = 72)
+                        .asImageBitmap()
                 } catch (_: Exception) {
                     null
                 }
-                if (info == null) {
-                    // Uninstalled since: the package name is all the archive kept.
-                    Triple(pkg, pkg, null)
-                } else {
-                    val name = packageManager.getApplicationLabel(info).toString()
-                    val icon = try {
-                        packageManager.getApplicationIcon(info)
-                            .toBitmap(width = 72, height = 72)
-                            .asImageBitmap()
-                    } catch (_: Exception) {
-                        null
-                    }
-                    Triple(pkg, name, icon)
-                }
+                Triple(pkg, name, icon)
             }
         } catch (_: Exception) {
             Triple("uid_$uid", "UID $uid", null)
