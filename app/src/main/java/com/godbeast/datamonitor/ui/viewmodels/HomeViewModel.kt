@@ -126,8 +126,8 @@ class HomeViewModel(
     var isHomeAppsLoading by mutableStateOf(false)
         private set
 
-    var chartRange by mutableStateOf(ChartRange.MONTH)
-        private set
+    private var _chartRange by mutableStateOf(ChartRange.MONTH)
+    val chartRange: ChartRange get() = _chartRange
     var chartCustomStartMillis by mutableLongStateOf(0L)
         private set
     var chartCustomEndMillis by mutableLongStateOf(0L)
@@ -164,7 +164,7 @@ class HomeViewModel(
                 val changed = parsed != chartRange ||
                         customStart != chartCustomStartMillis ||
                         customEnd != chartCustomEndMillis
-                chartRange = parsed
+                _chartRange = parsed
                 chartCustomStartMillis = customStart
                 chartCustomEndMillis = customEnd
                 if (changed) updateTotalUsage()
@@ -323,7 +323,7 @@ class HomeViewModel(
     /** Changes the period of the bar chart and reloads its buckets. */
     fun setChartRange(range: ChartRange) {
         if (chartRange == range) return
-        chartRange = range
+        _chartRange = range
         chartPeriodOffset = 0
         chartSelectedIndex = -1
         viewModelScope.launch { repository.saveChartRange(range.name) }
@@ -355,7 +355,7 @@ class HomeViewModel(
         val end = maxOf(startMillis, endMillis)
         chartCustomStartMillis = start
         chartCustomEndMillis = end
-        chartRange = ChartRange.CUSTOM
+        _chartRange = ChartRange.CUSTOM
         viewModelScope.launch {
             repository.saveChartCustomRange(start, end)
             repository.saveChartRange(ChartRange.CUSTOM.name)

@@ -325,7 +325,7 @@ class MainActivity : ComponentActivity() {
                                             appUsageViewModel = appUsageViewModel,
                                             settingsViewModel = settingsViewModel,
                                             onCheckForUpdates = {
-                                                Toast.makeText(context, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(this@MainActivity, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
                                                 appUpdateHelper.checkForUpdates { result ->
                                                     when (result) {
                                                         is UpdateResult.PlayStoreUpdateAvailable -> {
@@ -341,10 +341,10 @@ class MainActivity : ComponentActivity() {
                                                             setGitHubUpdate(result)
                                                         }
                                                         is UpdateResult.NoUpdateAvailable -> {
-                                                            Toast.makeText(context, R.string.toast_app_up_to_date, Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(this@MainActivity, R.string.toast_app_up_to_date, Toast.LENGTH_SHORT).show()
                                                         }
                                                         is UpdateResult.Error -> {
-                                                            Toast.makeText(context, R.string.toast_update_check_failed, Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(this@MainActivity, R.string.toast_update_check_failed, Toast.LENGTH_SHORT).show()
                                                         }
                                                     }
                                                 }

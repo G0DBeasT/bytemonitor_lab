@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.utils.SizeFormatter
 import com.godbeast.datamonitor.ui.components.AppIcons
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.dialogs.UnifiedPickerContainer
@@ -53,6 +54,8 @@ import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
+
+private fun formatUsage(bytes: Long): String = SizeFormatter.format(bytes)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
