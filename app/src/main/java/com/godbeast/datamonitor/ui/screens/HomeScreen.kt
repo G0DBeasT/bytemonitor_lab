@@ -394,7 +394,15 @@ fun HomeScreen(
                     UsageSemiGauge(
                         downFraction = downFraction,
                         totalValue = totalValue,
-                        totalUnit = totalUnit
+                        totalUnit = totalUnit,
+                        // Sweep on a new period, a tapped bar or a different network
+                        // filter - not on every poll while the screen is open.
+                        animateKey = listOf(
+                            viewModel.chartRange,
+                            viewModel.chartPeriodOffset,
+                            viewModel.chartSelectedIndex,
+                            selectedChartType
+                        )
                     )
 
                     Column(

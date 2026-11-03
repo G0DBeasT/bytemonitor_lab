@@ -323,7 +323,12 @@ fun UsageBarChart(
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val barWidth = barWidthFor(bucketCount)
 
-    LaunchedEffect(axisLabels, mobileData, wifiData, selectedType) {
+    // Entrance animation. It is keyed on the period and the network filter only -
+    // deliberately NOT on mobileData / wifiData. The chart is re-read every few
+    // seconds while the screen is open, and keying on the values made every tick
+    // snap the progress back to zero, so the whole graph collapsed and grew again
+    // while the user was looking at it.
+    LaunchedEffect(axisLabels, selectedType) {
         animationProgress.snapTo(0f)
         animationProgress.animateTo(
             targetValue = 1f,
@@ -496,6 +501,7 @@ fun UsageSemiGauge(
     downFraction: Float,
     totalValue: String,
     totalUnit: String,
+    animateKey: Any? = Unit,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -503,7 +509,20 @@ fun UsageSemiGauge(
     val downColor = if (darkTheme) primary else lerp(primary, Color.White, 0.38f)
     val upColor = if (darkTheme) lerp(primary, Color.Black, 0.3f) else primary
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
-    val fraction = downFraction.coerceIn(0f, 1f)
+
+    // Same rule as the bar chart: the sweep runs when the period, the selected bar or
+    // the network filter changes. A plain data update only redraws the arc at its new
+    // value; it never replays the sweep.
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(animateKey) {
+        sweep.snapTo(0f)
+        sweep.animateTo(
+            targetValue = 1f,
+            animationSpec = premiumSpring()
+        )
+    }
+
+    val fraction = (downFraction.coerceIn(0f, 1f) * sweep.value)
 
     Box(modifier = modifier.size(width = 104.dp, height = 58.dp)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
