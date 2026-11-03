@@ -93,8 +93,17 @@ class HomeViewModel(
 
     /** 0 = current period, -1 = previous one, … */
     var chartPeriodOffset by mutableIntStateOf(0)
+
+<<<<<<< HEAD
+=======
+    /** The chart as last built, so one bar can be refreshed without rebuilding it. */
+    @Volatile private var lastChart: ChartData? = null
+    private var liveChartActive = false
+    private var liveTailIndex = -1
+    private var liveTickerJob: Job? = null
         private set
 
+>>>>>>> parent of 4356ed6 (fix: review pass before the PR)
     // Totals of the current period (or of the selected bar).
     var periodDownBytes by mutableLongStateOf(0L)
         private set
