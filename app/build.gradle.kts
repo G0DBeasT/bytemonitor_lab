@@ -38,7 +38,7 @@ android {
             }
 
             val releaseStoreFile = keystoreProperties.getProperty("RELEASE_STORE_FILE")
-            if (!releaseStoreFile.isNullOrEmpty()) {
+            if (!releaseStoreFile.isNullOrEmpty() && file(releaseStoreFile).exists()) {
                 storeFile = file(releaseStoreFile)
                 storePassword = keystoreProperties.getProperty("RELEASE_STORE_PASSWORD") ?: ""
                 keyAlias = keystoreProperties.getProperty("RELEASE_KEY_ALIAS") ?: ""
@@ -54,7 +54,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             ndk {
                 debugSymbolLevel = "FULL"
             }
