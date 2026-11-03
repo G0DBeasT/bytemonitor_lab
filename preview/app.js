@@ -697,7 +697,7 @@ function renderSettings() {
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
     ${appearance}${widgets}${about}
     <div class="version-block">
-      <div class="logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
+      <div class="logo"><img src="assets/icon.png?v=20261104" alt="ByteMonitor icon" /></div>
       <div class="v">ByteMonitor 2.4.0</div>
       <div class="c">Private by design · 100% offline</div>
     </div>
@@ -901,7 +901,7 @@ function renderOnboarding() {
 
   return `<div class="onboarding">
     <div class="onboarding-scroll">
-      <div class="ob-logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
+      <div class="ob-logo"><img src="assets/icon.png?v=20261104" alt="ByteMonitor icon" /></div>
       <div class="ob-title">Welcome to ByteMonitor</div>
       <div class="ob-desc">To provide accurate data tracking, we need a few permissions.</div>
       <div class="perm-list">${items}</div>

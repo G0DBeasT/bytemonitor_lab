@@ -19,66 +19,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-  <group android:scaleX="0.693"
-      android:scaleY="0.693"
-      android:translateX="15.885"
-      android:translateY="15.192">
 
-      <!-- Background filled via ic_launcher_background.xml -->
-      <!-- Safe zone is 72dp centered = 18dp inset on each side -->
+    <!-- Top upload arrow (cyan/light-blue gradient tone) -->
+    <path
+        android:pathData="M62.67,42.21 L62.67,24.00 L39.25,61.24 L54.00,54.00"
+        android:strokeColor="#00B0FF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"/>
 
-      <!-- Electric wave path (cyan glow layer - thicker, lower opacity) -->
-      <path
-          android:pathData="M18,62 Q32,36 46,58 Q58,80 74,46 Q82,26 92,44"
-          android:strokeColor="#00E5FF"
-          android:strokeWidth="5"
-          android:strokeLineCap="round"
-          android:strokeLineJoin="round"
-          android:fillColor="@android:color/transparent"
-          android:strokeAlpha="0.3"/>
+    <!-- Bottom download arrow (deep royal blue gradient tone) -->
+    <path
+        android:pathData="M54.00,54.00 L68.75,46.76 L45.33,84.00 L45.33,65.79"
+        android:strokeColor="#0052D4"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"/>
 
-      <!-- Electric wave path (cyan sharp line) -->
-      <path
-          android:pathData="M18,62 Q32,36 46,58 Q58,80 74,46 Q82,26 92,44"
-          android:strokeColor="#00E5FF"
-          android:strokeWidth="3"
-          android:strokeLineCap="round"
-          android:strokeLineJoin="round"
-          android:fillColor="@android:color/transparent"/>
-
-      <!-- Upload arrow shaft (green) -->
-      <path
-          android:pathData="M38,80 L38,32"
-          android:strokeColor="#00FF9C"
-          android:strokeWidth="3.5"
-          android:strokeLineCap="round"
-          android:fillColor="@android:color/transparent"/>
-
-      <!-- Upload arrow head (green, pointing up) -->
-      <path
-          android:pathData="M30,42 L38,32 L46,42"
-          android:strokeColor="#00FF9C"
-          android:strokeWidth="3.5"
-          android:strokeLineCap="round"
-          android:strokeLineJoin="round"
-          android:fillColor="@android:color/transparent"/>
-
-      <!-- Download arrow shaft (cyan) -->
-      <path
-          android:pathData="M70,32 L70,80"
-          android:strokeColor="#00E5FF"
-          android:strokeWidth="3.5"
-          android:strokeLineCap="round"
-          android:fillColor="@android:color/transparent"/>
-
-      <!-- Download arrow head (cyan, pointing down) -->
-      <path
-          android:pathData="M62,70 L70,80 L78,70"
-          android:strokeColor="#00E5FF"
-          android:strokeWidth="3.5"
-          android:strokeLineCap="round"
-          android:strokeLineJoin="round"
-          android:fillColor="@android:color/transparent"/>
-
-  </group>
 </vector>
