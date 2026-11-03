@@ -37,7 +37,6 @@ import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.receiver.DailyUsageWidget
 import com.godbeast.datamonitor.receiver.MonthlyUsageWidget
-import com.godbeast.datamonitor.receiver.TodayDataWidget
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Update
 import com.godbeast.datamonitor.ui.components.SettingsItem
@@ -260,73 +259,6 @@ fun WidgetsScreen(
                 }
             }
 
-            // 2. Today's Data Widget Preview
-            StaggeredEntrance(index = 6) {
-                WidgetPreviewCard(
-                    title = stringResource(R.string.title_todays_data_widget),
-                    sizeInfo = stringResource(R.string.desc_todays_data_size),
-                    onAddClick = { pinWidget(context, TodayDataWidget::class.java) }
-                ) {
-                    WidgetBackgroundPreview {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.Start,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.label_todays_data_caps),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White.copy(alpha = 0.6f),
-                                letterSpacing = 0.5.sp,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(100.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(90.dp)
-                                        .border(
-                                            width = 6.dp,
-                                            color = Color(0xFF1C2330),
-                                            shape = CircleShape
-                                        )
-                                        .border(
-                                            width = 6.dp,
-                                            brush = Brush.sweepGradient(
-                                                0f to Color(0xFF00daf3),
-                                                0.65f to Color(0xFF00daf3),
-                                                0.65f to Color.Transparent,
-                                                1f to Color.Transparent
-                                            ),
-                                            shape = CircleShape
-                                        )
-                                )
-
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = "2.4",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF00daf3)
-                                    )
-                                    Text(
-                                        text = "GB",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White.copy(alpha = 0.6f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -54,8 +54,8 @@
     <string name="filter_monthly">Monthly</string>
     <string name="filter_custom">Custom</string>
     <string name="filter_both">Both</string>
-    <string name="filter_mobile_only">Mobile Only</string>
-    <string name="filter_wifi_only">Wi-Fi Only</string>
+    <string name="filter_mobile_only">Mobile</string>
+    <string name="filter_wifi_only">Wi-Fi</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Cancel</string>
     <string name="btn_delete">Delete</string>

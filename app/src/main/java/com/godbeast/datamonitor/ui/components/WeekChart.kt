@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Today
@@ -103,6 +102,39 @@ enum class ChartRange {
 }
 
 /**
+ * One row of a selection menu.
+ *
+ * The selected entry is marked by colour and weight only - this app deliberately
+ * does not use a check mark.
+ */
+@Composable
+private fun SelectionMenuRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                else Color.Transparent
+            ),
+        text = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface
+            )
+        },
+        onClick = onClick
+    )
+}
+
+/**
  * Compact dropdown that lets the user pick the chart period from a single control.
  * Selecting [ChartRange.CUSTOM] is delegated to the caller so it can open a
  * date-range picker instead of applying the range immediately.
@@ -118,20 +150,21 @@ fun ChartRangeSelector(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                // Hugs its longest option ("Custom") instead of taking half the row,
+                // so the label never gets truncated.
+                .widthIn(min = 78.dp)
                 .height(30.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(9.dp)
-                )
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(9.dp)
                 )
                 .clickable { expanded = true }
-                .padding(start = 11.dp, end = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 text = selected.getLabel(),
@@ -139,10 +172,9 @@ fun ChartRangeSelector(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                softWrap = false
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_range),
@@ -157,28 +189,9 @@ fun ChartRangeSelector(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             ChartRange.entries.forEach { range ->
-                DropdownMenuItem(
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 36.dp),
-                    text = {
-                        Text(
-                            text = range.getLabel(),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                            fontWeight = if (range == selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    leadingIcon = {
-                        if (range == selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.size(18.dp))
-                        }
-                    },
+                SelectionMenuRow(
+                    label = range.getLabel(),
+                    selected = range == selected,
                     onClick = {
                         expanded = false
                         onSelect(range)
@@ -209,20 +222,20 @@ fun ChartNetworkSelector(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                // Same as the range chip: sized for its longest label ("Mobile").
+                .widthIn(min = 74.dp)
                 .height(30.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(9.dp)
-                )
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(9.dp)
                 )
                 .clickable { expanded = true }
-                .padding(start = 11.dp, end = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 text = label,
@@ -230,10 +243,9 @@ fun ChartNetworkSelector(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                softWrap = false
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Rounded.ArrowDropDown,
                 contentDescription = stringResource(R.string.cd_chart_network),
@@ -253,28 +265,9 @@ fun ChartNetworkSelector(
                     ChartType.MOBILE -> stringResource(R.string.filter_mobile_only)
                     ChartType.WIFI -> stringResource(R.string.filter_wifi_only)
                 }
-                DropdownMenuItem(
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 36.dp),
-                    text = {
-                        Text(
-                            text = itemLabel,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                            fontWeight = if (type == selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    leadingIcon = {
-                        if (type == selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.size(18.dp))
-                        }
-                    },
+                SelectionMenuRow(
+                    label = itemLabel,
+                    selected = type == selected,
                     onClick = {
                         expanded = false
                         onSelect(type)

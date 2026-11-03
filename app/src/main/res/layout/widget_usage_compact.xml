@@ -45,4 +45,13 @@
             android:gravity="center"/>
     </LinearLayout>
 
+    <!-- One bar per hour, filling whatever width the launcher leaves. -->
+    <ImageView
+        android:id="@+id/widget_graph"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1.2"
+        android:scaleType="fitXY"
+        android:contentDescription="@null" />
+
 </LinearLayout>

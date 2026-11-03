@@ -89,11 +89,6 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
             MonthlyUsageWidget.updateAppWidget(applicationContext, appWidgetManager, id)
         }
 
-        // 3. TodayDataWidget
-        val todayIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, TodayDataWidget::class.java))
-        for (id in todayIds) {
-            TodayDataWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
 
         return Result.success()
     }
