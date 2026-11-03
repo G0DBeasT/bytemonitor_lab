@@ -144,10 +144,18 @@ const SYSTEM_APPS = [
 
 /* ---------- Widget gallery ---------- */
 
+/* Sizes a widget can be dragged to on the launcher. */
+const WIDGET_SIZES = [
+  { id: "2x2", label: "2×2", hint: "Compact" },
+  { id: "4x2", label: "4×2", hint: "Default" },
+  { id: "4x4", label: "4×4", hint: "Tall" },
+];
+
 const WIDGETS = [
-  { id: "daily_usage", title: "Daily Usage Widget", size: "4×1 Compact / 4×2 Daily", kind: "simple", label: "TODAY'S USAGE", value: "1.31 GB" },
-  { id: "monthly_usage", title: "Monthly Usage Widget", size: "4×1 Compact / 4×2 Monthly", kind: "simple", label: "THIS MONTH", value: "47.8 GB" },
-  { id: "today_data", title: "Today's Data Widget", size: "2×2 Ring", kind: "ring", label: "TODAY'S DATA", value: "1.31 GB", ringPct: 100 },
+  { id: "daily_usage", title: "Daily Usage Widget", kind: "day-graph", kindLabel: "Day graph",
+    label: "TODAY'S USAGE", defaultSize: "4x2" },
+  { id: "monthly_usage", title: "Monthly Usage Widget", kind: "heatmap", kindLabel: "Month heatmap",
+    label: "THIS MONTH", defaultSize: "4x2" },
 ];
 
 /* ---------- Accent palette ---------- */
@@ -180,8 +188,8 @@ const CHART_MAX_BACK = { TODAY: 90, WEEK: 52, MONTH: 36, YEAR: 20, CUSTOM: 0 };
 
 const NETWORK_FILTERS = [
   { id: "combined", label: "Both" },
-  { id: "mobile", label: "Mobile Only" },
-  { id: "wifi", label: "Wi-Fi Only" },
+  { id: "mobile", label: "Mobile" },
+  { id: "wifi", label: "Wi-Fi" },
 ];
 
 function dayStart(date) {
@@ -197,6 +205,11 @@ function addDays(date, days) {
 function addMonths(date, months) {
   const d = new Date(date.getFullYear(), date.getMonth() + months, 1);
   return d;
+}
+
+/** Length of a month, leap February included. `month` is zero based. */
+function daysInMonth(year, month) {
+  return new Date(year, month + 1, 0).getDate();
 }
 
 /* Stable pseudo-random in [0,1) so the chart doesn't jitter between renders. */
@@ -252,6 +265,7 @@ function chartSeries(range, customStart, customEnd, offset = 0) {
   let subtitle = "";
   let highlightIndex = -1;
   let step = 1;
+  let scrollable = false;
 
   if (range === "TODAY") {
     const day = addDays(today, back);
@@ -270,98 +284,120 @@ function chartSeries(range, customStart, customEnd, offset = 0) {
     highlightIndex = isToday ? currentHour : -1;
     step = 4;
   } else if (range === "WEEK") {
-    const end = addDays(today, back * 7);
-    for (let i = 6; i >= 0; i--) {
-      const d = addDays(end, -i);
+    // A calendar week, Sunday → Saturday, always drawn with all seven slots.
+    // Days that have not happened yet keep their slot but draw no bar.
+    const weekStart = addDays(today, -today.getDay() + back * 7);
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(weekStart, i);
+      const future = d.getTime() > today.getTime();
       const seed = d.getTime() / 86400000;
-      const total = (700 + noise(seed) * 900) * MB;
+      const total = future ? 0 : (700 + noise(seed) * 900) * MB;
       const wifiShare = 0.64 + noise(seed + 3) * 0.26;
-      const isLast = i === 0;
-      buckets.push(bucket(d, isLast && back === 0 ? "Today" : d.toLocaleDateString("en-US", { weekday: "short" }), total, wifiShare, seed));
+      const isToday = d.getTime() === today.getTime();
+      const label = isToday ? "Today" : d.toLocaleDateString("en-US", { weekday: "short" });
+      buckets.push(bucket(d, label, total, wifiShare, seed));
     }
     title = `${fmtDayMonth(buckets[0].date)} – ${fmtDayMonth(buckets[6].date)}`;
     subtitle = `${fmtDayMonth(buckets[0].date)} – ${fmtFull(buckets[6].date)}`;
-    highlightIndex = back === 0 ? 6 : -1;
+    highlightIndex = back === 0 ? today.getDay() : -1;
     step = 1;
   } else if (range === "MONTH") {
+    // Whole month on the axis from day 1 — 28, 29, 30 or 31 slots depending on
+    // the month — with bars only for the days that already happened.
     const first = new Date(now.getFullYear(), now.getMonth() + back, 1);
     const isCurrent = back === 0;
-    const lastDay = isCurrent ? now.getDate() : new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const lastDay = daysInMonth(first.getFullYear(), first.getMonth());
     for (let day = 1; day <= lastDay; day++) {
       const d = new Date(first.getFullYear(), first.getMonth(), day);
+      const future = d.getTime() > today.getTime();
       const seed = d.getTime() / 86400000;
-      const total = (500 + noise(seed) * 1500) * MB;
+      const total = future ? 0 : (500 + noise(seed) * 1500) * MB;
       const wifiShare = 0.6 + noise(seed + 9) * 0.3;
       buckets.push(bucket(d, String(day), total, wifiShare, seed));
     }
     const sameYear = first.getFullYear() === now.getFullYear();
     title = sameYear ? fmtMonthName(first) : `${fmtMonthName(first)} ${first.getFullYear()}`;
     subtitle = `${fmtMonthName(first)} ${first.getFullYear()} · ${lastDay} day${lastDay > 1 ? "s" : ""}`;
-    highlightIndex = isCurrent ? buckets.length - 1 : -1;
+    highlightIndex = isCurrent ? now.getDate() - 1 : -1;
     step = lastDay > 24 ? 7 : lastDay > 14 ? 5 : lastDay > 9 ? 3 : 1;
     // The first tick of a month graph reads as the month name, like GlassWire.
     if (buckets.length) buckets[0].label = fmtMonth(first);
   } else if (range === "YEAR") {
-    // Calendar year: January → December. A new year starts with January only.
+    // Calendar year: January → December, all twelve slots present. A new year
+    // therefore starts a fresh graph whose first bar is January only.
     const year = now.getFullYear() + back;
-    const lastMonth = back === 0 ? now.getMonth() : 11;
-    for (let m = 0; m <= lastMonth; m++) {
+    for (let m = 0; m < 12; m++) {
       const d = new Date(year, m, 1);
+      const future = back === 0 && m > now.getMonth();
       const seed = d.getTime() / 86400000 / 30;
-      const total = (18 + noise(seed) * 42) * GB;
+      const total = future ? 0 : (18 + noise(seed) * 42) * GB;
       const wifiShare = 0.55 + noise(seed + 4) * 0.3;
       buckets.push(bucket(d, fmtMonth(d), total, wifiShare, seed));
     }
     title = String(year);
-    subtitle = lastMonth === 11 ? `${year} · full year` : `${year} · Jan – ${fmtMonth(new Date(year, lastMonth, 1))}`;
-    highlightIndex = back === 0 ? buckets.length - 1 : -1;
+    subtitle = back === 0 ? `${year} · Jan – ${fmtMonth(now)}` : `${year} · full year`;
+    highlightIndex = back === 0 ? now.getMonth() : -1;
     step = 1;
   } else {
-    // CUSTOM: bucket size is picked from the span, exactly like the ViewModel does.
+    // CUSTOM: one bar per day, always. Up to four months is squeezed into the
+    // card by shrinking bars and gaps; anything longer stays daily and scrolls
+    // horizontally. Month names mark the first of each month.
     const start = customStart ? dayStart(new Date(customStart)) : addDays(today, -29);
-    const end = customEnd ? dayStart(new Date(customEnd)) : today;
-    const dayCount = Math.max(1, Math.round((dayStart(end) - dayStart(start)) / 86400000) + 1);
+    const rawEnd = customEnd ? dayStart(new Date(customEnd)) : today;
+    const end = rawEnd.getTime() < start.getTime() ? start : rawEnd;
+    const dayCount = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1);
 
-    if (dayCount <= 31) {
-      for (let i = 0; i < dayCount; i++) {
-        const d = addDays(start, i);
-        const seed = d.getTime() / 86400000;
-        const total = (500 + noise(seed) * 1500) * MB;
-        const wifiShare = 0.6 + noise(seed + 9) * 0.3;
-        buckets.push(bucket(d, String(d.getDate()), total, wifiShare, seed));
-      }
-      step = dayCount > 24 ? 7 : dayCount > 14 ? 5 : dayCount > 9 ? 3 : 1;
-    } else if (dayCount <= 120) {
-      for (let i = 0; i < dayCount; i += 7) {
-        const d = addDays(start, i);
-        const seed = d.getTime() / 86400000;
-        const total = (4 + noise(seed) * 9) * GB;
-        const wifiShare = 0.6 + noise(seed + 2) * 0.25;
-        buckets.push(bucket(d, fmtDayMonth(d), total, wifiShare, seed));
-      }
-      step = 1;
-    } else {
-      let d = new Date(start.getFullYear(), start.getMonth(), 1);
-      while (d <= end) {
-        const seed = d.getTime() / 86400000 / 30;
-        const total = (18 + noise(seed) * 42) * GB;
-        const wifiShare = 0.55 + noise(seed + 4) * 0.3;
-        buckets.push(bucket(new Date(d), fmtMonth(d), total, wifiShare, seed));
-        d = addMonths(d, 1);
-      }
-      step = 1;
+    // Days spanned by the four months starting at the range start: the widest
+    // window that still has to fit on one screen.
+    let fitDays = 0;
+    for (let m = 0; m < 4; m++) fitDays += daysInMonth(start.getFullYear(), start.getMonth() + m);
+    scrollable = dayCount > fitDays;
+
+    // Day numbers only while they can breathe. A step of 0 disables day ticks
+    // altogether, leaving month names as the only labels past two months.
+    step = dayCount <= 14 ? 1 : dayCount <= 31 ? 5 : dayCount <= 62 ? 10 : 0;
+    const monthOnly = dayCount > 62;
+
+    for (let i = 0; i < dayCount; i++) {
+      const d = addDays(start, i);
+      const future = d.getTime() > today.getTime();
+      const seed = d.getTime() / 86400000;
+      const total = future ? 0 : (500 + noise(seed) * 1500) * MB;
+      const wifiShare = 0.6 + noise(seed + 9) * 0.3;
+      const b = bucket(d, String(d.getDate()), total, wifiShare, seed);
+      b.tick = String(d.getDate());
+      // The first of every month carries the month name. On long, month-only
+      // ranges the opening bar does too, so the axis has a left anchor.
+      if (d.getDate() === 1 || (monthOnly && i === 0)) b.monthLabel = fmtMonth(d);
+      buckets.push(b);
     }
-    title = back === 0 ? "Custom range" : "Custom range";
+    title = "Custom range";
     subtitle = `${fmtDayMonth(start)} – ${fmtDayMonth(end)}`;
-    highlightIndex = dayStart(end).getTime() < today.getTime() ? -1 : buckets.length - 1;
+    highlightIndex = end.getTime() <= today.getTime() ? buckets.length - 1 : -1;
   }
 
   if (!buckets.length) buckets.push(bucket(today, "Today", 0, 1, today.getTime()));
 
-  const axis = buckets.map((b, i) => {
+  // Axis ticks: month names always show, day ticks thin out, and the last slot
+  // is labelled too so every period reads as a complete axis.
+  const axis = [];
+  let lastTick = -99;
+  buckets.forEach((b, i) => {
     const pinned = buckets.length <= 12 && i === highlightIndex;
-    return i % step === 0 || pinned ? b.label : "";
+    if (b.monthLabel || i % step === 0 || pinned) {
+      axis.push(b.monthLabel || b.tick || b.label);
+      lastTick = i;
+    } else {
+      axis.push("");
+    }
   });
+  // Close the axis at the final slot, but only when the label has room to sit.
+  const last = buckets.length - 1;
+  if (range !== "CUSTOM" && last > 0 && !buckets[last].monthLabel) {
+    if (last - lastTick >= Math.max(1, Math.ceil(step / 2))) {
+      axis[last] = buckets[last].tick || buckets[last].label;
+    }
+  }
 
   return {
     range,
@@ -375,6 +411,8 @@ function chartSeries(range, customStart, customEnd, offset = 0) {
     dates: buckets.map((b) => b.date),
     values: buckets.map((b) => ({ mobile: b.mobile, wifi: b.wifi, down: b.down, up: b.up, total: b.total })),
     highlightIndex,
+    scrollable,
+    axisStarts: buckets.map((b) => !!b.monthLabel),
   };
 }
 

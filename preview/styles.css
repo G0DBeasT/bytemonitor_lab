@@ -48,6 +48,14 @@
   --gauge-dark: #0056d2;
   --gauge-track: rgba(26, 27, 30, .07);
 
+  /* Widget mocks follow the theme and the accent: light surfaces here,
+     dark ones in the dark scheme below. */
+  --widget-surface: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  --widget-ink: var(--on-surface);
+  --widget-ink-dim: color-mix(in srgb, var(--on-surface-variant) 85%, transparent);
+  --widget-line: color-mix(in srgb, var(--on-surface) 13%, transparent);
+  --widget-cell: color-mix(in srgb, var(--on-surface) 11%, var(--surface));
+
   --check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
 
   --nav-h: 66px;
@@ -94,6 +102,10 @@ html[data-theme="dark"] {
   --scrim: rgba(0, 0, 0, .6);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .25);
   --chart-track: rgba(227, 226, 230, .05);
+  --widget-surface: color-mix(in srgb, var(--primary) 10%, #141b24);
+  --widget-ink-dim: color-mix(in srgb, var(--on-surface) 58%, transparent);
+  --widget-line: color-mix(in srgb, var(--on-surface) 17%, transparent);
+  --widget-cell: color-mix(in srgb, var(--on-surface) 15%, #141b24);
   --gauge-light: #afc6ff;
   --gauge-dark: #4d7fe6;
   --gauge-track: rgba(255, 255, 255, .09);
@@ -534,19 +546,39 @@ button { font-family: inherit; }
 .chart-card { padding: 10px 12px 8px; }
 
 .home-filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
 .filter-chip-wrap { position: relative; min-width: 0; }
+.home-filters .filter-chip-wrap { flex: 0 0 auto; }
+
+/* The two chart chips hug their longest option instead of splitting the row:
+   "Custom" and "Mobile" always fit, so a label never truncates. */
+.home-filters .filter-chip {
+  width: auto;
+  justify-content: center;
+  text-align: center;
+  padding-inline: 12px;
+}
+.home-filters .filter-chip > span:first-child {
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
+}
+.filter-chip--range { min-width: calc(6ch + 36px); }    /* "Custom" + a little more room */
+.filter-chip--network { min-width: calc(6ch + 34px); }  /* "Mobile" sits fully inside */
 .filter-chip-wrap .dropdown {
   top: calc(100% + 5px);
   left: 0;
   right: 0;
-  min-width: 0;
+  /* Never narrower than its longest row, whatever font ends up loading. */
+  min-width: max-content;
 }
+/* The right-hand chip opens leftwards so a wide menu stays inside the card. */
+.home-filters .filter-chip-wrap:last-child .dropdown { left: auto; right: 0; }
 .filter-chip-wrap .range-menu button { justify-content: flex-start; gap: 8px; }
 
 .period-nav {
@@ -602,6 +634,8 @@ button { font-family: inherit; }
 }
 
 .chart-swipe { touch-action: pan-y; user-select: none; }
+/* Long custom ranges own horizontal drags so they can be scrubbed freely. */
+.chart-swipe[data-scroll="1"] { touch-action: pan-x pan-y; }
 
 .chart-max {
   font-size: 9px;
@@ -614,25 +648,40 @@ button { font-family: inherit; }
   position: relative;
   height: 138px;
   margin-top: 2px;
-  padding-bottom: 16px;
 }
+
+/* Clips the fixed bar grid — or scrolls it, for long custom ranges. */
+.chart-viewport {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.chart-viewport.scrollable {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.chart-viewport.scrollable::-webkit-scrollbar { display: none; }
 
 .chart-bars {
   position: absolute;
-  inset: 0 0 16px 0;
+  inset: 0;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 2px;
 }
 
+/* One column per slot: bar on top, its axis label underneath. Sharing the
+   column is what keeps labels pinned to their bars at any density. */
 .chart-col {
   flex: 1 1 0;
   min-width: 0;
   height: 100%;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  justify-content: flex-end;
   cursor: pointer;
   border-radius: 8px;
   transition: opacity .18s ease;
@@ -640,8 +689,8 @@ button { font-family: inherit; }
 .chart-col.dim { opacity: .38; }
 
 .bar-area {
-  width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -665,11 +714,62 @@ button { font-family: inherit; }
 }
 .chart-col:active .bar { transform: scaleX(1.18); }
 
+/* Custom ranges up to four months wide: every day shares the card width, so
+   bars thin out and close up on their own as the range grows. */
+.chart-bars.custom-fit { gap: 0; }
+.chart-bars.custom-fit .bar {
+  width: 58%;
+  min-width: 1px;
+  max-width: 10px;
+}
+
+/* Anything longer keeps daily bars at a readable pitch and scrolls sideways. */
+.chart-bars.custom-scroll {
+  position: relative;
+  inset: auto;
+  height: 100%;
+  width: max-content;
+  min-width: 100%;
+  justify-content: flex-start;
+  gap: 0;
+}
+.chart-bars.custom-scroll .chart-col { flex: 0 0 var(--slot, 7px); }
+.chart-bars.custom-scroll .bar { width: 3px; }
+
+.col-label {
+  flex: 0 0 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: color-mix(in srgb, var(--on-surface-variant) 58%, transparent);
+  white-space: nowrap;
+  letter-spacing: -.2px;
+}
+/* Month names belong to the first bar of the month, so they anchor to its left
+   edge and may bleed across neighbouring slots instead of being clipped. */
+.col-label.month {
+  justify-content: flex-start;
+  overflow: visible;
+}
+/* Dense charts put the outer labels flush with the plot edges, otherwise the
+   first and last tick get sliced by the viewport. */
+.chart-bars.thin .chart-col:first-child .col-label,
+.chart-bars.slim .chart-col:first-child .col-label,
+.chart-bars.custom-fit .chart-col:first-child .col-label,
+.chart-bars.custom-scroll .chart-col:first-child .col-label { justify-content: flex-start; }
+.chart-bars.thin .chart-col:last-child .col-label,
+.chart-bars.slim .chart-col:last-child .col-label,
+.chart-bars.custom-fit .chart-col:last-child .col-label,
+.chart-bars.custom-scroll .chart-col:last-child .col-label { justify-content: flex-end; }
+.chart-bars.custom-scroll .col-label.month { padding-left: 1px; }
+
 .chart-baseline {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 16px;
+  bottom: 15px;
   height: 2px;
   background-image: radial-gradient(circle, color-mix(in srgb, var(--on-surface-variant) 55%, transparent) 1px, transparent 1px);
   background-size: 6px 2px;
@@ -678,30 +778,9 @@ button { font-family: inherit; }
   pointer-events: none;
 }
 
-.chart-axis {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 15px;
-  display: flex;
-  align-items: center;
-}
-.axis-slot {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  justify-content: center;
-  font-size: 8.5px;
-  font-weight: 800;
-  color: color-mix(in srgb, var(--on-surface-variant) 58%, transparent);
-  white-space: nowrap;
-  letter-spacing: -.2px;
-}
-
 .chart-empty {
   position: absolute;
-  inset: 0 0 16px 0;
+  inset: 0 0 15px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -990,7 +1069,14 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   white-space: nowrap;
 }
 .dropdown button:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
-.dropdown button.selected { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 800; }
+.dropdown button.selected {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--primary);
+  font-weight: 800;
+}
+.dropdown button.selected:hover {
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+}
 .dropdown button svg { width: 14px; height: 14px; flex: 0 0 auto; }
 
 @keyframes popIn {
@@ -1231,10 +1317,6 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 }
 .route-topbar .title { font-size: 18px; font-weight: 900; letter-spacing: -.3px; }
 
-.widget-desc-card { padding: 14px; }
-.widget-desc-card .w-title { font-size: 14px; font-weight: 800; margin-bottom: 5px; }
-.widget-desc-card .w-body { font-size: 12px; line-height: 1.5; color: var(--on-surface-variant); }
-
 .widget-card { border-radius: 20px; padding: 12px; background: var(--sc-low); border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent); }
 .widget-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .widget-card-head .wname { font-size: 12.5px; font-weight: 800; }
@@ -1252,6 +1334,41 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   transition: transform .16s ease;
 }
 .add-widget-btn:active { transform: scale(.94); }
+
+/* ---- size picker: the launcher cells a widget can be dragged to ---- */
+
+.widget-sizes { display: flex; gap: 6px; margin: 0 0 10px; }
+
+.ws-chip {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  border-radius: 10px;
+  background: var(--sc-high);
+  color: var(--on-surface);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.ws-chip b { font-size: 11.5px; font-weight: 800; letter-spacing: -.1px; }
+.ws-chip i {
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+}
+.ws-chip:hover { background: var(--sc-highest); }
+.ws-chip:active { transform: scale(.97); }
+.ws-chip.selected {
+  border-color: color-mix(in srgb, var(--primary) 65%, transparent);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+.ws-chip.selected i { color: color-mix(in srgb, var(--primary) 70%, var(--on-surface-variant)); }
 
 .widget-preview {
   border-radius: 15px;
@@ -1275,26 +1392,139 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 }
 .widget-preview .wp-label { font-size: 9.5px; font-weight: 900; letter-spacing: .8px; color: rgba(255,255,255,.62); }
 .widget-preview .wp-value { font-size: 18px; font-weight: 800; letter-spacing: -.4px; }
-.widget-preview .wp-line { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; opacity: .9; }
 
-.ring {
-  width: 52px; height: 52px;
-  border-radius: 50%;
-  display: grid; place-items: center;
-  background: conic-gradient(#7fe0a3 0 62%, rgba(255,255,255,.18) 62% 100%);
-  flex: 0 0 auto;
+/* ---- widget mocks: both follow the light and dark schemes ---- */
+
+.widget-preview.wg,
+.widget-preview.hm {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  background: var(--widget-surface);
+  color: var(--widget-ink);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
 }
-.ring > div {
-  width: 40px; height: 40px;
-  border-radius: 50%;
-  background: #0f2a46;
-  display: grid; place-items: center;
-  font-size: 10px;
-  font-weight: 900;
+.widget-preview.wg::after,
+.widget-preview.hm::after { display: none; }
+.widget-preview.wg .wp-label,
+.widget-preview.hm .wp-label { color: var(--widget-ink-dim); }
+
+/* ---- widget: today's usage as an hourly graph ---- */
+
+.widget-preview.wg .wg-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wg-total { font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
+
+.wg-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 58px;
+}
+.wg-bars i {
+  flex: 1 1 0;
+  min-width: 0;
+  display: block;
+  border-radius: 2px;
+  background: var(--primary);
+}
+.wg-bars i.empty { opacity: 0; }
+
+.wg-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  color: var(--widget-ink-dim);
 }
 
-.sparkline { width: 100%; height: 30px; opacity: .95; }
-.widget-preview .wp-line svg { width: 13px; height: 13px; }
+/* ---- widget: month as a contribution grid ---- */
+
+.hm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hm-figures { display: flex; flex-direction: column; gap: 1px; }
+.hm-total { font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
+.hm-month { font-size: 10px; font-weight: 800; color: var(--widget-ink-dim); white-space: nowrap; }
+
+.hm-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  padding: 2px 0 1px;
+}
+.hm-cell {
+  aspect-ratio: 1 / 1;
+  border-radius: 26%;
+  display: block;
+}
+.hm-cell.blank { background: transparent; }
+
+/* Sequential blue ramp: the more data a day used, the more of the accent
+   colour its square carries. Light mode reads deeper, dark mode brighter —
+   both move away from the surface, which is the point. */
+.hm-cell.l0 { background: var(--widget-cell); }
+.hm-cell.l1 { background: color-mix(in srgb, var(--primary) 24%, var(--widget-cell)); }
+.hm-cell.l2 { background: color-mix(in srgb, var(--primary) 48%, var(--widget-cell)); }
+.hm-cell.l3 { background: color-mix(in srgb, var(--primary) 74%, var(--widget-cell)); }
+.hm-cell.l4 { background: var(--primary); }
+
+/* Days that haven't happened yet stay hollow rather than counting as zero. */
+.hm-cell.future {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--widget-cell);
+}
+
+.hm-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 8px;
+  font-weight: 800;
+  color: var(--widget-ink-dim);
+}
+.hm-legend i { width: 8px; height: 8px; border-radius: 2.5px; display: block; }
+.hm-legend i.l0 { background: var(--widget-cell); }
+.hm-legend i.l1 { background: color-mix(in srgb, var(--primary) 24%, var(--widget-cell)); }
+.hm-legend i.l2 { background: color-mix(in srgb, var(--primary) 48%, var(--widget-cell)); }
+.hm-legend i.l3 { background: color-mix(in srgb, var(--primary) 74%, var(--widget-cell)); }
+.hm-legend i.l4 { background: var(--primary); }
+
+.wg-foot,
+.hm-foot {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--widget-ink-dim);
+}
+
+/* ---- the same widget, re-formatted for each launcher cell size ---- */
+
+/* 2x2: half the card width, tighter everything, axis/legend/month dropped. */
+.widget-preview.size-2x2 {
+  max-width: 54%;
+  padding: 10px;
+  gap: 6px;
+}
+.widget-preview.size-2x2 .wg-bars { height: 42px; }
+.widget-preview.size-2x2 .wg-total,
+.widget-preview.size-2x2 .hm-total { font-size: 14px; }
+.widget-preview.size-2x2 .hm-grid { gap: 4px; }
+
+/* 4x4: room to breathe, a taller graph and an extra readout. */
+.widget-preview.size-4x4 { padding: 14px; gap: 10px; }
+.widget-preview.size-4x4 .wg-bars { height: 190px; }
+.widget-preview.size-4x4 .wg-total,
+.widget-preview.size-4x4 .hm-total { font-size: 19px; }
+.widget-preview.size-4x4 .hm-grid { gap: 9px; }
 
 /* ---------------- onboarding ---------------- */
 

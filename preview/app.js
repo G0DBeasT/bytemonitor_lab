@@ -52,14 +52,13 @@ const state = {
     filtersOpen: true,
   },
   settings: {
-    monitoring: true,
-    resetTime: "12:00 AM",
-    resetDay: 1,
     language: "System Default",
     autoUpdate: true,
   },
   dialogPick: null,
   dialogData: 0,
+  /* Launcher size picked per widget; defaults come from WIDGETS. */
+  widgetSizes: {},
   scrollPos: {},
   lastKey: null,
   toastTimer: null,
@@ -241,17 +240,18 @@ function networkFilterLabel() {
 }
 
 function chartRangeSelector() {
+  // Selected state is carried by the filled block only — no leading checkmark.
   const menu = state.chart.menuOpen
     ? `<div class="dropdown range-menu">${CHART_RANGES.map(
-        (r) => `<button class="${state.chart.range === r.id ? "selected" : ""}" data-action="set-chart-range" data-range="${r.id}">
-          ${state.chart.range === r.id ? ico("check") : ""}<span>${r.label}</span>
+        (r) => `<button class="${state.chart.range === r.id ? "selected" : ""}" data-action="set-chart-range" data-range="${r.id}" aria-pressed="${state.chart.range === r.id}">
+          <span>${r.label}</span>
         </button>`
       ).join("")}</div>`
     : "";
 
   return `<div class="filter-chip-wrap">
-    <button class="filter-chip ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-label="Change chart period">
-      <span>${chartRangeLabel()}</span><span class="chev">${ico("chevronDown")}</span>
+    <button class="filter-chip filter-chip--range ${state.chart.menuOpen ? "open" : ""}" data-action="toggle-chart-menu" aria-haspopup="menu" aria-expanded="${state.chart.menuOpen}" aria-label="Change chart period">
+      <span>${chartRangeLabel()}</span>
     </button>
     ${menu}
   </div>`;
@@ -260,15 +260,15 @@ function chartRangeSelector() {
 function networkFilterSelector() {
   const menu = state.chart.networkMenu
     ? `<div class="dropdown range-menu right">${NETWORK_FILTERS.map(
-        (f) => `<button class="${state.chartMetric === f.id ? "selected" : ""}" data-action="set-chart-metric" data-metric="${f.id}">
-          ${state.chartMetric === f.id ? ico("check") : ""}<span>${f.label}</span>
+        (f) => `<button class="${state.chartMetric === f.id ? "selected" : ""}" data-action="set-chart-metric" data-metric="${f.id}" aria-pressed="${state.chartMetric === f.id}">
+          <span>${f.label}</span>
         </button>`
       ).join("")}</div>`
     : "";
 
   return `<div class="filter-chip-wrap">
-    <button class="filter-chip ${state.chart.networkMenu ? "open" : ""}" data-action="toggle-chart-network" aria-haspopup="menu" aria-label="Change network filter">
-      <span>${networkFilterLabel()}</span><span class="chev">${ico("chevronDown")}</span>
+    <button class="filter-chip filter-chip--network ${state.chart.networkMenu ? "open" : ""}" data-action="toggle-chart-network" aria-haspopup="menu" aria-expanded="${state.chart.networkMenu}" aria-label="Change network filter">
+      <span>${networkFilterLabel()}</span>
     </button>
     ${menu}
   </div>`;
@@ -278,19 +278,25 @@ function metricColor() {
   return state.chartMetric === "wifi" ? "var(--secondary)" : state.chartMetric === "mobile" ? "var(--tertiary)" : "var(--primary)";
 }
 
-/* Thin pill bars, dotted baseline, sparse axis — GlassWire-like. */
+/* Thin pill bars, dotted baseline, sparse axis — GlassWire-like.
+   Bars and their axis label share one column, so the two can never drift
+   apart however many slots a period draws. */
 function buildChart() {
   const series = chartSeries(state.chart.range, state.chart.customStart, state.chart.customEnd, state.chart.offset);
   const ceiling = chartCeiling(state.chart.range, series.values);
   const metric = state.chartMetric;
   const color = metricColor();
+  const isCustom = state.chart.range === "CUSTOM";
 
   const raws = series.values.map((v) =>
     metric === "combined" ? v.mobile + v.wifi : metric === "wifi" ? v.wifi : v.mobile
   );
   const isEmpty = raws.every((v) => v < 1);
   const count = series.labels.length;
-  const barSize = count <= 7 ? "wide" : count <= 12 ? "mid" : count <= 16 ? "slim" : "thin";
+  // Custom ranges size their bars from the day count instead of a bucket class.
+  const barSize = isCustom
+    ? (series.scrollable ? "custom-scroll" : "custom-fit")
+    : count <= 7 ? "wide" : count <= 12 ? "mid" : count <= 16 ? "slim" : "thin";
   const selected = state.chart.selected;
 
   const bars = series.labels.map((label, i) => {
@@ -301,38 +307,44 @@ function buildChart() {
     const isSelected = i === selected;
     const isCurrent = i === series.highlightIndex;
     const dim = selected >= 0 && !isSelected;
+    const axisLabel = series.axis[i] || "";
+    const monthLabel = isCustom && series.axisStarts[i] && axisLabel;
     return `<div class="chart-col ${isSelected ? "selected" : ""} ${isCurrent ? "current" : ""} ${dim ? "dim" : ""}"
-        data-action="select-bar" data-index="${i}" title="${series.labels[i]} · ${formatBytes(raw)}">
+        data-action="select-bar" data-index="${i}" title="${label} · ${formatBytes(raw)}">
       <div class="bar-area">
         <div class="bar" style="height:${Math.round(visual * 100)}%;--bar-color:${isSelected ? "var(--secondary)" : color}"></div>
       </div>
+      <div class="col-label${monthLabel ? " month" : ""}">${axisLabel ? `<span>${axisLabel}</span>` : ""}</div>
     </div>`;
   }).join("");
 
-  const axis = series.axis.map(
-    (label, i) => `<div class="axis-slot">${label ? `<span>${label}</span>` : ""}</div>`
-  ).join("");
+  // A custom range scrubs by scrolling, so it has no ‹ › period steppers.
+  const titleBlock = `<div class="period-title">
+        <span class="period-name">${series.title}</span>
+        <span class="period-sub">${series.subtitle}</span>
+      </div>`;
+  const nav = isCustom
+    ? `<div class="period-nav bare">${titleBlock}</div>`
+    : `<div class="period-nav">
+      <button class="period-arrow" data-action="chart-prev" ${series.canBack ? "" : "disabled"} aria-label="Previous period">${ico("chevronLeft")}</button>
+      ${titleBlock}
+      <button class="period-arrow" data-action="chart-next" ${series.canForward ? "" : "disabled"} aria-label="Next period">${ico("chevronRight")}</button>
+    </div>`;
 
   return `<section class="card chart-card">
     <div class="home-filters">
       ${chartRangeSelector()}
       ${networkFilterSelector()}
     </div>
-    <div class="period-nav">
-      <button class="period-arrow" data-action="chart-prev" ${series.canBack ? "" : "disabled"} aria-label="Previous period">${ico("chevronLeft")}</button>
-      <div class="period-title">
-        <span class="period-name">${series.title}</span>
-        <span class="period-sub">${series.subtitle}</span>
-      </div>
-      <button class="period-arrow" data-action="chart-next" ${series.canForward ? "" : "disabled"} aria-label="Next period">${ico("chevronRight")}</button>
-    </div>
-    <div class="chart-swipe">
+    ${nav}
+    <div class="chart-swipe"${series.scrollable ? ' data-scroll="1"' : ""}>
       <div class="chart-max">${formatBytes(ceiling)}</div>
       <div class="chart-plot">
-        ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded</span></div>` : ""}
-        <div class="chart-bars ${barSize}">${bars}</div>
+        <div class="chart-viewport${series.scrollable ? " scrollable" : ""}">
+          <div class="chart-bars ${barSize}">${bars}</div>
+          ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded</span></div>` : ""}
+        </div>
         <div class="chart-baseline"></div>
-        <div class="chart-axis">${axis}</div>
       </div>
     </div>
   </section>`;
@@ -555,7 +567,7 @@ function appRow(app, index, max) {
 function renderUsage() {
   const u = state.usage;
   const timeLabels = { day: "Daily", month: "Monthly", custom: "Custom" };
-  const netLabels = { all: "Both", mobile: "Mobile Only", wifi: "Wi-Fi Only" };
+  const netLabels = { all: "Both", mobile: "Mobile", wifi: "Wi-Fi" };
 
   const timeMenu = u.timeMenu
     ? `<div class="dropdown">
@@ -630,7 +642,7 @@ function settingsRow({ icon, title, sub, action, sw, danger, attrs = "" }) {
   </div>`;
 }
 
-function settingsGroup(label, rows, index) {
+function settingsGroup(label, rows) {
   return `<div class="settings-group">
     <div class="section-label">${label}</div>
     <div class="card settings-card">${rows.join("")}</div>
@@ -640,21 +652,6 @@ function settingsGroup(label, rows, index) {
 function renderSettings() {
   const s = state.settings;
   const themeLabel = state.themeMode === "light" ? "Light" : state.themeMode === "dark" ? "Dark" : "System";
-
-  const general = settingsGroup("General", [
-    settingsRow({
-      icon: "data", title: "Enable Monitoring", sub: "Keep a live tally of your data usage",
-      action: "toggle-setting", sw: switchEl(s.monitoring, "toggle-setting", "sm"),
-    }),
-    settingsRow({
-      icon: "clock", title: "Reset Time", sub: `Time of day to start a new tracking cycle (${s.resetTime})`,
-      action: "dlg-reset-time",
-    }),
-    settingsRow({
-      icon: "calendar", title: "Monthly Reset Day", sub: `Billing cycle resets on day ${s.resetDay} of the month`,
-      action: "dlg-reset-day",
-    }),
-  ], 0);
 
   const appearanceRows = [
     settingsRow({ icon: "palette", title: "App Theme", sub: themeLabel, action: "dlg-theme" }),
@@ -675,14 +672,14 @@ function renderSettings() {
     }),
     settingsRow({ icon: "globe", title: "Language", sub: s.language, action: "dlg-language" })
   );
-  const appearance = settingsGroup("Appearance", appearanceRows, 1);
+  const appearance = settingsGroup("Appearance", appearanceRows);
 
   const widgets = settingsGroup("Home Widget", [
     settingsRow({
       icon: "widgets", title: "Homescreen widgets",
       sub: "Add usage widgets to your launcher", action: "open-widgets",
     }),
-  ], 2);
+  ]);
 
   const about = settingsGroup("About", [
     settingsRow({ icon: "description", title: "Privacy Policy", action: "dlg-privacy" }),
@@ -695,10 +692,10 @@ function renderSettings() {
     }),
     settingsRow({ icon: "sync", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
     settingsRow({ icon: "info", title: "Version", sub: "2.4.0 (42)", action: "dlg-version" }),
-  ], 3);
+  ]);
 
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
-    ${general}${appearance}${widgets}${about}
+    ${appearance}${widgets}${about}
     <div class="version-block">
       <div class="logo"><img src="assets/icon.png" alt="ByteMonitor icon" /></div>
       <div class="v">ByteMonitor 2.4.0</div>
@@ -709,42 +706,132 @@ function renderSettings() {
 
 /* ---------------- widgets route ---------------- */
 
-function widgetPreview(w) {
-  if (w.kind === "simple") {
-    return `<div class="widget-preview"><div>
-      <div class="wp-label">${w.label}</div>
-      <div class="wp-value">${w.value}</div>
-    </div></div>`;
-  }
-  if (w.kind === "ring") {
-    return `<div class="widget-preview">
-      <div class="ring" style="background:conic-gradient(#8ce0a8 0 ${w.ringPct}%, rgba(255,255,255,.18) ${w.ringPct}% 100%)"><div>${w.ringPct}%</div></div>
-      <div>
-        <div class="wp-label">${w.label}</div>
-        <div class="wp-value">${w.value}</div>
-      </div>
-    </div>`;
-  }
-  return `<div class="widget-preview" style="flex-direction:column;align-items:stretch;gap:8px">
-    <div class="wp-label">${w.label}</div>
-    <div class="wp-value" style="font-size:19px">${w.value}</div>
-    <div style="height:6px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden">
-      <div style="height:100%;width:${w.pct}%;border-radius:999px;background:#fff"></div>
+/* Daily usage as a real graph: one bar per hour of today, future hours empty.
+   `size` is the launcher cell size the user picked, and drives how much of the
+   widget is drawn — a 2×2 drops the axis, a 4×4 adds a peak readout. */
+function widgetDayGraph(w, size) {
+  const compact = size === "2x2";
+  const series = chartSeries("TODAY", null, null, 0);
+  const vals = series.values.map((v) => v.mobile + v.wifi);
+  const max = Math.max(...vals, 1);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const peak = vals.indexOf(max);
+  const bars = vals.map((v, i) => {
+    const h = v > 0 ? Math.max(6, Math.round((v / max) * 100)) : 0;
+    return `<i class="${v > 0 ? "" : "empty"}" style="height:${h}%" title="${series.labels[i]} · ${formatBytes(v)}"></i>`;
+  }).join("");
+
+  return `<div class="widget-preview wg size-${size}">
+    <div class="wg-head">
+      <span class="wp-label">${w.label}</span>
+      <span class="wg-total">${formatBytes(total)}</span>
     </div>
+    <div class="wg-bars">${bars}</div>
+    ${compact ? "" : `<div class="wg-axis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>`}
+    ${size === "4x4" ? `<div class="wg-foot">Peak ${series.labels[peak]} · ${formatBytes(max)}</div>` : ""}
   </div>`;
 }
 
-function renderWidgetsRoute() {
-  const cards = WIDGETS.map((w) => `<div class="widget-card">
-    <div class="widget-card-head">
-      <div>
-        <div class="wname">${w.title}</div>
-        <div class="wsize">${w.size}</div>
+/* Shades are ranked against the month itself, the way GitHub ranks
+   contributions: each day with data is placed on the ramp by how it compares
+   with the other days. Scaling by "value / month max" instead collapses a young
+   month onto a single shade — with two days of 822 MB and 926 MB both landed on
+   the darkest step — so the ramp looked broken until the month filled up.
+   Days with identical usage deliberately share a shade. */
+function heatLevels(vals) {
+  const levels = vals.map(() => 0);
+  const active = vals.map((v, i) => i).filter((i) => vals[i] > 0);
+  const n = active.length;
+  if (!n) return levels;
+  if (n === 1) {
+    // One day of data: it is the busiest day by definition.
+    levels[active[0]] = 4;
+    return levels;
+  }
+
+  // Two significant digits before ranking, so two days a megabyte apart share a
+  // shade instead of inventing a difference the grid cannot honestly show.
+  const key = vals.map((v) => (v > 0 ? Number(v.toPrecision(2)) : 0));
+  const order = [...active].sort((a, b) => key[a] - key[b]);
+  let i = 0;
+  while (i < n) {
+    let j = i;
+    while (j + 1 < n && key[order[j + 1]] === key[order[i]]) j++;
+    const rank = ((i + j) / 2) / (n - 1);
+    const level = 1 + Math.min(3, Math.floor(rank * 3.999));
+    for (let k = i; k <= j; k++) levels[order[k]] = level;
+    i = j + 1;
+  }
+  return levels;
+}
+
+/* Month as a contribution grid: one square per day, darker/brighter in the
+   accent colour as that day's usage grows. A 2×2 keeps only the squares. */
+function widgetHeatmap(w, size) {
+  const compact = size === "2x2";
+  const series = chartSeries("MONTH", null, null, 0);
+  const vals = series.values.map((v) => v.mobile + v.wifi);
+  const max = Math.max(...vals, 1);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const peak = vals.indexOf(max);
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const first = series.dates[0];
+
+  // Squares line up under their weekday, so day 1 sits in the right column.
+  const levels = heatLevels(vals);
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push('<span class="hm-cell blank"></span>');
+  series.dates.forEach((d, i) => {
+    const v = vals[i];
+    const future = d.getTime() > midnight.getTime();
+    const stamp = d.toLocaleDateString("en-US", { day: "numeric", month: "short" });
+    cells.push(`<span class="hm-cell l${levels[i]}${future ? " future" : ""}" title="${stamp} · ${formatBytes(v)}"></span>`);
+  });
+
+  const peakDate = series.dates[peak].toLocaleDateString("en-US", { day: "numeric", month: "short" });
+
+  return `<div class="widget-preview hm size-${size}">
+    <div class="hm-head">
+      <div class="hm-figures">
+        <span class="wp-label">${w.label}</span>
+        <span class="hm-total">${formatBytes(total)}</span>
       </div>
-      <button class="add-widget-btn" data-action="add-widget" data-widget="${w.title}">Add</button>
+      ${compact ? "" : `<span class="hm-month">${first.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span>`}
     </div>
-    ${widgetPreview(w)}
-  </div>`).join("");
+    <div class="hm-grid">${cells.join("")}</div>
+    ${compact ? "" : `<div class="hm-legend"><span>Less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span></div>`}
+    ${size === "4x4" ? `<div class="hm-foot">Busiest ${peakDate} · ${formatBytes(max)}</div>` : ""}
+  </div>`;
+}
+
+function widgetPreview(w, size) {
+  if (w.kind === "day-graph") return widgetDayGraph(w, size);
+  return widgetHeatmap(w, size);
+}
+
+function renderWidgetsRoute() {
+  const cards = WIDGETS.map((w) => {
+    const size = state.widgetSizes[w.id] || w.defaultSize;
+    const sizeLabel = `${size.replace("x", "×")} · ${w.kindLabel}`;
+    const picker = `<div class="widget-sizes" role="group" aria-label="${w.title} size">${WIDGET_SIZES.map(
+      (sz) => `<button class="ws-chip ${sz.id === size ? "selected" : ""}"
+        data-action="set-widget-size" data-widget="${w.id}" data-size="${sz.id}"
+        aria-pressed="${sz.id === size}"><b>${sz.label}</b><i>${sz.hint}</i></button>`
+    ).join("")}</div>`;
+
+    return `<div class="widget-card">
+      <div class="widget-card-head">
+        <div>
+          <div class="wname">${w.title}</div>
+          <div class="wsize">${sizeLabel}</div>
+        </div>
+        <button class="add-widget-btn" data-action="add-widget" data-widget="${w.title}">Add</button>
+      </div>
+      ${picker}
+      ${widgetPreview(w, size)}
+    </div>`;
+  }).join("");
 
   return `<div class="route-topbar">
       ${iconBtn("arrowBack", "close-route", { title: "Navigate back" })}
@@ -752,15 +839,11 @@ function renderWidgetsRoute() {
     </div>
     <main class="screen">
       <div class="stack">
-        <div class="card r24 widget-desc-card">
-          <div class="w-title">Customize &amp; Add Widgets</div>
-          <div class="w-body">Toggle options below to customize all widget styles instantly. Click 'Add' on any card to pin that specific widget to your home screen launcher.</div>
-        </div>
         <div class="section-label" style="padding-left:2px">WIDGET SETTINGS</div>
         <div class="card r24" style="overflow:hidden">
           ${settingsRow({
             icon: "update", title: "Update Interval",
-            sub: "Frequency of background updates (when monitoring is disabled): 30 Minutes",
+            sub: "How often the widgets refresh: 30 Minutes",
             action: "dlg-widget-interval",
           })}
         </div>
@@ -852,7 +935,7 @@ function customRangeDialog() {
   const endDate = state.chart.customEnd ? new Date(state.chart.customEnd) : today;
 
   openDialog(`<div class="dialog-title">Custom Date Range</div>
-    <div class="dialog-body">Pick the period to plot. The chart adapts its buckets automatically: up to 31 days is drawn per day, up to 120 days per week, and longer spans per month.</div>
+    <div class="dialog-body">Pick the period to plot. Every day gets its own bar: up to four months fits on one screen, and anything longer stays daily and scrolls sideways.</div>
     <div class="date-inputs">
       <label>From<input type="date" id="rangeStart" value="${isoDay(startDate)}" max="${isoDay(today)}"></label>
       <label>To<input type="date" id="rangeEnd" value="${isoDay(endDate)}" max="${isoDay(today)}"></label>
@@ -937,20 +1020,6 @@ const DIALOGS = {
       <div class="swatch-grid">${grid}</div>
       <div class="dialog-actions"><button data-action="close-dialog">Close</button></div>`);
   },
-  "dlg-reset-time": () => optionsDialog({
-    title: "Set Reset Time",
-    body: "Time of day to start a new tracking cycle.",
-    options: ["12:00 AM", "03:00 AM", "06:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"].map((t) => ({ label: t })),
-    selected: ["12:00 AM", "03:00 AM", "06:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"].indexOf(state.settings.resetTime),
-    action: "pick-reset-time",
-  }),
-  "dlg-reset-day": () => optionsDialog({
-    title: "Select Reset Day of Month",
-    body: "All monthly data usage will start counting from this day of the month.",
-    options: [1, 5, 10, 15, 20, 25, 28].map((d) => ({ label: `Day ${d}` })),
-    selected: [1, 5, 10, 15, 20, 25, 28].indexOf(state.settings.resetDay),
-    action: "pick-reset-day",
-  }),
   "dlg-language": () => optionsDialog({
     title: "Select Language",
     options: LANGUAGES.map((l) => ({ label: l })),
@@ -996,12 +1065,25 @@ function screenHTML() {
   }
 }
 
+/* Identifies "which chart is on screen", so scrolling isn't reset needlessly. */
+let lastChartSig = null;
+function chartSignature() {
+  const c = state.chart;
+  return `${c.range}|${c.customStart || ""}|${c.customEnd || ""}|${state.chartMetric}|${c.offset}`;
+}
+
 function render() {
   applyTheme();
 
   const scroller = $("#screen");
   const key = state.route || (state.onboardingDone ? state.tab : "onboarding");
   if (state.lastKey) state.scrollPos[state.lastKey] = scroller ? scroller.scrollTop : 0;
+
+  // A scrollable custom chart keeps its place when only the selection changes,
+  // and parks at the most recent day whenever the range itself changes.
+  const sig = chartSignature();
+  const vpBefore = $(".chart-viewport.scrollable");
+  const prevChartScroll = vpBefore && sig === lastChartSig ? vpBefore.scrollLeft : null;
 
   renderBottomNav();
   renderTopbar();
@@ -1016,7 +1098,12 @@ function render() {
   }
 
   const saved = state.scrollPos[key] || 0;
-  requestAnimationFrame(() => { if (scroller) scroller.scrollTop = saved; });
+  requestAnimationFrame(() => {
+    if (scroller) scroller.scrollTop = saved;
+    const vp = $(".chart-viewport.scrollable");
+    if (vp) vp.scrollLeft = prevChartScroll === null ? vp.scrollWidth : prevChartScroll;
+    lastChartSig = sig;
+  });
 
   renderOverlay();
   state.lastKey = key;
@@ -1236,8 +1323,7 @@ function handleAction(action, el) {
     case "toggle-setting": {
       const row = el.closest(".settings-row");
       const title = row ? row.querySelector(".row-title").textContent : "";
-      if (title.includes("Monitoring")) state.settings.monitoring = !state.settings.monitoring;
-      else if (title.includes("Material You")) state.materialYou = !state.materialYou;
+      if (title.includes("Material You")) state.materialYou = !state.materialYou;
       else if (title.includes("Amoled")) state.amoled = !state.amoled;
       else if (title.includes("Auto Update")) state.settings.autoUpdate = !state.settings.autoUpdate;
       render();
@@ -1245,7 +1331,7 @@ function handleAction(action, el) {
     }
 
     /* settings dialogs */
-    case "dlg-theme": case "dlg-accent": case "dlg-reset-time": case "dlg-reset-day":
+    case "dlg-theme": case "dlg-accent":
     case "dlg-language": case "dlg-traffic": case "dlg-privacy": case "dlg-terms": case "dlg-licenses":
     case "dlg-version": case "dlg-widget-interval":
       DIALOGS[action]();
@@ -1263,20 +1349,6 @@ function handleAction(action, el) {
       closeDialog();
       render();
       break;
-    case "pick-reset-time": {
-      const times = ["12:00 AM", "03:00 AM", "06:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"];
-      state.settings.resetTime = times[Number(el.dataset.index)];
-      closeDialog();
-      render();
-      break;
-    }
-    case "pick-reset-day": {
-      const days = [1, 5, 10, 15, 20, 25, 28];
-      state.settings.resetDay = days[Number(el.dataset.index)];
-      closeDialog();
-      render();
-      break;
-    }
     case "pick-language":
       state.settings.language = LANGUAGES[Number(el.dataset.index)];
       closeDialog();
@@ -1300,6 +1372,10 @@ function handleAction(action, el) {
       break;
 
     /* routes */
+    case "set-widget-size":
+      state.widgetSizes[el.dataset.widget] = el.dataset.size;
+      render();
+      break;
     case "open-widgets":
       state.route = "widgets";
       render();
@@ -1340,6 +1416,38 @@ document.addEventListener("click", (e) => {
   handleAction(action, el);
 });
 
+/* ---------------- dropdown dismissal ---------------- */
+
+function anyMenuOpen() {
+  return !!(state.chart.menuOpen || state.chart.networkMenu ||
+            state.usage.timeMenu || state.usage.networkMenu);
+}
+
+/* Clears every open dropdown and reports whether anything was actually open. */
+function closeAllMenus() {
+  const wasOpen = anyMenuOpen();
+  state.chart.menuOpen = false;
+  state.chart.networkMenu = false;
+  state.usage.timeMenu = false;
+  state.usage.networkMenu = false;
+  return wasOpen;
+}
+
+/* A tap anywhere outside an open dropdown closes it. Registered after the
+   action handler so selecting a row still runs its own action first; the chip
+   wrappers are excluded so the toggle keeps working instead of closing and
+   immediately reopening. */
+document.addEventListener("click", (e) => {
+  if (!anyMenuOpen()) return;
+  if (e.target.closest && e.target.closest(".filter-chip-wrap, .chip-wrap")) return;
+  if (closeAllMenus()) render();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (closeAllMenus()) render();
+});
+
 $("#scrim").addEventListener("click", closeDialog);
 
 /* Horizontal swipe on the chart walks to the previous / next period. */
@@ -1350,7 +1458,8 @@ $("#scrim").addEventListener("click", closeDialog);
 
   const down = (e) => {
     const zone = e.target.closest && e.target.closest(".chart-swipe");
-    if (!zone) { start = null; return; }
+    // A scrollable custom chart owns horizontal drags — don't steal them.
+    if (!zone || zone.dataset.scroll === "1") { start = null; return; }
     const point = e.touches ? e.touches[0] : e;
     start = { x: point.clientX, y: point.clientY };
   };
