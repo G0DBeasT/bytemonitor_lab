@@ -533,7 +533,7 @@ private fun HomeStatCell(
             text = value,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontSize = valueSize,
-                lineHeight = valueSize + 1.sp,
+                lineHeight = (valueSize.value + 1f).sp,
                 fontFeatureSettings = "tnum"
             ),
             fontWeight = FontWeight.ExtraBold,

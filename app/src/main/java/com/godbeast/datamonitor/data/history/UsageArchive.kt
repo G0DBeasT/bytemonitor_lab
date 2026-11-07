@@ -218,7 +218,7 @@ object UsageArchive {
                 while (stats.hasNextBucket()) {
                     stats.getNextBucket(bucket)
                     val epochDay = forcedDay ?: run {
-                        val day = usageDayOf(bucket.startTime, resetHour, resetMinute)
+                        val day = usageDayOf(bucket.startTimeStamp, resetHour, resetMinute)
                         if (!day.isBefore(today)) continue
                         day.toEpochDay()
                     }

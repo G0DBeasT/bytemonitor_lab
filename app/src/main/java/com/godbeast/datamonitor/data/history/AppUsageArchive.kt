@@ -265,7 +265,7 @@ object AppUsageArchive {
                     while (stats.hasNextBucket()) {
                         stats.getNextBucket(bucket)
                         if (bucket.uid == UID_ALL) continue
-                        val day = UsageArchive.usageDayOf(bucket.startTime, resetHour, resetMinute)
+                        val day = UsageArchive.usageDayOf(bucket.startTimeStamp, resetHour, resetMinute)
                         if (!day.isBefore(today)) continue
                         val entry = days.getOrPut(day.toEpochDay()) { HashMap() }
                             .getOrPut(bucket.uid) { LongArray(4) }
