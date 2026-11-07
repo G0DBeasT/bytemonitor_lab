@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.ui.theme.GaugeMetrics
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.premiumSpring
 import kotlin.math.pow
@@ -398,8 +399,8 @@ fun UsageSemiGauge(
     downFraction: Float,
     totalValue: String,
     totalUnit: String,
-    width: Dp = 68.dp,
-    height: Dp = 38.dp,
+    width: Dp = GaugeMetrics.width,
+    height: Dp = GaugeMetrics.height,
     animationEpoch: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -431,7 +432,7 @@ fun UsageSemiGauge(
     // radius (width - 2*stroke)/2 and spans y = stroke .. width/2. The text
     // block sits at the bottom of that inner half-disc: value with the unit
     // directly below it, just above the base line and fully inside the arc.
-    val compact = width <= 60.dp
+    val compact = width <= GaugeMetrics.compactWidth
     val strokeDp = if (compact) 5.dp else 6.dp
     val centerY = width / 2f
     val innerRadius = (width - strokeDp * 2f) / 2f
@@ -441,7 +442,7 @@ fun UsageSemiGauge(
     val bottomInset = 0.5.dp
     val gapDp = 1.dp
     val safetyDp = 1.5.dp
-    val unitSize = if (compact) 6.sp else 7.sp
+    val unitSize = if (compact) GaugeMetrics.compactUnitFontSize else GaugeMetrics.unitFontSize
 
     // Pick the largest font size whose measured width still fits the circle's
     // chord at the top of the value line, so long values (e.g. 1023.99) never
@@ -449,7 +450,8 @@ fun UsageSemiGauge(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val (valueSize, maxValueWidth) = remember(totalValue, width, compact, unitSize, density) {
-        val maxSize = if (compact) 11f else 12f
+        val maxSize = if (compact) GaugeMetrics.compactValueFontSize.value
+        else GaugeMetrics.valueFontSize.value
         val minSize = if (compact) 7f else 8f
         with(density) {
             val unitDp = unitSize.toDp()

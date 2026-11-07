@@ -398,6 +398,12 @@ button { font-family: inherit; }
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  /* Query container for the summary-row breakpoint. `inline-size` resolves
+     queries against this element's CONTENT box (screen width minus 2x12px),
+     which is exactly what BoxWithConstraints hands the Compose row after the
+     LazyColumn's 24dp horizontal contentPadding. One definition, both sides. */
+  container-type: inline-size;
+  container-name: screen;
   padding: 6px var(--screen-pad) 14px;
   scrollbar-width: none;
   background: var(--bg);
@@ -849,6 +855,9 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
+/* Character-count step-down, matching HomeStatCell / HomeSummaryMetrics. */
+.stat-value.len-mid { font-size: 9.5px; }
+.stat-value.len-long { font-size: 9px; }
 
 .gauge {
   position: relative;
@@ -1786,8 +1795,12 @@ html[data-theme="light"] .date-inputs input { color-scheme: light; }
 
 /* ---------------- responsive ---------------- */
 
-/* Narrow phones: keep all five summary cells on one line. */
-@media (max-width: 380px) {
+/* Narrow content: keep all five summary cells on one line.
+   HomeSummaryMetrics.compactBreakpoint = 340dp, tested against the CONTENT box
+   (see `.screen` above) — not the browser viewport. The old rule keyed off
+   `max-width: 380px` of the whole window, so resizing the desktop preview
+   changed its density while the app never did. */
+@container screen (width < 340px) {
   .stats-row { gap: 3px; padding: 6px 0; }
   .stat-item { gap: 1px; }
   .stat-ico { width: 11px; height: 11px; }
@@ -1797,10 +1810,10 @@ html[data-theme="light"] .date-inputs input { color-scheme: light; }
   .gauge { width: 60px; height: 34px; }
   .gauge-value { max-width: 28px; font-size: 10.5px; }
   .gauge-unit { font-size: 6px; }
-}
-@media (max-width: 340px) {
-  .stat-value { font-size: 8.5px; }
-  .gauge-value { max-width: 26px; font-size: 10px; }
+
+  /* Long values step down by character count, like HomeStatCell does. */
+  .stat-value.len-mid { font-size: 9px; }
+  .stat-value.len-long { font-size: 8.5px; }
 }
 
 @media (max-width: 640px) {

@@ -53,21 +53,34 @@ class SharedChipTest(unittest.TestCase):
     """One composable, so Home and App Usage can never drift apart."""
 
     def test_shared_chip_holds_the_graph_metrics(self):
+        """Chip reads every shared number from ChipMetrics, never inline."""
         chip = CHIP.read_text()
         for token in (
             "fun GraphFilterChip(",
-            ".height(30.dp)",
-            "RoundedCornerShape(9.dp)",
+            ".height(ChipMetrics.height)",
+            "RoundedCornerShape(ChipMetrics.corner)",
             "MaterialTheme.colorScheme.surfaceContainerHigh",
-            "outlineVariant.copy(alpha = 0.65f)",
-            ".padding(start = 11.dp, end = 7.dp)",
-            "fontSize = 12.sp, lineHeight = 13.sp",
-            "Spacer(modifier = Modifier.width(6.dp))",
-            "Icons.Rounded.ArrowDropDown",
-            ".size(15.dp)",
-            "Modifier.heightIn(min = 36.dp)",
+            "outlineVariant.copy(alpha = ChipMetrics.borderAlpha)",
+            ".padding(horizontal = ChipMetrics.paddingH)",
+            "fontSize = ChipMetrics.fontSize",
+            "lineHeight = ChipMetrics.lineHeight",
         ):
             self.assertIn(token, chip, token)
+
+    def test_chip_is_fitted_and_has_no_arrow(self):
+        """Preview chips fit their longest option and carry no chevron."""
+        chip = CHIP.read_text()
+        self.assertNotIn("ArrowDropDown", chip)
+        self.assertNotIn("Icons.Rounded.Check", chip)
+        self.assertNotIn(".fillMaxWidth()\n                .height", chip)
+        # symmetric padding only — never the old asymmetric 11/7 split
+        self.assertNotIn("start = 11.dp", chip)
+        # ghost options sized into one box, like the preview's .chip-fit grid
+        self.assertIn(".alpha(0f)", chip)
+        self.assertIn("clearAndSetSemantics", chip)
+        # selected menu row is a tonal block, not a leading check mark
+        self.assertIn("secondaryContainer", chip)
+        self.assertIn("onSecondaryContainer", chip)
 
     def test_home_graph_selectors_delegate_to_the_shared_chip(self):
         chart = CHART.read_text()
@@ -85,8 +98,10 @@ class SharedChipTest(unittest.TestCase):
         first_row = header.index("        Row(")
         chips_row = header[first_row:header.index("        Row(", first_row + 1)]
         self.assertEqual(chips_row.count("GraphFilterChip("), 2)
-        self.assertEqual(chips_row.count("modifier = Modifier.weight(1f)"), 2)
-        self.assertIn("Spacer(modifier = Modifier.width(8.dp))", chips_row)
+        # fitted chips own their width: no weight, pushed to opposite edges
+        self.assertEqual(chips_row.count("Modifier.weight(1f)"), 0)
+        self.assertIn("horizontalArrangement = Arrangement.SpaceBetween", chips_row)
+        self.assertIn("Spacer(modifier = Modifier.width(ChipMetrics.gap))", chips_row)
         self.assertIn("options = timeOptions", chips_row)
         self.assertIn("options = networkOptions", chips_row)
         self.assertIn("cd_usage_time_filter", chips_row)
@@ -94,14 +109,17 @@ class SharedChipTest(unittest.TestCase):
         # date navigation moved into the card, sized like the graph's arrows
         self.assertIn("viewModel.moveDate(backwards = true)", header)
         self.assertIn("viewModel.moveDate(backwards = false)", header)
-        self.assertEqual(header.count("Modifier.size(26.dp)"), 4)  # 2 buttons + 2 custom spacers
-        self.assertEqual(header.count("Modifier.size(16.dp)"), 2)
+        # 2 buttons + 2 custom-range spacers, all from the shared metrics
+        self.assertEqual(header.count("Modifier.size(DateNavMetrics.arrowSize)"), 4)
+        self.assertEqual(header.count("Modifier.size(DateNavMetrics.arrowGlyph)"), 2)
 
     def test_home_row_and_usage_row_use_the_same_split(self):
         home = HOME.read_text()
         row = home[home.index("ChartRangeSelector("):home.index("ChartNetworkSelector(")]
-        self.assertIn("modifier = Modifier.weight(1f)", row)
-        self.assertIn("Spacer(modifier = Modifier.width(8.dp))", row)
+        self.assertNotIn("Modifier.weight(1f)", row)
+        self.assertIn("Spacer(modifier = Modifier.width(ChipMetrics.gap))", row)
+        graph_row = home[home.index("ChartRangeSelector(") - 400:home.index("ChartRangeSelector(")]
+        self.assertIn("horizontalArrangement = Arrangement.SpaceBetween", graph_row)
 
 
 class TotalUsageCardTest(unittest.TestCase):
@@ -109,9 +127,11 @@ class TotalUsageCardTest(unittest.TestCase):
         usage = USAGE.read_text()
         summary = body_of(usage, "fun ModernUsageSummary(")
         self.assertIn("header: (@Composable () -> Unit)? = null,", usage)
-        self.assertIn(".padding(horizontal = 12.dp, vertical = 10.dp)", summary)
+        self.assertIn("start = UsageSummaryMetrics.headPaddingH", summary)
+        self.assertIn("top = UsageSummaryMetrics.headPaddingTop", summary)
+        self.assertIn("bottom = UsageSummaryMetrics.headPaddingBottom", summary)
         self.assertIn("header()", summary)
-        self.assertIn("RoundedCornerShape(24.dp)", summary)
+        self.assertIn("RoundedCornerShape(UsageSummaryMetrics.cardCorner)", summary)
         self.assertNotIn("RoundedCornerShape(32.dp)", summary)
         self.assertIn("header = summaryHeader", usage)
 

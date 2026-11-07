@@ -74,6 +74,36 @@ android {
         buildConfig = true
     }
 
+    // Screenshot tests live in src/test and render Compose on the JVM through
+    // Robolectric. They are OPT-IN (-PenableScreenshots=true) so a normal
+    // assembleDebug/assembleRelease never resolves Roborazzi/Robolectric and
+    // cannot be broken by them. See preview/README.md and .github/workflows.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.logging.enabled", "true")
+            it.maxHeapSize = "3g"
+            // Roborazzi writes/compares baselines relative to the module dir.
+            it.workingDir = projectDir
+            // The Roborazzi Gradle plugin is not applied, so forward its flags
+            // from -P… to the test JVM ourselves.
+            listOf("roborazzi.test.record", "roborazzi.test.verify", "roborazzi.test.compare")
+                .forEach { key ->
+                    project.findProperty(key)?.let { value ->
+                        it.systemProperty(key, value.toString())
+                    }
+                }
+        }
+    }
+
+    // The screenshot sources live OUTSIDE the default test source set, so they
+    // are only compiled when -PenableScreenshots=true pulls in their deps.
+    // Without this, `assembleDebug` and `testDebugUnitTest` never see them.
+    if (project.hasProperty("enableScreenshots")) {
+        sourceSets.getByName("test").java.srcDir("src/screenshotTest/java")
+    }
+
+
     @Suppress("UnstableApiUsage")
     bundle {
         language {
@@ -128,6 +158,17 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     "ksp"(libs.moshi.kotlin.codegen)
+
+    // Only wired when explicitly requested, so the app build stays independent
+    // of the screenshot tooling.
+    if (project.hasProperty("enableScreenshots")) {
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(libs.roborazzi.junit.rule)
+        testImplementation(libs.robolectric)
+        testImplementation(libs.androidx.compose.ui.test.junit4)
+        testImplementation(libs.androidx.core)
+    }
 }
 tasks.register<Copy>("copyReleaseOutputs") {
     description = "Copies the release APK and AAB files to a single directory for easier access."

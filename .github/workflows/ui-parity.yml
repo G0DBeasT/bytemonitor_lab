@@ -1,0 +1,109 @@
+name: UI parity
+
+# Guards the contract between the Compose app and the HTML preview.
+#
+#  * static-parity  — no SDK needed; parses UiMetrics.kt against styles.css and
+#                     fails if any shared dimension disagrees. This is the check
+#                     that would have caught the 52sp-vs-36px usage total.
+#  * screenshots    — renders real Compose on the JVM (Robolectric) and fails if
+#                     the PNGs differ from the baselines in app/screenshots.
+#
+# The screenshot job is separate so a missing/unresolved Roborazzi artifact can
+# never block the static guard or the APK build.
+
+on:
+  push:
+    branches: [master, "arena/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  static-parity:
+    name: Static parity (no SDK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Python source/parity guards
+        run: python -m unittest discover -s tests -v
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+
+      - name: Preview JS syntax
+        run: |
+          node --check preview/app.js
+          node --check preview/data.js
+          node --check preview/icons.js
+
+      - name: Preview DOM behaviour
+        run: |
+          npm install --no-save jsdom
+          node .github/scripts/dom_parity_test.js
+
+      - name: Kotlin syntax (tree-sitter, no compiler)
+        run: |
+          pip install tree-sitter tree-sitter-kotlin
+          python .github/scripts/kotlin_syntax.py
+
+  screenshots:
+    name: Compose screenshots (Robolectric)
+    runs-on: ubuntu-latest
+    # Baselines must be recorded once before verification can mean anything.
+    # Until app/screenshots exists the job records and uploads them instead.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The Roborazzi Gradle plugin is deliberately NOT applied: it would have
+      # to resolve on every build, including plain assembleDebug. Without it the
+      # library's "verify" mode writes diff images but does not fail the task, so
+      # relying on -Proborazzi.test.verify would give a green check that means
+      # nothing. Instead we always RECORD, then let git compare the PNGs against
+      # the committed baselines. Byte-identical rendering => no diff => pass.
+      - name: Render Compose screenshots
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            -PenableScreenshots=true \
+            -Proborazzi.test.record=true \
+            --stacktrace
+
+      - name: Compare against committed baselines
+        run: |
+          if [ ! -d app/screenshots ] || [ -z "$(ls -A app/screenshots 2>/dev/null)" ]; then
+            echo "::warning::No baselines committed yet. Download the 'compose-screenshots' artifact,"
+            echo "::warning::review the PNGs, and commit them to app/screenshots/ to lock the baseline."
+            exit 0
+          fi
+          if ! git diff --exit-code -- app/screenshots; then
+            echo "::error::Compose rendering changed. If this is intentional, re-run this workflow"
+            echo "::error::with record=true and commit the new PNGs; otherwise it is a regression."
+            exit 1
+          fi
+          echo "Screenshots match the committed baselines."
+
+      - name: Upload rendered PNGs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-screenshots
+          path: |
+            app/screenshots/
+            app/build/outputs/roborazzi/
+          if-no-files-found: warn
+

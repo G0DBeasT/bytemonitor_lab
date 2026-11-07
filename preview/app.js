@@ -58,6 +58,8 @@ const state = {
   // always starts on the 1st.
   settings: {
     autoUpdate: true,
+    // Mirrors Saved.kt `liveRefreshSeconds` (default 3, 0 = off).
+    liveRefreshSeconds: 3,
   },
   dialogPick: null,
   dialogData: 0,
@@ -455,38 +457,32 @@ function usageGauge(totals) {
   </div>`;
 }
 
+/* Long values step down before they ellipsize, exactly like HomeStatCell:
+   >= 10 chars -> long, >= 8 -> mid. Keeps the five cells on one line. */
+function statValueClass(text) {
+  if (text.length >= 10) return "stat-value len-long";
+  if (text.length >= 8) return "stat-value len-mid";
+  return "stat-value";
+}
+
+function statCell(name, label, iconName, value, extraClass = "", attrs = "") {
+  return `<div class="stat-item" data-stat="${name}"${attrs}>
+      <span class="stat-ico${extraClass}">${ico(iconName)}</span>
+      <div>
+        <span class="stat-label">${label}</span>
+        <span class="${statValueClass(value)}">${value}</span>
+      </div>
+    </div>`;
+}
+
 function homeStatsRow(totals) {
   // Five cells, one line, exact order: Download · Upload · gauge · Mobile · Wi-Fi.
   return `<div class="stats-row">
-    <div class="stat-item" data-stat="download" data-action="open-upload-usage">
-      <span class="stat-ico down">${ico("download")}</span>
-      <div>
-        <span class="stat-label">Download</span>
-        <span class="stat-value">${formatBytes(totals.down)}</span>
-      </div>
-    </div>
-    <div class="stat-item" data-stat="upload">
-      <span class="stat-ico up">${ico("upload")}</span>
-      <div>
-        <span class="stat-label">Upload</span>
-        <span class="stat-value">${formatBytes(totals.up)}</span>
-      </div>
-    </div>
+    ${statCell("download", "Download", "download", formatBytes(totals.down), " down", ' data-action="open-upload-usage"')}
+    ${statCell("upload", "Upload", "upload", formatBytes(totals.up), " up")}
     ${usageGauge(totals)}
-    <div class="stat-item" data-stat="mobile">
-      <span class="stat-ico">${ico("mobile")}</span>
-      <div>
-        <span class="stat-label">Mobile</span>
-        <span class="stat-value">${formatBytes(totals.mobile)}</span>
-      </div>
-    </div>
-    <div class="stat-item" data-stat="wifi">
-      <span class="stat-ico">${ico("wifi")}</span>
-      <div>
-        <span class="stat-label">Wi-Fi</span>
-        <span class="stat-value">${formatBytes(totals.wifi)}</span>
-      </div>
-    </div>
+    ${statCell("mobile", "Mobile", "mobile", formatBytes(totals.mobile))}
+    ${statCell("wifi", "Wi-Fi", "wifi", formatBytes(totals.wifi))}
   </div>`;
 }
 
@@ -713,6 +709,13 @@ function renderUsage() {
 
 /* ---------------- settings ---------------- */
 
+/* Same options and wording as the app's LiveRefreshDialog / strings.xml. */
+const LIVE_REFRESH_OPTIONS = [0, 2, 3, 5, 10, 15];
+
+function liveRefreshLabel(seconds) {
+  return seconds <= 0 ? "Off (refresh on open)" : `Every ${seconds} seconds`;
+}
+
 function settingsRow({ icon, title, sub, action, sw, danger, href, attrs = "" }) {
   const tag = href ? "a" : "div";
   const link = href ? ` href="${href}" target="_blank" rel="noopener noreferrer"` : "";
@@ -757,12 +760,19 @@ function renderSettings() {
   );
   const appearance = settingsGroup("Appearance", appearanceRows, 0);
 
+  const refresh = settingsGroup("Refresh", [
+    settingsRow({
+      icon: "refresh", title: "Live refresh",
+      sub: liveRefreshLabel(s.liveRefreshSeconds), action: "dlg-live-refresh",
+    }),
+  ], 1);
+
   const widgets = settingsGroup("Home Widget", [
     settingsRow({
       icon: "widgets", title: "Homescreen widgets",
       sub: "Add usage widgets to your launcher", action: "open-widgets",
     }),
-  ], 1);
+  ], 2);
 
   const about = settingsGroup("About", [
     settingsRow({ icon: "github", title: REPO_LABEL, href: REPO_URL }),
@@ -772,10 +782,10 @@ function renderSettings() {
     }),
     settingsRow({ icon: "sync", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
     settingsRow({ icon: "info", title: "Version", sub: "2.4.0 (42)", action: "dlg-version" }),
-  ], 2);
+  ], 3);
 
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
-    ${appearance}${widgets}${about}
+    ${appearance}${refresh}${widgets}${about}
   </div>`;
 }
 
@@ -1117,6 +1127,12 @@ const DIALOGS = {
   },
   "dlg-version": () => infoDialog("ByteMonitor",
     "Version 2.4.0 (42)\nAndroid 10+ · Kotlin · Jetpack Compose · Material 3\n\nPackage: com.godbeast.datamonitor\nLicensed under GPLv3."),
+  "dlg-live-refresh": () => optionsDialog({
+    title: "Select Live Refresh Interval",
+    options: LIVE_REFRESH_OPTIONS.map((s) => ({ label: liveRefreshLabel(s) })),
+    selected: LIVE_REFRESH_OPTIONS.indexOf(state.settings.liveRefreshSeconds),
+    action: "pick-live-refresh",
+  }),
   "dlg-widget-interval": () => optionsDialog({
     title: "Select Update Interval",
     options: [{ label: "Manual Only / Disabled" }, { label: "15 Minutes" }, { label: "30 Minutes" }, { label: "1 Hour" }, { label: "3 Hours" }, { label: "6 Hours" }],
@@ -1415,7 +1431,7 @@ function handleAction(action, el) {
     /* settings dialogs */
     case "dlg-theme": case "dlg-accent":
     case "dlg-traffic":
-    case "dlg-version": case "dlg-widget-interval":
+    case "dlg-version": case "dlg-widget-interval": case "dlg-live-refresh":
       DIALOGS[action]();
       break;
 
@@ -1428,6 +1444,12 @@ function handleAction(action, el) {
     }
     case "pick-accent":
       state.accent = el.dataset.hex;
+      closeDialog();
+      render();
+      break;
+    case "pick-live-refresh":
+      state.settings.liveRefreshSeconds = LIVE_REFRESH_OPTIONS[Number(el.dataset.index)];
+      restartLiveTicker();
       closeDialog();
       render();
       break;
@@ -1590,8 +1612,22 @@ $("#chromeRestart").addEventListener("click", () => {
    There is deliberately NO visible live indicator: the header keeps only the
    period + network (Both / Mobile / Wi-Fi) chips, exactly as before.
    Disabled under jsdom so the structural smoke tests stay deterministic. */
-const LIVE_INTERVAL_MS = 2500;
 const IS_JSDOM = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
+
+/* The ticker honours the Settings ▸ Refresh ▸ Live refresh cadence, exactly like
+   the app's LiveRefreshEffect. 0 means off; the timer is torn down and nothing
+   ticks until a cadence is picked again. */
+let liveTimer = null;
+
+function restartLiveTicker() {
+  if (liveTimer !== null) {
+    clearInterval(liveTimer);
+    liveTimer = null;
+  }
+  const seconds = state.settings.liveRefreshSeconds;
+  if (IS_JSDOM || !(seconds > 0)) return;
+  liveTimer = setInterval(liveTick, seconds * 1000);
+}
 
 function liveTick() {
   state.live.extra += (0.15 + Math.random() * 1.8) * MB;
@@ -1619,10 +1655,14 @@ function liveTick() {
   // pops or re-animates; the gauge arc glides via its CSS stroke transition.
   const statVals = $$(".stats-row .stat-value");
   if (statVals.length === 4) {
-    statVals[0].textContent = formatBytes(totals.down);
-    statVals[1].textContent = formatBytes(totals.up);
-    statVals[2].textContent = formatBytes(totals.mobile);
-    statVals[3].textContent = formatBytes(totals.wifi);
+    const next = [
+      formatBytes(totals.down), formatBytes(totals.up),
+      formatBytes(totals.mobile), formatBytes(totals.wifi),
+    ];
+    statVals.forEach((node, i) => {
+      node.textContent = next[i];
+      node.className = statValueClass(next[i]);
+    });
   }
   setGauge(totals);
 
@@ -1737,7 +1777,5 @@ function maybePlayChartEntrance() {
   render();
 
   // Start the foreground live-refresh demo (skipped under the jsdom test harness).
-  if (!IS_JSDOM) {
-    setInterval(liveTick, LIVE_INTERVAL_MS);
-  }
+  restartLiveTicker();
 })();

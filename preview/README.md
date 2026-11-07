@@ -30,8 +30,77 @@ live preview:
 python3 preview/serve.py --port 8001
 ```
 
-The current document identifies itself as `preview build 20261106-21` in the
+The current document identifies itself as `preview build 20261107-22` in the
 page title/caption and sends an `X-Preview-Build` response header.
+
+## Keeping the preview and the app identical
+
+The preview and the Compose app are **two implementations of one design**. They
+have drifted before: the shipped APK drew a 52sp usage total against this
+preview's 36px, 24dp card padding against 18px, and half-width filter chips with
+a drop-down arrow against fitted chips with none. The screens were structurally
+the same and visually different.
+
+Three mechanisms now prevent that:
+
+1. **One metrics file.** Every shared dimension lives in
+   `app/src/main/java/com/godbeast/datamonitor/ui/theme/UiMetrics.kt`. The
+   composables read it instead of hardcoding numbers. A CSS `px` maps 1:1 to a
+   Compose `dp`/`sp`, because the preview device is a 390dp logical viewport.
+2. **A parity test.** `tests/test_ui_metrics_parity.py` parses that Kotlin file
+   and `styles.css` and fails if any pair disagrees. Change a value on one side
+   without the other and CI goes red.
+3. **Real Compose screenshots.** `app/src/screenshotTest/` renders the actual
+   composables on the JVM through Robolectric and writes PNGs, so the numbers are
+   verified as pixels and not just as source text.
+
+### Running the guards
+
+```bash
+# Static parity + source guards (no SDK, no network):
+python3 -m unittest discover -s tests
+
+# Preview behaviour in a real DOM:
+npm install --no-save jsdom
+node .github/scripts/dom_parity_test.js
+
+# Kotlin syntax (not a compiler):
+pip install tree-sitter tree-sitter-kotlin
+python3 .github/scripts/kotlin_syntax.py
+```
+
+### Compose screenshot tests
+
+These need a JDK, the Android SDK and Maven access, so they run in CI rather
+than in a sandbox. They are **opt-in**: without `-PenableScreenshots=true` the
+screenshot sources are not even added to the test source set, so a normal
+`assembleDebug`/`assembleRelease` never resolves Roborazzi or Robolectric and
+cannot be broken by them.
+
+```bash
+# Render the PNGs (writes app/screenshots/*.png):
+./gradlew :app:testDebugUnitTest -PenableScreenshots=true \
+  -Proborazzi.test.record=true
+
+# Then compare them against what is committed:
+git diff --exit-code -- app/screenshots
+```
+
+Commit `app/screenshots/` to lock the baseline. The `UI parity` workflow always
+re-renders and then runs that same `git diff`, so any pixel change fails the
+job. Re-baseline after an intentional design change by running the command
+above locally and committing the new PNGs.
+
+The Roborazzi **Gradle plugin is deliberately not applied** — it would have to
+resolve on every build, including a plain `assembleDebug`. Without the plugin
+the library's own `verify` mode writes diff images but does not fail the task,
+so CI compares the recorded files with git instead. That is a check which
+actually goes red.
+
+> The PNGs have not been generated yet — this repository has never had a JDK or
+> Android SDK available in the agent sandbox. The first CI run produces them.
+> Until then, treat the screenshot guard as **configured but unproven**; the
+> static parity test is the check that is actually running.
 
 ## What is reproduced
 

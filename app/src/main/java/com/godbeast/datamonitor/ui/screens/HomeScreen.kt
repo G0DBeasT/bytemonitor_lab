@@ -32,6 +32,9 @@ import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartRangeSelector
 import com.godbeast.datamonitor.ui.components.UsageBarChart
 import com.godbeast.datamonitor.ui.components.UsageSemiGauge
+import com.godbeast.datamonitor.ui.theme.ChipMetrics
+import com.godbeast.datamonitor.ui.theme.GaugeMetrics
+import com.godbeast.datamonitor.ui.theme.HomeSummaryMetrics
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.shimmer
@@ -170,7 +173,8 @@ fun HomeScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             ChartRangeSelector(
                                 selected = viewModel.chartRange,
@@ -180,14 +184,12 @@ fun HomeScreen(
                                     } else {
                                         viewModel.setChartRange(range)
                                     }
-                                },
-                                modifier = Modifier.weight(1f)
+                                }
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(ChipMetrics.gap))
                             ChartNetworkSelector(
                                 selected = selectedChartType,
-                                onSelect = { type -> viewModel.updateChartType(type) },
-                                modifier = Modifier.weight(1f)
+                                onSelect = { type -> viewModel.updateChartType(type) }
                             )
                         }
 
@@ -275,16 +277,22 @@ fun HomeScreen(
 
             StaggeredEntrance(index = 1) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    // LazyColumn already gives this row the screen width minus
-                    // 24dp. Below 340dp of content (≈364dp phone) use the smaller
-                    // gauge so four weighted stat cells still fit on one line.
-                    val compact = maxWidth < 340.dp
+                    // This is a CONTENT width: the LazyColumn hands this row the
+                    // screen width minus its 24dp horizontal padding. The preview
+                    // runs the identical test as a container query on the same
+                    // content box, so both switch at the same real width.
+                    val compact = maxWidth < HomeSummaryMetrics.compactBreakpoint
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 2.dp),
+                            .padding(
+                                vertical = if (compact) HomeSummaryMetrics.compactRowPaddingV
+                                else HomeSummaryMetrics.rowPaddingV
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (compact) HomeSummaryMetrics.compactRowGap else HomeSummaryMetrics.rowGap
+                        )
                     ) {
                         HomeStatCell(
                             icon = AppIcons.Download,
@@ -306,8 +314,8 @@ fun HomeScreen(
                             downFraction = downFraction,
                             totalValue = totalValue,
                             totalUnit = totalUnit,
-                            width = if (compact) 60.dp else 68.dp,
-                            height = if (compact) 34.dp else 38.dp,
+                            width = if (compact) GaugeMetrics.compactWidth else GaugeMetrics.width,
+                            height = if (compact) GaugeMetrics.compactHeight else GaugeMetrics.height,
                             animationEpoch = viewModel.chartAnimationEpoch
                         )
                         HomeStatCell(
@@ -500,27 +508,35 @@ private fun HomeStatCell(
     // The cell is weighted by the parent Row, so it never forces the five-cell
     // line wider than the screen. Long values step down before they ellipsize.
     val valueSize = when {
-        value.length >= 10 -> if (compact) 8.5.sp else 9.sp
-        value.length >= 8 -> if (compact) 9.sp else 9.5.sp
-        else -> if (compact) 9.5.sp else 10.5.sp
+        value.length >= HomeSummaryMetrics.VALUE_LONG_LENGTH ->
+            if (compact) HomeSummaryMetrics.compactValueFontSizeLong else HomeSummaryMetrics.valueFontSizeLong
+        value.length >= HomeSummaryMetrics.VALUE_MID_LENGTH ->
+            if (compact) HomeSummaryMetrics.compactValueFontSizeMid else HomeSummaryMetrics.valueFontSizeMid
+        else -> if (compact) HomeSummaryMetrics.compactValueFontSize else HomeSummaryMetrics.valueFontSize
     }
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)
+        verticalArrangement = Arrangement.spacedBy(
+            if (compact) HomeSummaryMetrics.compactCellGap else HomeSummaryMetrics.cellGap
+        )
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(if (compact) 11.dp else 12.dp)
+            modifier = Modifier.size(
+                if (compact) HomeSummaryMetrics.compactIconSize else HomeSummaryMetrics.iconSize
+            )
         )
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = if (compact) 7.sp else 7.5.sp,
-                letterSpacing = 0.25.sp,
-                lineHeight = 9.sp
+                fontSize = if (compact) HomeSummaryMetrics.compactLabelFontSize
+                else HomeSummaryMetrics.labelFontSize,
+                letterSpacing = if (compact) HomeSummaryMetrics.compactLabelLetterSpacing
+                else HomeSummaryMetrics.labelLetterSpacing,
+                lineHeight = HomeSummaryMetrics.labelLineHeight
             ),
             fontWeight = FontWeight.Black,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),

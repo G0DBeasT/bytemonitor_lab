@@ -22,7 +22,7 @@ class HomeSummaryLayoutTest(unittest.TestCase):
         item = src.split("/* ---- summary row, all five cells side by side:", 1)[1]
         item = item.split("/* ---- app breakdown", 1)[0]
         self.assertIn("BoxWithConstraints", item)
-        self.assertIn("val compact = maxWidth < 340.dp", item)
+        self.assertIn("val compact = maxWidth < HomeSummaryMetrics.compactBreakpoint", item)
         self.assertNotIn("HomeStatRow", item)
         self.assertNotIn("verticalArrangement = Arrangement.spacedBy(6.dp)", item)
         calls = re.findall(r"(HomeStatCell|UsageSemiGauge)\(", item)
@@ -30,14 +30,14 @@ class HomeSummaryLayoutTest(unittest.TestCase):
         labels = re.findall(r"label = stringResource\(R\.string\.label_(\w+)\)", item)
         self.assertEqual(labels, ["download", "upload", "mobile", "wifi"])
         self.assertEqual(item.count("modifier = Modifier.weight(1f)"), 4)
-        self.assertIn("width = if (compact) 60.dp else 68.dp", item)
-        self.assertIn("height = if (compact) 34.dp else 38.dp", item)
+        self.assertIn("width = if (compact) GaugeMetrics.compactWidth else GaugeMetrics.width", item)
+        self.assertIn("height = if (compact) GaugeMetrics.compactHeight else GaugeMetrics.height", item)
 
     def test_android_gauge_is_smaller_and_has_no_total_caption(self):
         src = GAUGE.read_text()
         gauge = src.split("fun UsageSemiGauge(", 1)[1]
-        self.assertIn("width: Dp = 68.dp", gauge)
-        self.assertIn("height: Dp = 38.dp", gauge)
+        self.assertIn("width: Dp = GaugeMetrics.width", gauge)
+        self.assertIn("height: Dp = GaugeMetrics.height", gauge)
         self.assertIn("modifier.size(width = width, height = height)", gauge)
         self.assertIn("val strokeDp = if (compact) 5.dp else 6.dp", gauge)
         self.assertIn("val strokeWidth = strokeDp.toPx()", gauge)
@@ -87,17 +87,24 @@ class HomeSummaryLayoutTest(unittest.TestCase):
         self.assertNotIn("gauge-label", js)
         self.assertNotIn("stats-side", js)
         self.assertNotIn("Total ${formatBytes", js)
-        row = js.split("function homeStatsRow(totals)", 1)[1].split("/* App breakdown", 1)[0]
-        labels = re.findall(r'data-stat="(\w+)"', row)
+        row = js.split("function homeStatsRow(totals)", 1)[1].split("\n}", 1)[0]
+        # Cells are emitted through statCell(name, ...) so the length step-down
+        # classes stay in one place; the order is still asserted explicitly.
+        labels = re.findall(r'statCell\("(\w+)"', row)
         self.assertEqual(labels, ["download", "upload", "mobile", "wifi"])
         self.assertIn("${usageGauge(totals)}", row)
-        self.assertLess(row.index('data-stat="download"'), row.index('data-stat="upload"'))
-        self.assertLess(row.index('data-stat="upload"'), row.index('${usageGauge(totals)}'))
-        self.assertLess(row.index('${usageGauge(totals)}'), row.index('data-stat="mobile"'))
-        self.assertLess(row.index('data-stat="mobile"'), row.index('data-stat="wifi"'))
+        self.assertLess(row.index('statCell("download"'), row.index('statCell("upload"'))
+        self.assertLess(row.index('statCell("upload"'), row.index('${usageGauge(totals)}'))
+        self.assertLess(row.index('${usageGauge(totals)}'), row.index('statCell("mobile"'))
+        self.assertLess(row.index('statCell("mobile"'), row.index('statCell("wifi"'))
+        # the helper is what actually writes data-stat
+        self.assertIn('data-stat="${name}"', js)
         self.assertIn("width: 68px;", css)
         self.assertIn("height: 38px;", css)
-        self.assertIn("@media (max-width: 380px)", css)
+        # Compact density is a CONTENT-box container query, matching Compose's
+        # BoxWithConstraints test — not a browser-viewport media query.
+        self.assertIn("@container screen (width < 340px)", css)
+        self.assertNotIn("@media (max-width: 380px)", css)
         self.assertIn("width: 60px;", css)
         self.assertIn("height: 34px;", css)
         self.assertNotIn("gauge-label", css)

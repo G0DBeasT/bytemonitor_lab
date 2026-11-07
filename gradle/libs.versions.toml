@@ -34,8 +34,16 @@ material = "1.14.0"
 fragmentKtx = "1.8.9"
 workRuntimeKtx = "2.11.2"
 playAppUpdate = "2.1.0"
+# Screenshot tests (opt-in: -PenableScreenshots=true). Never resolved by a
+# normal assembleDebug/assembleRelease, so the APK build cannot break on them.
+roborazzi = "1.77.0"
+robolectric = "4.17"
 
 [libraries]
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
+roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 play-app-update = { group = "com.google.android.play", name = "app-update", version.ref = "playAppUpdate" }
 play-app-update-ktx = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "playAppUpdate" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

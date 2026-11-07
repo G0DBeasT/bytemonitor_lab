@@ -129,7 +129,7 @@ class PreviewSettingsTest(unittest.TestCase):
     def test_repo_link_row(self):
         self.assertIn(f'const REPO_URL = "{REPO}";', self.js)
         about = self.js[self.js.index('const about = settingsGroup('):]
-        about = about[: about.index("], 2);")]
+        about = about[: about.index("], 3);")]
         self.assertIn('settingsRow({ icon: "github", title: REPO_LABEL, href: REPO_URL })', about)
         self.assertNotIn("Source Code", about)
         self.assertNotIn("act-source", self.js)
@@ -145,7 +145,7 @@ class PreviewSettingsTest(unittest.TestCase):
 
     def test_about_group_shape(self):
         about = self.js[self.js.index('const about = settingsGroup('):]
-        about = about[: about.index("], 2);")]
+        about = about[: about.index("], 3);")]
         self.assertEqual(about.count("settingsRow("), 4)
 
 

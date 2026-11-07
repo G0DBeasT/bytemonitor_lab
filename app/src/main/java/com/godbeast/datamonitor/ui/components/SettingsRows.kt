@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import com.godbeast.datamonitor.ui.theme.SettingsMetrics
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 
@@ -31,14 +34,17 @@ fun SettingsItem(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.bounceClick { onClick() } else Modifier)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(
+                horizontal = SettingsMetrics.rowPaddingH,
+                vertical = SettingsMetrics.rowPaddingV
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(33.dp)
+                .size(SettingsMetrics.iconCircle)
                 .background(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -47,40 +53,56 @@ fun SettingsItem(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(SettingsMetrics.iconGlyph)
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(SettingsMetrics.rowGap))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = SettingsMetrics.titleFontSize,
+                    lineHeight = SettingsMetrics.titleFontSize,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.1.sp
+                    letterSpacing = SettingsMetrics.titleLetterSpacing,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
                 ),
                 color = MaterialTheme.colorScheme.onSurface
             )
             subtitle?.let {
+                Spacer(modifier = Modifier.height(SettingsMetrics.subMarginTop))
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 16.sp
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = SettingsMetrics.subFontSize,
+                        lineHeight = SettingsMetrics.subFontSize,
+                        letterSpacing = 0.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
         if (trailingContent != null) {
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(SettingsMetrics.rowGap))
             trailingContent()
         } else if (onClick != null) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier.size(SettingsMetrics.chevron)
             )
         }
     }
@@ -92,20 +114,28 @@ fun SettingsGroup(
     staggerIndex: Int? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = SettingsMetrics.groupPaddingTop)) {
         Text(
             text = title.uppercase(),
             style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
+                fontSize = SettingsMetrics.groupLabelFontSize,
+                lineHeight = SettingsMetrics.groupLabelFontSize,
+                fontWeight = FontWeight.Black,
+                letterSpacing = SettingsMetrics.groupLabelLetterSpacing
             ),
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            modifier = Modifier.padding(
+                horizontal = SettingsMetrics.groupLabelPaddingH,
+                vertical = SettingsMetrics.groupLabelPaddingV
+            )
         )
         StaggeredEntrance(index = staggerIndex) {
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
-                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.padding(
+                    horizontal = SettingsMetrics.cardMarginH,
+                    vertical = SettingsMetrics.cardMarginV
+                ),
+                shape = RoundedCornerShape(SettingsMetrics.cardCorner),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
@@ -114,7 +144,7 @@ fun SettingsGroup(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = SettingsMetrics.cardPaddingV)
                 ) {
                     content()
                 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.SettingsGroup
@@ -77,10 +78,13 @@ fun SettingsScreen(
 
     var showAccentColorDialog by remember { mutableStateOf(value = false) }
 
-    val versionName = remember {
+    // "2.4.0 (42)" — the preview shows the code too, so the app must as well.
+    val versionLabel = remember {
         try {
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            packageInfo.versionName
+            val name = packageInfo.versionName ?: "1.0.0"
+            val code = PackageInfoCompat.getLongVersionCode(packageInfo)
+            "$name ($code)"
         } catch (_: Exception) {
             "1.0.0"
         }
@@ -227,7 +231,7 @@ fun SettingsScreen(
             SettingsItem(
                 icon = Icons.Rounded.Info,
                 title = stringResource(R.string.settings_version_label),
-                subtitle = versionName,
+                subtitle = versionLabel,
             )
         }
 

@@ -13,3 +13,10 @@ app/build/
 # Python test/tooling artefacts
 __pycache__/
 *.py[cod]
+
+# Node deps for the optional preview DOM test
+node_modules/
+package-lock.json
+
+# Roborazzi intermediates (committed baselines live in app/screenshots/)
+app/build/outputs/roborazzi/

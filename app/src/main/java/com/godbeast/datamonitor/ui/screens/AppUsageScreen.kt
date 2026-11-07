@@ -36,11 +36,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.utils.SizeFormatter
 import com.godbeast.datamonitor.utils.LiveRefreshEffect
@@ -49,6 +50,9 @@ import com.godbeast.datamonitor.ui.components.GraphFilterChip
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.dialogs.UnifiedPickerContainer
 import com.godbeast.datamonitor.ui.dialogs.UnifiedPickerHeader
+import com.godbeast.datamonitor.ui.theme.ChipMetrics
+import com.godbeast.datamonitor.ui.theme.DateNavMetrics
+import com.godbeast.datamonitor.ui.theme.UsageSummaryMetrics
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.premiumSpring
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
@@ -500,17 +504,18 @@ fun AppUsageScreen(
 
     // Period + network chips are permanent residents of the Total Usage card,
     // exactly like the Home graph card: the very same GraphFilterChip control,
-    // an 8.dp gap, a weight(1f) split, and the date navigation directly below.
+    // each sized to its own longest option, pushed to opposite edges, with the
+    // date navigation directly below.
     val summaryHeader: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             GraphFilterChip(
                 selectedText = timeFilter,
                 options = timeOptions,
-                contentDescription = stringResource(R.string.cd_usage_time_filter),
-                modifier = Modifier.weight(1f)
+                contentDescription = stringResource(R.string.cd_usage_time_filter)
             ) { filter ->
                 val storeValue = when (filter) {
                     monthFilterLabel -> "month"
@@ -529,13 +534,12 @@ fun AppUsageScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(ChipMetrics.gap))
 
             GraphFilterChip(
                 selectedText = networkFilter,
                 options = networkOptions,
-                contentDescription = stringResource(R.string.cd_usage_network_filter),
-                modifier = Modifier.weight(1f)
+                contentDescription = stringResource(R.string.cd_usage_network_filter)
             ) { filter ->
                 val storeValue = when (filter) {
                     mobileOnlyFilterLabel -> "mobile"
@@ -546,24 +550,27 @@ fun AppUsageScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(DateNavMetrics.marginTop))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DateNavMetrics.gap)
         ) {
             if (timeFilter != customFilterLabel) {
                 IconButton(
                     onClick = { viewModel.moveDate(backwards = true) },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(DateNavMetrics.arrowSize)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronLeft,
                         contentDescription = stringResource(R.string.cd_prev_date),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(DateNavMetrics.arrowGlyph)
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.size(26.dp))
+                Spacer(modifier = Modifier.size(DateNavMetrics.arrowSize))
             }
 
             val displayedDateText = viewModel.selectedDateString.ifBlank {
@@ -588,8 +595,12 @@ fun AppUsageScreen(
             ) {
                 Text(
                     text = displayedDateText,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = DateNavMetrics.labelFontSize,
+                        lineHeight = DateNavMetrics.labelFontSize,
+                        letterSpacing = DateNavMetrics.labelLetterSpacing
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -616,7 +627,7 @@ fun AppUsageScreen(
                 IconButton(
                     onClick = { viewModel.moveDate(backwards = false) },
                     enabled = !isForwardDisabled,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(DateNavMetrics.arrowSize)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
@@ -626,11 +637,11 @@ fun AppUsageScreen(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(DateNavMetrics.arrowGlyph)
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.size(26.dp))
+                Spacer(modifier = Modifier.size(DateNavMetrics.arrowSize))
             }
         }
     }
@@ -830,9 +841,15 @@ fun AppUsageScreen(
 }
 
 /**
- * "Total Usage" card. [header] carries the permanent period + network chips and
- * the date navigation, laid out with the Home graph card's own metrics
- * (24.dp corners, 12.dp horizontal / 10.dp vertical padding).
+ * "Total Usage" card.
+ *
+ * Every dimension comes from [UsageSummaryMetrics] so this card matches
+ * `.usage-summary` in the HTML preview exactly: an 18dp body inset, a 36sp
+ * total with a 17sp unit, an 8dp split bar and 27dp sub-item icons. It used to
+ * use `displayMedium` (52sp) and 24dp padding, which is why the shipped app
+ * looked far roomier than the preview.
+ *
+ * [header] carries the permanent period + network chips and the date navigation.
  */
 @Composable
 fun ModernUsageSummary(
@@ -844,13 +861,13 @@ fun ModernUsageSummary(
 ) {
     val downloadColor = MaterialTheme.colorScheme.primary
     val uploadColor = MaterialTheme.colorScheme.tertiary
-    
+
     val totalParts = formatUsage(totalUsage).split(" ")
     val downRatio = if (totalUsage > 0) downUsage.toFloat() / totalUsage.toFloat() else 0.5f
-    
+
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(UsageSummaryMetrics.cardCorner),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -864,54 +881,89 @@ fun ModernUsageSummary(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(
+                        start = UsageSummaryMetrics.headPaddingH,
+                        end = UsageSummaryMetrics.headPaddingH,
+                        top = UsageSummaryMetrics.headPaddingTop,
+                        bottom = UsageSummaryMetrics.headPaddingBottom
+                    )
             ) {
                 header()
             }
         }
 
         Column(
-            modifier = Modifier.padding(
-                start = 24.dp,
-                end = 24.dp,
-                top = if (header != null) 4.dp else 24.dp,
-                bottom = 24.dp
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = UsageSummaryMetrics.bodyPaddingH,
+                    end = UsageSummaryMetrics.bodyPaddingH,
+                    top = if (header != null) UsageSummaryMetrics.bodyPaddingTop
+                    else UsageSummaryMetrics.bodyPaddingH,
+                    bottom = UsageSummaryMetrics.bodyPaddingBottom
+                ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = stringResource(R.string.label_total_usage).uppercase(),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = UsageSummaryMetrics.labelFontSize,
+                    lineHeight = UsageSummaryMetrics.labelFontSize,
+                    letterSpacing = UsageSummaryMetrics.labelLetterSpacing,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp
+                fontWeight = FontWeight.Black
             )
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
+
+            Spacer(modifier = Modifier.height(UsageSummaryMetrics.totalMarginTop))
+
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = totalParts[0],
-                    style = MaterialTheme.typography.displayMedium,
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = UsageSummaryMetrics.totalFontSize,
+                        lineHeight = UsageSummaryMetrics.totalLineHeight,
+                        letterSpacing = UsageSummaryMetrics.totalLetterSpacing,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    ),
                     fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(UsageSummaryMetrics.totalGap))
                 Text(
                     text = totalParts.getOrNull(1) ?: "",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = UsageSummaryMetrics.unitFontSize,
+                        lineHeight = UsageSummaryMetrics.unitFontSize,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = UsageSummaryMetrics.unitPaddingBottom)
                 )
             }
-            
-            Spacer(modifier = Modifier.height(20.dp))
-            
+
+            Spacer(modifier = Modifier.height(UsageSummaryMetrics.barMarginTop))
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
+                    .height(UsageSummaryMetrics.barHeight)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -930,9 +982,9 @@ fun ModernUsageSummary(
                     )
                 }
             }
-            
-            Spacer(modifier = Modifier.height(24.dp))
-            
+
+            Spacer(modifier = Modifier.height(UsageSummaryMetrics.subRowMarginTop))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -944,14 +996,14 @@ fun ModernUsageSummary(
                     icon = AppIcons.Download,
                     color = downloadColor
                 )
-                
+
                 Box(
                     modifier = Modifier
-                        .height(32.dp)
+                        .height(UsageSummaryMetrics.dividerHeight)
                         .width(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                 )
-                
+
                 ModernUsageSubItem(
                     label = stringResource(R.string.label_upload),
                     value = formatUsage(upUsage),
@@ -973,32 +1025,40 @@ fun ModernUsageSubItem(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape),
+                .size(UsageSummaryMetrics.subIconSize)
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon, 
-                contentDescription = null, 
-                tint = color, 
-                modifier = Modifier.size(14.dp)
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(UsageSummaryMetrics.subIconGlyph)
             )
         }
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(UsageSummaryMetrics.subGap))
 
         Column {
             Text(
                 text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.5.sp
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = UsageSummaryMetrics.subLabelFontSize,
+                    lineHeight = UsageSummaryMetrics.subLabelFontSize,
+                    letterSpacing = UsageSummaryMetrics.subLabelLetterSpacing
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                fontWeight = FontWeight.Black,
+                maxLines = 1
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = UsageSummaryMetrics.subValueFontSize,
+                    lineHeight = UsageSummaryMetrics.subValueFontSize
+                ),
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
             )
         }
     }
