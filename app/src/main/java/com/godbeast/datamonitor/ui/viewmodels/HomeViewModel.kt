@@ -17,14 +17,21 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.AppIdentity
+import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.UsageArchive
+import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -34,10 +41,11 @@ import com.godbeast.datamonitor.utils.SizeFormatter
 
 /** How many periods back the ‹ arrow can walk, per range. */
 private val CHART_MAX_BACK = mapOf(
-    ChartRange.TODAY to 90,
-    ChartRange.WEEK to 52,
-    ChartRange.MONTH to 36,
-    ChartRange.YEAR to 20,
+    // Hourly detail is kept for five years; daily totals are kept indefinitely.
+    ChartRange.TODAY to 1826,
+    ChartRange.WEEK to 261,
+    ChartRange.MONTH to 1200,
+    ChartRange.YEAR to 100,
     ChartRange.CUSTOM to 0
 )
 
@@ -59,6 +67,10 @@ class HomeViewModel(
     private val applicationContext: Context,
     private val repository: UserPreferencesRepository,
 ) : ViewModel() {
+    // Cadence (seconds) of the foreground live refresh; 0 disables it.
+    val liveRefreshSeconds: StateFlow<Int> = repository.liveRefreshSeconds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 3)
+
     var downloadReceived by mutableStateOf("0 B")
     var uploadSent by mutableStateOf("0 B")
 
@@ -91,19 +103,19 @@ class HomeViewModel(
     var chartSelectedIndex by mutableIntStateOf(-1)
         private set
 
+    /**
+     * Bumped only by FULL updates (app open, period / network-source change) —
+     * never by live ticks. The chart and gauge key their entrance animation on
+     * this, so the grow-from-zero animation plays exactly when the user opens
+     * the app or changes what is displayed, and live refreshes just move the
+     * existing bars / arc quietly to their new values.
+     */
+    var chartAnimationEpoch by mutableIntStateOf(0)
+        private set
+
     /** 0 = current period, -1 = previous one, … */
     var chartPeriodOffset by mutableIntStateOf(0)
 
-<<<<<<< HEAD
-=======
-    /** The chart as last built, so one bar can be refreshed without rebuilding it. */
-    @Volatile private var lastChart: ChartData? = null
-    private var liveChartActive = false
-    private var liveTailIndex = -1
-    private var liveTickerJob: Job? = null
-        private set
-
->>>>>>> parent of 4356ed6 (fix: review pass before the PR)
     // Totals of the current period (or of the selected bar).
     var periodDownBytes by mutableLongStateOf(0L)
         private set
@@ -181,11 +193,6 @@ class HomeViewModel(
                 updateTotalUsage()
             }
         }
-        viewModelScope.launch {
-            repository.language.collect {
-                updateTotalUsage()
-            }
-        }
     }
 
     fun updateChartType(type: ChartType) {
@@ -242,21 +249,62 @@ class HomeViewModel(
     }
 
     private var updateJob: Job? = null
+    private var liveJob: Job? = null
 
-    // Refresh all usage statistics for the UI
+    // Historical chart buckets never change, so cache them and only re-query the
+    // live bucket on each refresh. This keeps a multi-second cadence cheap.
+    private val bucketCache = HashMap<String, LongArray>()
+    private var bucketCachePeriodKey = ""
+    // App icons are expensive to rasterize; cache them across refreshes.
+    private val homeIconCache = HashMap<String, ImageBitmap?>()
+
+    // Refresh all usage statistics for the UI (full update, shows loading state).
     fun updateTotalUsage() {
-        updateJob?.cancel()
+        launchUpdate(isLive = false)
+    }
+
+    // Lightweight periodic refresh driven by LiveRefreshEffect while the screen is
+    // visible. Never flashes a loading state, skips re-querying app lists for static
+    // (past) windows, and relies on the bucket cache so only the live bucket and the
+    // summary counters are re-read. Skipped while another update is in flight.
+    fun refreshLive() {
+        if (updateJob?.isActive == true || liveJob?.isActive == true) return
+        launchUpdate(isLive = true)
+    }
+
+    // Identity of the currently displayed chart view. The entrance animation is
+    // keyed on this, so it replays only when the view actually changes.
+    private var lastChartViewKey = ""
+
+    private fun launchUpdate(isLive: Boolean) {
+        if (!isLive) {
+            liveJob?.cancel()
+            updateJob?.cancel()
+            isHomeAppsLoading = true
+            // Play the grow-from-zero entrance only when the displayed view changes
+            // (first open, period / offset / custom-range / network-source change).
+            // Tapping a bar or refreshing the same view must NOT re-animate it.
+            val viewKey = "$chartRange|$chartPeriodOffset|$chartCustomStartMillis|$chartCustomEndMillis|${_selectedChartType.value}"
+            if (viewKey != lastChartViewKey) {
+                lastChartViewKey = viewKey
+                chartAnimationEpoch++
+            }
+        }
 
         // Snapshot the current period selection before switching to the IO dispatcher.
         val range = chartRange
         val customStart = chartCustomStartMillis
         val customEnd = chartCustomEndMillis
 
-        isHomeAppsLoading = true
-
-        updateJob = viewModelScope.launch(Dispatchers.IO) {
+        val job = viewModelScope.launch(Dispatchers.IO) {
             val resetHour = repository.resetTimeHour.first()
             val resetMinute = repository.resetTimeMinute.first()
+
+            // A full open/period change heals recent closed hours before drawing.
+            // Live ticks skip this; the periodic WorkManager recorder owns background ticks.
+            if (!isLive) {
+                AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute)
+            }
 
             val networkStatsManager = applicationContext.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
             val calendar = Calendar.getInstance()
@@ -322,12 +370,22 @@ class HomeViewModel(
             val index = if (selected in chartData.dates.indices) selected else -1
             val totals = chartData.totalsFor(index, metric)
 
-            val apps = loadHomeApps(
-                manager = networkStatsManager,
-                start = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart,
-                end = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd,
-                metric = metric
-            )
+            val appStart = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart
+            val appEnd = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd
+            // A window that ends before "now" is historical and never changes, so a
+            // live tick keeps the already-loaded list instead of re-querying it.
+            val apps = if (isLive && appEnd < currentTime) {
+                homeApps
+            } else {
+                loadHomeApps(
+                    manager = networkStatsManager,
+                    start = appStart,
+                    end = appEnd,
+                    metric = metric,
+                    resetHour = resetHour,
+                    resetMinute = resetMinute
+                )
+            }
 
             withContext(Dispatchers.Main) {
                 dailyUsage = formatDataUsage(dailyBytes)
@@ -367,15 +425,16 @@ class HomeViewModel(
                 homeAppsScope = if (index >= 0) {
                     if (range == ChartRange.TODAY) chartData.labels.getOrNull(index) ?: chartData.title
                     else {
-                        val scopeFormat = SimpleDateFormat("d MMM", Locale.getDefault())
+                        val scopeFormat = SimpleDateFormat("d MMM", Locale.ENGLISH)
                         chartData.dates.getOrNull(index)?.let { scopeFormat.format(it.time) } ?: chartData.title
                     }
                 } else {
                     chartData.title
                 }
-                isHomeAppsLoading = false
+                if (!isLive) isHomeAppsLoading = false
             }
         }
+        if (isLive) liveJob = job else updateJob = job
     }
 
     // --- Chart bucket construction ---
@@ -423,7 +482,7 @@ class HomeViewModel(
                 }
                 cal.timeInMillis
             }
-            return next.coerceAtMost(now)
+            return (next - 1).coerceAtMost(now)
         }
 
         /** Totals of the whole period, or of a single bucket when [index] >= 0. */
@@ -492,7 +551,7 @@ class HomeViewModel(
                     starts.add(dayStartForOffset + hour * hourMillis)
                 }
                 windowStart = dayStartForOffset
-                windowEnd = (dayStartForOffset + dayMillis).coerceAtMost(currentTime)
+                windowEnd = (dayStartForOffset + dayMillis - 1).coerceAtMost(currentTime)
             }
 
             ChartRange.WEEK -> {
@@ -502,7 +561,7 @@ class HomeViewModel(
                     starts.add(weekEnd - i * dayMillis)
                 }
                 windowStart = weekEnd - 6 * dayMillis
-                windowEnd = (weekEnd + dayMillis).coerceAtMost(currentTime)
+                windowEnd = (weekEnd + dayMillis - 1).coerceAtMost(currentTime)
             }
 
             ChartRange.MONTH -> {
@@ -522,7 +581,7 @@ class HomeViewModel(
                     day += dayMillis
                 }
                 windowStart = firstDay
-                windowEnd = (lastDay + dayMillis).coerceAtMost(currentTime)
+                windowEnd = (lastDay + dayMillis - 1).coerceAtMost(currentTime)
             }
 
             ChartRange.YEAR -> {
@@ -554,7 +613,7 @@ class HomeViewModel(
                     set(Calendar.MONTH, Calendar.DECEMBER)
                     set(Calendar.DAY_OF_MONTH, 31)
                     add(Calendar.DAY_OF_YEAR, 1)
-                }.timeInMillis.coerceAtMost(currentTime)
+                }.timeInMillis.let { it - 1 }.coerceAtMost(currentTime)
             }
 
             ChartRange.CUSTOM -> {
@@ -581,7 +640,7 @@ class HomeViewModel(
                 val endDayStart = endCal.timeInMillis
                 customRangeEndMillis = endDayStart
                 windowStart = startMillis
-                windowEnd = currentTime
+                windowEnd = (endDayStart + dayMillis - 1).coerceAtMost(currentTime)
                 val dayCount = (((endDayStart - startMillis) / dayMillis).toInt() + 1).coerceAtLeast(1)
 
                 when {
@@ -618,6 +677,13 @@ class HomeViewModel(
         if (starts.isEmpty()) starts.add(todayStart)
 
         // Sum both transports for every bucket. The last bucket always ends "now".
+        // Historical buckets never change, so they are cached per period; only the
+        // live bucket (end == now) is re-queried on each refresh.
+        val periodKey = "$range|$periodOffset|$customStart|$customEnd|$resetHour|$resetMinute|$todayStart"
+        if (periodKey != bucketCachePeriodKey) {
+            bucketCache.clear()
+            bucketCachePeriodKey = periodKey
+        }
         val bucketCount = starts.size
         val mobileBytes = LongArray(bucketCount)
         val wifiBytes = LongArray(bucketCount)
@@ -626,17 +692,15 @@ class HomeViewModel(
 
         for (i in 0 until bucketCount) {
             val start = starts[i]
-            val nextStart = if (i + 1 < bucketCount) starts[i + 1] else currentTime + 1
+            val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
             val end = minOf(nextStart - 1, currentTime)
             if (end <= start) continue
 
-            val cellular = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
-            val wifi = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
-
-            mobileBytes[i] = cellular[0] + cellular[1]
-            wifiBytes[i] = wifi[0] + wifi[1]
-            downBytes[i] = cellular[0] + wifi[0]
-            upBytes[i] = cellular[1] + wifi[1]
+            val split = cachedBucketSplit(manager, start, end, unit, resetHour, resetMinute, currentTime)
+            mobileBytes[i] = split[0] + split[1]
+            wifiBytes[i] = split[2] + split[3]
+            downBytes[i] = split[0] + split[2]
+            upBytes[i] = split[1] + split[3]
         }
 
         // Pick a round ceiling that fits the busiest bucket of the selected period.
@@ -685,7 +749,7 @@ class HomeViewModel(
         )
 
         // --- Axis labels, titles & captions ---
-        val locale = Locale.getDefault()
+        val locale = Locale.ENGLISH
         val hourFormat = SimpleDateFormat("h a", locale)
         val weekdayFormat = SimpleDateFormat("EEE", locale)
         val dayNumberFormat = SimpleDateFormat("d", locale)
@@ -835,32 +899,24 @@ class HomeViewModel(
         manager: NetworkStatsManager,
         start: Long,
         end: Long,
-        metric: ChartType
+        metric: ChartType,
+        resetHour: Int,
+        resetMinute: Int
     ): List<HomeAppUsage> {
         if (end <= start || end <= 0L) return emptyList()
 
-        val wifiDown = mutableMapOf<Int, Long>()
-        val wifiUp = mutableMapOf<Int, Long>()
-        val cellDown = mutableMapOf<Int, Long>()
-        val cellUp = mutableMapOf<Int, Long>()
-
-        collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end, wifiDown, wifiUp)
-        collectPerUidUsage(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end, cellDown, cellUp)
-
-        val uids = (wifiDown.keys + wifiUp.keys + cellDown.keys + cellUp.keys).toSet()
-        if (uids.isEmpty()) return emptyList()
+        val slices = UsageArchive.appSlicesForWindow(
+            applicationContext, start, end, resetHour, resetMinute
+        ) { liveStart, liveEnd -> collectLivePerUid(manager, liveStart, liveEnd) }
+        if (slices.isEmpty()) return emptyList()
 
         val packageManager = applicationContext.packageManager
+        val knownApps = UsageHistoryDb.get(applicationContext).knownApps()
         val rows = mutableListOf<HomeAppUsage>()
 
-        uids.forEach { uid ->
-            val wDown = wifiDown[uid] ?: 0L
-            val wUp = wifiUp[uid] ?: 0L
-            val cDown = cellDown[uid] ?: 0L
-            val cUp = cellUp[uid] ?: 0L
-
-            val wifiTotal = wDown + wUp
-            val mobileTotal = cDown + cUp
+        slices.forEach { slice ->
+            val wifiTotal = slice.wifi
+            val mobileTotal = slice.cellular
             val total = when (metric) {
                 ChartType.COMBINED -> wifiTotal + mobileTotal
                 ChartType.WIFI -> wifiTotal
@@ -868,15 +924,15 @@ class HomeViewModel(
             }
             if (total <= 0L) return@forEach
 
-            val resolved = resolveAppInfo(uid, packageManager)
+            val resolved = resolveAppInfo(slice.uid, packageManager, knownApps)
             rows.add(
                 HomeAppUsage(
                     packageName = resolved.first,
                     appName = resolved.second,
                     icon = resolved.third,
                     totalBytes = total,
-                    downBytes = if (metric == ChartType.MOBILE) cDown else if (metric == ChartType.WIFI) wDown else wDown + cDown,
-                    upBytes = if (metric == ChartType.MOBILE) cUp else if (metric == ChartType.WIFI) wUp else wUp + cUp,
+                    downBytes = if (metric == ChartType.MOBILE) slice.cellularRx else if (metric == ChartType.WIFI) slice.wifiRx else slice.cellularRx + slice.wifiRx,
+                    upBytes = if (metric == ChartType.MOBILE) slice.cellularTx else if (metric == ChartType.WIFI) slice.wifiTx else slice.cellularTx + slice.wifiTx,
                     wifiBytes = if (metric == ChartType.MOBILE) 0L else wifiTotal,
                     mobileBytes = if (metric == ChartType.WIFI) 0L else mobileTotal
                 )
@@ -886,31 +942,41 @@ class HomeViewModel(
         return rows.sortedByDescending { it.totalBytes }.take(10)
     }
 
-    private fun collectPerUidUsage(
+    /** Live OS fallback is restricted by UsageArchive to the still-open hour. */
+    private fun collectLivePerUid(
         manager: NetworkStatsManager,
-        transportType: Int,
         start: Long,
-        end: Long,
-        downMap: MutableMap<Int, Long>,
-        upMap: MutableMap<Int, Long>
-    ) {
-        try {
-            val stats = manager.querySummary(transportType, null, start, end)
-            val bucket = NetworkStats.Bucket()
-            while (stats.hasNextBucket()) {
-                stats.getNextBucket(bucket)
-                val uid = bucket.uid
-                downMap[uid] = (downMap[uid] ?: 0L) + bucket.rxBytes
-                upMap[uid] = (upMap[uid] ?: 0L) + bucket.txBytes
+        end: Long
+    ): Map<Int, LongArray> {
+        val result = HashMap<Int, LongArray>()
+
+        fun collect(transportType: Int, slot: Int) {
+            var stats: NetworkStats? = null
+            try {
+                stats = manager.querySummary(transportType, null, start, end)
+                val bucket = NetworkStats.Bucket()
+                while (stats.hasNextBucket()) {
+                    stats.getNextBucket(bucket)
+                    if (bucket.uid == -1) continue
+                    val entry = result.getOrPut(bucket.uid) { LongArray(4) }
+                    entry[slot * 2] += bucket.rxBytes
+                    entry[slot * 2 + 1] += bucket.txBytes
+                }
+            } catch (_: Exception) {
+            } finally {
+                try { stats?.close() } catch (_: Exception) {}
             }
-            stats.close()
-        } catch (_: Exception) {
         }
+
+        collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
+        collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
+        return result
     }
 
     private fun resolveAppInfo(
         uid: Int,
-        packageManager: PackageManager
+        packageManager: PackageManager,
+        knownApps: Map<Int, AppIdentity>
     ): Triple<String, String, ImageBitmap?> {
         if (uid <= 0) {
             val label = applicationContext.getString(R.string.label_system_processes)
@@ -919,22 +985,90 @@ class HomeViewModel(
         return try {
             val pkg = packageManager.getPackagesForUid(uid)?.firstOrNull()
             if (pkg == null) {
-                Triple("uid_$uid", "UID $uid", null)
+                val remembered = knownApps[uid]
+                if (remembered != null) {
+                    Triple(remembered.packageName, remembered.label ?: remembered.packageName, null)
+                } else {
+                    Triple("uid_$uid", "UID $uid", null)
+                }
             } else {
                 val info = packageManager.getApplicationInfo(pkg, 0)
                 val name = packageManager.getApplicationLabel(info).toString()
-                val icon = try {
-                    packageManager.getApplicationIcon(info)
-                        .toBitmap(width = 72, height = 72)
-                        .asImageBitmap()
-                } catch (_: Exception) {
-                    null
+                val icon = synchronized(homeIconCache) {
+                    homeIconCache.getOrPut(pkg) {
+                        try {
+                            packageManager.getApplicationIcon(info)
+                                .toBitmap(width = 72, height = 72)
+                                .asImageBitmap()
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
                 }
                 Triple(pkg, name, icon)
             }
         } catch (_: Exception) {
-            Triple("uid_$uid", "UID $uid", null)
+            val remembered = knownApps[uid]
+            if (remembered != null) Triple(remembered.packageName, remembered.label ?: remembered.packageName, null)
+            else Triple("uid_$uid", "UID $uid", null)
         }
+    }
+
+    /**
+     * Closed buckets are archive-first and cached; a missing historical capture is
+     * not replaced by pruned OS data. Only the live bucket queries Android.
+     * Returns [cellRx, cellTx, wifiRx, wifiTx].
+     */
+    private fun cachedBucketSplit(
+        manager: NetworkStatsManager,
+        start: Long,
+        end: Long,
+        unit: BucketUnit,
+        resetHour: Int,
+        resetMinute: Int,
+        now: Long
+    ): LongArray {
+        if (end >= now) {
+            val cellular = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
+            val wifi = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
+            return longArrayOf(cellular[0], cellular[1], wifi[0], wifi[1])
+        }
+
+        val key = "$unit:$start:$end"
+        synchronized(bucketCache) {
+            bucketCache[key]?.let { return it }
+        }
+        val archived = archiveBucketSplit(start, end, unit, resetHour, resetMinute)
+        val value = archived ?: LongArray(4)
+        if (archived != null) {
+            synchronized(bucketCache) { bucketCache[key] = value }
+        }
+        return value
+    }
+
+    private fun archiveBucketSplit(
+        start: Long,
+        end: Long,
+        unit: BucketUnit,
+        resetHour: Int,
+        resetMinute: Int
+    ): LongArray? {
+        if (unit != BucketUnit.HOURLY) {
+            UsageArchive.readClosedWindow(applicationContext, start, end, resetHour, resetMinute)?.let { day ->
+                return longArrayOf(day.cellularRx, day.cellularTx, day.wifiRx, day.wifiTx)
+            }
+        }
+        val slices = AppUsageArchive.appsForWindow(
+            applicationContext, start, end, resetHour, resetMinute, Int.MAX_VALUE
+        ) ?: return null
+        val split = LongArray(4)
+        slices.forEach { slice ->
+            split[0] += slice.cellularRx
+            split[1] += slice.cellularTx
+            split[2] += slice.wifiRx
+            split[3] += slice.wifiTx
+        }
+        return split
     }
 
     // Queries rx / tx bytes for a transport path: [0] = received, [1] = sent.

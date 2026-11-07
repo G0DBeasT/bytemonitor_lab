@@ -3,99 +3,167 @@ package com.godbeast.datamonitor.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.Worker
 import androidx.work.WorkerParameters
-import com.godbeast.datamonitor.service.NetworkMonitoringService
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.UsageArchive
+import com.godbeast.datamonitor.utils.NotificationCleanup
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import androidx.work.CoroutineWorker
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 
-// Broadcast receivers to restart the background monitoring service on system boot
-// or network state wakeups, utilizing WorkManager to handle foreground startup constraints.
+// System boot / package-update entry points. These restore widget scheduling;
+// they never start a foreground service or post an ongoing notification.
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        startServiceViaWorkManager(context)
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) return
+
+        // Do not wait for onboarding, a placed widget or the activity: an upgraded
+        // installation may already have the old usage card in the shade.
+        NotificationCleanup.removeLegacyNotifications(context)
+        UsageHistoryScheduler.schedule(context)
+        UsageHistoryScheduler.bootstrap(context, forceCatchUp = true)
     }
 }
 
 class NetworkWakeupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        startServiceViaWorkManager(context)
+        UsageHistoryScheduler.bootstrap(context)
     }
 }
 
-// Bypasses Android's background service limitations (Oreo and later)
-// by initiating startup through a WorkManager task execution block.
-private fun startServiceViaWorkManager(context: Context) {
-    val workRequest = OneTimeWorkRequestBuilder<ServiceStarterWorker>().build()
-    WorkManager.getInstance(context).enqueue(workRequest)
-}
-
-class ServiceStarterWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result {
+class MonitoringBootstrapWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        // Also covers workers restored from an older installation. Cleanup is
+        // independent of onboarding and never creates a replacement notification.
+        NotificationCleanup.removeLegacyNotifications(applicationContext)
         val repository = UserPreferencesRepository(applicationContext)
-        val isMonitoringEnabled = runBlocking {
-            try {
-                repository.monitoringEnabled.first()
-            } catch (_: Exception) {
-                false
-            }
+        val onboardingCompleted = try {
+            repository.onboardingCompleted.first()
+        } catch (_: Exception) {
+            false
         }
-        if (!isMonitoringEnabled) {
+        if (!onboardingCompleted) {
             return Result.success()
         }
 
-        val serviceIntent = Intent(applicationContext, NetworkMonitoringService::class.java)
-        try {
-            applicationContext.startForegroundService(serviceIntent)
-            return Result.success()
-        } catch (e: Exception) {
-            Log.e("ServiceStarterWorker", "Failed to start service from WorkManager", e)
-            return Result.failure()
+        UsageHistoryScheduler.schedule(applicationContext)
+        val intervalMinutes = try {
+            repository.widgetUpdateInterval.first()
+        } catch (_: Exception) {
+            30
         }
+        WidgetUpdateScheduler.schedule(applicationContext, intervalMinutes)
+        refreshAllWidgets(applicationContext)
+
+        // Boot/startup maintenance for the existing three-tier archive. The forced
+        // boot pass covers an overnight-off phone; rollup enforces the 5-year cap.
+        val force = inputData.getBoolean(KEY_FORCE_CATCH_UP, false)
+        val resetHour = repository.resetTimeHour.first()
+        val resetMinute = repository.resetTimeMinute.first()
+        val totals = UsageArchive.backfillTotals(applicationContext, resetHour, resetMinute)
+        val appDays = AppUsageArchive.backfillAppDays(applicationContext)
+        val hours = AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute, force)
+        val rolled = AppUsageArchive.rollup(applicationContext, force)
+        return if (totals && appDays && hours && rolled) Result.success() else Result.retry()
+    }
+
+    companion object {
+        const val KEY_FORCE_CATCH_UP = "force_catch_up"
     }
 }
 
-// Periodic worker to update all widgets when foreground monitoring is disabled.
+// Periodic widget worker. It also records closed history hours when widgets are
+// enabled; the dedicated history worker keeps recording even if widgets are Off.
 class WidgetUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        // If the service is running, it updates the widgets in real time.
-        // We can skip periodic updates to conserve battery.
-        if (NetworkMonitoringService.isRunning) {
-            return Result.success()
+        NotificationCleanup.removeLegacyNotifications(applicationContext)
+        val repository = UserPreferencesRepository(applicationContext)
+        val resetHour = repository.resetTimeHour.first()
+        val resetMinute = repository.resetTimeMinute.first()
+        val recorded = AppUsageArchive.onTick(applicationContext, resetHour, resetMinute)
+        refreshAllWidgets(applicationContext)
+        return if (recorded) Result.success() else Result.retry()
+    }
+}
+
+// Notification-free history recorder. WorkManager's 15-minute floor is fine: it
+// only writes closed hours, while the visible app refreshes the live hour faster.
+class UsageHistoryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        NotificationCleanup.removeLegacyNotifications(applicationContext)
+        val repository = UserPreferencesRepository(applicationContext)
+        val onboardingCompleted = try {
+            repository.onboardingCompleted.first()
+        } catch (_: Exception) {
+            false
         }
+        if (!onboardingCompleted) return Result.success()
+        val resetHour = repository.resetTimeHour.first()
+        val resetMinute = repository.resetTimeMinute.first()
+        val recorded = AppUsageArchive.onTick(applicationContext, resetHour, resetMinute)
+        return if (recorded) Result.success() else Result.retry()
+    }
+}
 
-        val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
+object UsageHistoryScheduler {
+    private const val PERIODIC_WORK = "UsageHistoryWorker"
+    private const val BOOTSTRAP_WORK = "MonitoringBootstrapWorker"
 
-        // 1. DailyUsageWidget
-        val dailyIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, DailyUsageWidget::class.java))
-        for (id in dailyIds) {
-            DailyUsageWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
+    /** Independent of the widget interval, so Widgets → Off cannot stop history. */
+    fun schedule(context: Context) {
+        val request = PeriodicWorkRequestBuilder<UsageHistoryWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            PERIODIC_WORK,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
 
-        // 2. MonthlyUsageWidget
-        val monthlyIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, MonthlyUsageWidget::class.java))
-        for (id in monthlyIds) {
-            MonthlyUsageWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
+    /** Immediate first-run backfill / boot catch-up without any foreground work. */
+    fun bootstrap(context: Context, forceCatchUp: Boolean = false) {
+        val request = OneTimeWorkRequestBuilder<MonitoringBootstrapWorker>()
+            .setInputData(workDataOf(MonitoringBootstrapWorker.KEY_FORCE_CATCH_UP to forceCatchUp))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            BOOTSTRAP_WORK,
+            if (forceCatchUp) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
 
-        // 3. TodayDataWidget
-        val todayIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, TodayDataWidget::class.java))
-        for (id in todayIds) {
-            TodayDataWidget.updateAppWidget(applicationContext, appWidgetManager, id)
-        }
+}
 
-        return Result.success()
+// Pushes a fresh usage snapshot to every placed widget instance.
+internal fun refreshAllWidgets(context: Context) {
+    val appWidgetManager = AppWidgetManager.getInstance(context)
+
+    // 1. DailyUsageWidget
+    val dailyIds = appWidgetManager.getAppWidgetIds(ComponentName(context, DailyUsageWidget::class.java))
+    for (id in dailyIds) {
+        DailyUsageWidget.updateAppWidget(context, appWidgetManager, id)
+    }
+
+    // 2. MonthlyUsageWidget
+    val monthlyIds = appWidgetManager.getAppWidgetIds(ComponentName(context, MonthlyUsageWidget::class.java))
+    for (id in monthlyIds) {
+        MonthlyUsageWidget.updateAppWidget(context, appWidgetManager, id)
+    }
+
+    // 3. TodayDataWidget
+    val todayIds = appWidgetManager.getAppWidgetIds(ComponentName(context, TodayDataWidget::class.java))
+    for (id in todayIds) {
+        TodayDataWidget.updateAppWidget(context, appWidgetManager, id)
     }
 }
 

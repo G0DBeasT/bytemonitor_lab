@@ -10,11 +10,11 @@ class OnboardingViewModel(
     private val repository: UserPreferencesRepository,
 ) : ViewModel() {
     
-    // Completes onboarding by saving state, turning on monitoring, and logging baseline version code.
+    // Completes onboarding by saving state and logging the baseline version code.
+    // Monitoring itself is permanent and starts automatically; there is nothing to enable.
     fun completeOnboarding() {
         viewModelScope.launch {
             repository.setOnboardingCompleted(completed = true)
-            repository.setMonitoringEnabled(enabled = true)
             repository.updateLastVersionCode(com.godbeast.datamonitor.BuildConfig.VERSION_CODE)
         }
     }

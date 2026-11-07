@@ -13,16 +13,11 @@
     <string name="cd_clear_search">Clear search</string>
     <string name="cd_prev_date">Previous Date</string>
     <string name="cd_next_date">Next Date</string>
-    <string name="cd_toggle_filters">Toggle Filters</string>
     <string name="cd_app_icon">App Icon</string>
     <string name="desc_mobile_data">Mobile data usage</string>
     <string name="desc_wifi">Wi-Fi usage</string>
 
     <!-- Home Screen -->
-    <string name="label_today_colon">Today:</string>
-    <string name="label_separator">|</string>
-    <string name="channel_usage_monitor_name">Data Usage Monitor</string>
-    <string name="channel_usage_monitor_desc">Ongoing tracking of today\'s data usage</string>
     <string name="label_download">Download</string>
     <string name="label_upload">Upload</string>
     <string name="label_this_month">This Month</string>
@@ -31,7 +26,7 @@
     <string name="label_wifi">Wi-Fi</string>
     <string name="label_combined">Combined</string>
     <string name="label_todays_usage">Today\'s usage</string>
-    <string name="label_usage_summary">Usage Summary</string>
+    <string name="label_total_usage">Total Usage</string>
     <string name="msg_no_usage_recorded">No data usage recorded yet</string>
 
     <!-- Home chart period selector -->
@@ -44,9 +39,10 @@
     <string name="chart_custom_range">Custom Date Range</string>
     <string name="cd_chart_range">Change chart period</string>
     <string name="cd_chart_network">Change network filter</string>
+    <string name="cd_usage_time_filter">Change usage period</string>
+    <string name="cd_usage_network_filter">Change usage network filter</string>
     <string name="cd_chart_previous">Previous period</string>
     <string name="cd_chart_next">Next period</string>
-    <string name="chart_total_label">Total</string>
     <string name="chart_apps_title">Apps</string>
 
     <!-- App Usage Screen -->
@@ -80,19 +76,8 @@
     <string name="label_media_service">Media Service</string>
     <string name="label_system_update">System Update</string>
 
-    <string name="tile_monitoring_on">Monitoring ON</string>
-    <string name="tile_monitoring_off">Monitoring OFF</string>
 
     <!-- Settings: General -->
-    <string name="settings_section_general">General</string>
-    <string name="settings_monitoring_toggle">Enable Monitoring</string>
-    <string name="settings_monitoring_desc">Keep a live tally of your data usage</string>
-    <string name="settings_reset_time">Reset Time</string>
-    <string name="settings_reset_time_desc">Time of day to start a new tracking cycle</string>
-    <string name="dialog_reset_time_title">Set Reset Time</string>
-    <string name="settings_monthly_reset_day">Monthly Reset Day</string>
-    <string name="settings_monthly_reset_day_desc">Billing cycle resets on day %d of the month</string>
-    <string name="dialog_reset_day_title">Select Reset Day of Month</string>
     <string name="msg_reset_day_explanation">All monthly data usage will start counting from this day of the month.</string>
 
     <!-- Settings: Home Widget -->
@@ -133,36 +118,13 @@
     <string name="transition_random">Random Effect</string>
     <string name="settings_amoled_mode">Amoled Mode</string>
     <string name="settings_amoled_mode_desc">Pitch black background</string>
-    <string name="settings_language">Language</string>
-    <string name="dialog_select_language_title">Select Language</string>
-    <string name="language_default">System Default</string>
-    <string name="language_arabic">Arabic (العربية)</string>
-    <string name="language_french">French (Français)</string>
-    <string name="language_spanish">Spanish (Español)</string>
-    <string name="language_german">German (Deutsch)</string>
-    <string name="language_portuguese">Portuguese (Português)</string>
-    <string name="language_italian">Italian (Italiano)</string>
-    <string name="language_chinese">Chinese (中文)</string>
-    <string name="language_hindi">Hindi (हिन्दी)</string>
-    <string name="language_japanese">Japanese (日本語)</string>
-    <string name="language_korean">Korean (한국어)</string>
-    <string name="language_russian">Russian (Русский)</string>
-    <string name="language_turkish">Turkish (Türkçe)</string>
-    <string name="language_indonesian">Indonesian (Bahasa Indonesia)</string>
-    <string name="language_vietnamese">Vietnamese (Tiếng Việt)</string>
-    <string name="language_polish">Polish (Polski)</string>
-    <string name="language_ukrainian">Ukrainian (Українська)</string>
 
     <string name="btn_view_app">View</string>
 
     <!-- Settings: About -->
+    <string name="settings_repo_link">github.com/G0DBeasT/bytemonitor</string>
     <string name="settings_section_about">About</string>
     <string name="settings_version_label">Version</string>
-    <string name="settings_view_source">Source Code</string>
-    <string name="settings_view_source_desc">ByteMonitor is proudly open source</string>
-    <string name="settings_privacy_policy">Privacy Policy</string>
-    <string name="settings_terms_conditions">Terms &amp; Conditions</string>
-    <string name="settings_licenses">Open Source Licenses</string>
 
     <!-- New Strings extracted from Code -->
     <string name="label_advanced_settings">Advanced Settings</string>
@@ -180,14 +142,12 @@
     <string name="label_usage_access">Usage Access</string>
     <string name="desc_usage_access">Required to track data usage per application.</string>
     <string name="label_notifications">Notifications</string>
-    <string name="desc_notifications">Required to show the ongoing usage notification.</string>
+    <string name="desc_notifications">Optional. Used only for occasional alerts — never a permanent notification.</string>
     <string name="label_battery_optimization">Battery Optimization</string>
     <string name="desc_battery_optimization">Required to keep usage monitoring running in the background.</string>
     <string name="label_granted">Granted</string>
     <string name="btn_grant">Grant</string>
     <string name="filter_all">All</string>
-
-    <!-- Notification Strings -->
 
     <!-- Badges -->
     <string name="option_off">Off</string>
@@ -195,12 +155,9 @@
 
     <!-- App Review Dialog -->
 
-    <string name="whats_new_reset_day_title">Monthly Reset Day</string>
-    <string name="whats_new_reset_day_desc">Support for custom billing cycles. Choose a specific day of the month for your usage to reset.</string>
+    <string name="whats_new_no_notification_title">No Permanent Notification</string>
+    <string name="whats_new_no_notification_desc">Monitoring now runs quietly in the background. The ongoing notification is gone — only occasional alerts remain.</string>
 
-    <string name="legal_privacy_policy">Privacy Policy\nEffective Date: April 29, 2026\n\nI, the developer of ByteMonitor (the \"App\"), provide this application free of charge. The App is offered as-is and is intended for use without any warranties or guarantees.\n\n1. Information Collection and Use\nByteMonitor monitors your device\'s data usage (Wi-Fi and cellular) to help you stay in control of your internet. All monitoring and data usage calculations are performed locally on your device. We do not collect, store, or transmit any personal data, including:\n- Browsing history\n- Network traffic content\n- IP address\n- Any personally identifiable information\n\n2. Required Permissions\nTo function correctly, the App requires the following permissions:\n- Usage Access (Network Stats): Used to read network usage statistics (via NetworkStatsManager) in order to track data usage per app and in total.\n- Foreground Service: Allows the App to run a background service that keeps today\'s usage tally up to date and shows it in the notification bar.\n\nAll data accessed through these permissions remains on your device and is used solely to provide the monitoring features within the App.\n\n3. Third-Party Services\nThe App does not use any third-party services, analytics tools, or advertising networks that collect information used to identify you.\n\n4. Security\nSince all data processing occurs locally on your device, the risk of data breaches from our side is minimal. However, no method of electronic storage or transmission over the internet is completely secure, and we cannot guarantee absolute security.\n\n5. Children’s Privacy\nThis Service is not intended for individuals under the age of 13. We do not knowingly collect personally identifiable information from children under 13.\n\n6. Changes to This Privacy Policy\nWe may update this Privacy Policy from time to time. Any changes will be posted on this page. You are advised to review this page periodically for updates.\n\n7. Contact Us\nIf you have any questions or suggestions about this Privacy Policy, you can contact us at:\nEmail: support.godbeast@gmail.com</string>
-    <string name="legal_terms_conditions">Terms and Conditions\n\n1. Acceptance of Terms\nBy using ByteMonitor, you agree to these terms. If you do not agree, please do not use the app.\n\n2. Service Disclaimer\nByteMonitor provides data usage statistics for informational purposes. While we strive for accuracy, data usage calculations are estimates and may vary from your ISP\'s official billing records.\n\n3. Battery and Performance\nThis app runs a background service to monitor network traffic. While optimized for efficiency, it may have a minor impact on battery life.\n\n4. Limitation of Liability\nWe are not responsible for any data overages, loss of data, or device issues resulting from the use of this application.</string>
-    <string name="legal_licenses">Open Source Licenses\n\n- Jetpack Compose: Apache License 2.0\n- Kotlin Coroutines: Apache License 2.0\n- Android Jetpack Libraries (Room, DataStore, Lifecycle): Apache License 2.0\n- Material Components for Android: Apache License 2.0\n- Kotlin Standard Library: Apache License 2.0\n\nThis software is provided \"as is\" without warranty of any kind.</string>
 
     <string name="label_unknown">Unknown</string>
     <string name="placeholder_usage" translatable="false">0.00 MB</string>
@@ -239,7 +196,6 @@
 
     <!-- Strings extracted from Kotlin files -->
     <string name="msg_usage_stats_permission_disabled">Usage stats permission disabled. Tap to grant.</string>
-    <string name="msg_notification_permission_disabled">Notification permission disabled. Tap to grant.</string>
     <string name="label_widget_settings_caps">WIDGET SETTINGS</string>
     <string name="option_update_interval_manual">Manual Only / Disabled</string>
     <string name="option_update_interval_hour">1 Hour</string>
@@ -258,4 +214,9 @@
     <string name="unit_hours">Hours</string>
     <string name="unit_min_short">Min</string>
     <string name="unit_sec_short">Sec</string>
+    <string name="settings_section_refresh">Refresh</string>
+    <string name="settings_live_refresh">Live refresh</string>
+    <string name="title_select_live_refresh">Select Live Refresh Interval</string>
+    <string name="option_live_refresh_off">Off (refresh on open)</string>
+    <string name="option_live_refresh_seconds">Every %1$d seconds</string>
 </resources>

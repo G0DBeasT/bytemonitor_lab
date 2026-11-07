@@ -54,6 +54,19 @@
   --top-h: 50px;
   --screen-pad: 12px;
   --ease-spring: cubic-bezier(.2, .8, .2, 1.05);
+
+  /* Home-screen widgets (GitHub-style heatmap + day graph). Light theme:
+     more usage = darker blue, like github.com light mode. */
+  --w-card: #ffffff;
+  --w-border: #d0d7de;
+  --w-text: #1f2328;
+  --w-muted: #57606a;
+  --hm-empty: #ebedf0;
+  --hm-l1: #b6d3f7;
+  --hm-l2: #7aa7ec;
+  --hm-l3: #3b78d8;
+  --hm-l4: #0b4fc0;
+  --wallpaper: linear-gradient(160deg, #dbe7f5, #b9cde6);
 }
 
 html[data-theme="dark"] {
@@ -97,6 +110,18 @@ html[data-theme="dark"] {
   --gauge-light: #afc6ff;
   --gauge-dark: #4d7fe6;
   --gauge-track: rgba(255, 255, 255, .09);
+
+  /* Dark theme: GitHub-dark convention — more usage = brighter blue. */
+  --w-card: #0d1117;
+  --w-border: #21262d;
+  --w-text: #e6edf3;
+  --w-muted: #7d8590;
+  --hm-empty: #161b22;
+  --hm-l1: #0e3a6b;
+  --hm-l2: #155fa8;
+  --hm-l3: #2f8ae0;
+  --hm-l4: #6cb6ff;
+  --wallpaper: linear-gradient(160deg, #1c2b4a, #0f1830);
 }
 
 html[data-amoled="true"] {
@@ -111,6 +136,10 @@ html[data-amoled="true"] {
   --s-bright: #1a1b1e;
   --outline-variant: #232427;
   --surface-variant: #0a0a0a;
+  --w-card: #000000;
+  --w-border: #1c2128;
+  --hm-empty: #10141a;
+  --wallpaper: linear-gradient(160deg, #0a0f1c, #000000);
 }
 
 * { box-sizing: border-box; }
@@ -533,10 +562,11 @@ button { font-family: inherit; }
 
 .chart-card { padding: 10px 12px 8px; }
 
+/* Period chip on the left, network chip on the right edge of the graph. */
 .home-filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
@@ -544,10 +574,21 @@ button { font-family: inherit; }
 .filter-chip-wrap .dropdown {
   top: calc(100% + 5px);
   left: 0;
-  right: 0;
-  min-width: 0;
+  right: auto;
+  min-width: 100%;
+  width: max-content;
 }
-.filter-chip-wrap .range-menu button { justify-content: flex-start; gap: 8px; }
+.filter-chip-wrap .range-menu button { justify-content: flex-start; gap: 8px; padding-inline: 12px; }
+/* The right-hand chip's menu opens flush with the card's right edge. */
+.filter-chip-wrap .dropdown.right { left: auto; right: 0; }
+
+/* Chip sized exactly to its longest menu option (ghost labels stacked in one
+   grid cell); no chevron, symmetric padding. */
+.filter-chip.fitted { width: auto; padding-inline: 12px; }
+.chip-fit { display: grid; align-items: center; }
+.chip-fit > span { grid-area: 1 / 1; white-space: nowrap; }
+.chip-ghost { visibility: hidden; pointer-events: none; }
+.chip-value { min-width: 0; }
 
 .period-nav {
   display: flex;
@@ -602,6 +643,19 @@ button { font-family: inherit; }
 }
 
 .chart-swipe { touch-action: pan-y; user-select: none; }
+/* Custom ranges allow horizontal panning of the plot itself. */
+.chart-swipe.free-x { touch-action: pan-x pan-y; }
+
+/* Free horizontal scrolling for custom ranges longer than four months. */
+.chart-hscroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.chart-hscroll::-webkit-scrollbar { display: none; }
+.chart-hscroll .chart-plot { min-width: 100%; }
 
 .chart-max {
   font-size: 9px;
@@ -652,12 +706,27 @@ button { font-family: inherit; }
   min-height: 0;
   border-radius: 999px;
   background: var(--bar-color);
+  transform-origin: bottom;
   transition: height .45s var(--ease-spring), background .2s ease, transform .16s ease;
+}
+/* Entrance only: bars grow up from the baseline. Applied by JS exactly when the
+   chart view changes (open / period / network source) — never on live ticks. */
+@keyframes barEnter {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
 }
 .chart-bars.thin .bar { width: 6px; }
 .chart-bars.slim .bar { width: 9px; }
 .chart-bars.mid .bar { width: 13px; }
 .chart-bars.wide .bar { width: 18px; }
+
+/* Custom: one slot per day, bar thickness and gap scale with the range so
+   four months (123 days) fit the plot; longer ranges keep this density and
+   scroll. --col-w is the per-day percentage set by the renderer. */
+.chart-bars.custom { gap: 0; }
+.chart-bars.custom .chart-col { flex: 0 0 var(--col-w); }
+.chart-bars.custom .bar { width: 62%; min-width: 1.5px; max-width: 18px; }
+.chart-axis.custom .axis-slot { flex: 0 0 var(--col-w); overflow: visible; }
 .chart-col.current .bar { filter: brightness(1.15); }
 .chart-col.selected .bar {
   background: var(--secondary);
@@ -698,6 +767,8 @@ button { font-family: inherit; }
   white-space: nowrap;
   letter-spacing: -.2px;
 }
+.axis-slot:first-child { justify-content: flex-start; }
+.chart-axis.custom .axis-slot { font-weight: 700; }
 
 .chart-empty {
   position: absolute;
@@ -713,36 +784,30 @@ button { font-family: inherit; }
 }
 .chart-empty svg { width: 30px; height: 30px; opacity: .45; }
 
-/* ---- summary row: download / upload · gauge · mobile / wi-fi ---- */
+/* ---- summary row, five cells on one line:
+   download · upload · gauge · mobile · wi-fi ---- */
 
 .stats-row {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-}
-
-.stats-side {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
   gap: 6px;
+  padding: 8px 0;
 }
-.stats-side.right { align-items: flex-end; }
 
 .stat-item {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 5px;
-  height: 22px;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
+  text-align: center;
 }
-.stats-side.right .stat-item { flex-direction: row-reverse; }
 
 .stat-ico {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   display: grid;
   place-items: center;
   color: color-mix(in srgb, var(--on-surface-variant) 70%, transparent);
@@ -755,68 +820,98 @@ html[data-theme="dark"] .stat-ico.down { color: var(--gauge-light); }
 html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 
 .stat-item > div {
-  min-width: 58px;
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
   line-height: 1.1;
 }
-.stats-side.right .stat-item > div { align-items: flex-end; }
 .stat-label {
+  max-width: 100%;
   font-size: 7.5px;
   font-weight: 900;
-  letter-spacing: .35px;
+  letter-spacing: .25px;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--on-surface-variant) 58%, transparent);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .stat-value {
+  max-width: 100%;
   font-size: 10.5px;
   font-weight: 800;
   color: var(--on-surface);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
 .gauge {
   position: relative;
-  width: 104px;
-  height: 58px;
+  width: 68px;
+  height: 38px;
   flex: 0 0 auto;
 }
 .gauge-svg { width: 100%; height: 100%; display: block; }
 .gauge-track {
   fill: none;
   stroke: var(--gauge-track);
-  stroke-width: 7;
+  stroke-width: 6;
   stroke-linecap: round;
 }
 .gauge-arc {
   fill: none;
-  stroke-width: 7;
+  stroke-width: 6;
   stroke-linecap: round;
   transition: stroke-dasharray .5s var(--ease-spring), stroke-dashoffset .5s var(--ease-spring);
 }
 .gauge-down { stroke: var(--gauge-light); }
 .gauge-up { stroke: var(--gauge-dark); }
 
+/* Inside the arc: value with the unit on the line below, both sitting just
+   above the base line. The overlay is exactly the inner half-disc of the 68x38
+   arc (centre 34,34; radius 31; stroke 6): top = 6/38, height = 28/38, so its
+   bottom edge IS the circle's centre line. Flex-end + a 0.5px bottom pad puts
+   the pair a hair above that line instead of floating high in the curve.
+   Percentages keep it correct when the gauge scales down on narrow phones. */
 .gauge-center {
   position: absolute;
-  inset: auto 0 0 0;
+  left: 0;
+  right: 0;
+  top: 15.7895%;
+  height: 73.6842%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.05;
+  justify-content: flex-end;
+  gap: 1px;
+  padding: 0 2px 0.5px;
+  line-height: 1;
+  pointer-events: none;
 }
-.gauge-value { font-size: 14px; font-weight: 900; letter-spacing: -.3px; }
-.gauge-unit { font-size: 8px; font-weight: 800; color: color-mix(in srgb, var(--on-surface-variant) 70%, transparent); }
-.gauge-label {
-  font-size: 7px;
+.gauge-value {
+  max-width: 32px;
+  font-size: 12px;
   font-weight: 900;
-  letter-spacing: .7px;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--on-surface-variant) 45%, transparent);
-  margin-top: 1px;
+  letter-spacing: -.2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.gauge-unit {
+  flex: 0 0 auto;
+  max-width: 100%;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .2px;
+  text-align: center;
+  color: color-mix(in srgb, var(--on-surface-variant) 70%, transparent);
 }
 
 /* ---- app breakdown that follows the chart ---- */
@@ -905,11 +1000,6 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 
 /* ---------------- chips / filters ---------------- */
 
-.filter-bar { display: flex; gap: 6px; padding: 0 0 4px; }
-
-.chip-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
-.chip-wrap .filter-chip { flex: 1 1 auto; min-width: 0; }
-
 .filter-chip {
   position: relative;
   width: 100%;
@@ -939,17 +1029,6 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   border-color: color-mix(in srgb, var(--primary) 60%, transparent);
   background: color-mix(in srgb, var(--primary) 10%, var(--sc-high));
 }
-.filter-chip .chev {
-  width: 15px;
-  height: 15px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  opacity: .7;
-  transition: transform .18s ease;
-}
-.filter-chip.open .chev { transform: rotate(180deg); }
-.filter-chip .chev svg { width: 15px; height: 15px; display: block; }
 .filter-chip > span:first-child {
   flex: 1 1 auto;
   min-width: 0;
@@ -990,7 +1069,9 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   white-space: nowrap;
 }
 .dropdown button:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
-.dropdown button.selected { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 800; }
+/* Material 3 selected row: tonal block, no leading check mark. */
+.dropdown button.selected { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 700; }
+.dropdown button.selected:hover { background: color-mix(in srgb, var(--on-secondary-container) 10%, var(--secondary-container)); }
 .dropdown button svg { width: 14px; height: 14px; flex: 0 0 auto; }
 
 @keyframes popIn {
@@ -1015,7 +1096,37 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 .date-nav .icon-btn { color: var(--primary); }
 .date-nav .icon-btn:disabled { color: color-mix(in srgb, var(--on-surface-variant) 40%, transparent); cursor: default; }
 
-.usage-summary { padding: 16px 18px; display: flex; flex-direction: column; align-items: center; }
+/* Same shell as the Home graph card: the chip row + date navigation sit in a
+   10px 12px head, the totals below keep the summary's own centred layout. */
+.usage-summary { padding: 0; display: flex; flex-direction: column; align-items: stretch; }
+.usage-summary-head { padding: 10px 12px 8px; }
+.usage-summary-body {
+  padding: 4px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Date navigation sized exactly like the graph's period navigation. */
+.usage-summary-head .date-nav { margin-top: 4px; padding: 0; gap: 4px; }
+.usage-summary-head .date-nav .icon-btn {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  color: color-mix(in srgb, var(--on-surface-variant) 75%, transparent);
+}
+.usage-summary-head .date-nav .icon-btn svg { width: 16px; height: 16px; }
+.usage-summary-head .date-nav .date-label {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -.1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .usage-summary-label {
   font-size: 10.5px;
@@ -1165,7 +1276,8 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 
 .settings-card { padding: 4px 0; }
 
-.settings-row {
+.settings-row,
+a.settings-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1173,6 +1285,9 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   cursor: pointer;
   transition: background .16s ease;
 }
+/* The repository row is a real link: same look as every other settings row. */
+a.settings-row { color: inherit; text-decoration: none; }
+a.settings-row:visited { color: inherit; }
 .settings-row:active { background: color-mix(in srgb, var(--on-surface) 5%, transparent); }
 .settings-row .row-ico {
   width: 33px; height: 33px;
@@ -1189,17 +1304,6 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 .settings-row .row-chev { color: color-mix(in srgb, var(--on-surface-variant) 35%, transparent); display: grid; place-items: center; }
 .settings-row .row-chev svg { width: 18px; height: 18px; }
 .settings-row .switch { margin-right: 2px; }
-
-.version-block { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 12px 0 6px; }
-.version-block .logo {
-  width: 46px; height: 46px; border-radius: 14px; overflow: hidden;
-  background: #0b0f14;
-  display: grid; place-items: center;
-  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, .7);
-}
-.version-block .logo img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; }
-.version-block .v { font-size: 12.5px; font-weight: 700; color: var(--on-surface-variant); }
-.version-block .c { font-size: 11px; color: color-mix(in srgb, var(--on-surface-variant) 60%, transparent); }
 
 /* ---------------- overlay routes ---------------- */
 
@@ -1230,10 +1334,6 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   background: var(--surface);
 }
 .route-topbar .title { font-size: 18px; font-weight: 900; letter-spacing: -.3px; }
-
-.widget-desc-card { padding: 14px; }
-.widget-desc-card .w-title { font-size: 14px; font-weight: 800; margin-bottom: 5px; }
-.widget-desc-card .w-body { font-size: 12px; line-height: 1.5; color: var(--on-surface-variant); }
 
 .widget-card { border-radius: 20px; padding: 12px; background: var(--sc-low); border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent); }
 .widget-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -1277,24 +1377,150 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 .widget-preview .wp-value { font-size: 18px; font-weight: 800; letter-spacing: -.4px; }
 .widget-preview .wp-line { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; opacity: .9; }
 
-.ring {
-  width: 52px; height: 52px;
-  border-radius: 50%;
-  display: grid; place-items: center;
-  background: conic-gradient(#7fe0a3 0 62%, rgba(255,255,255,.18) 62% 100%);
-  flex: 0 0 auto;
-}
-.ring > div {
-  width: 40px; height: 40px;
-  border-radius: 50%;
-  background: #0f2a46;
-  display: grid; place-items: center;
-  font-size: 10px;
-  font-weight: 900;
-}
+.resize-note { font-size: 10.5px; color: var(--on-surface-variant); padding: 0 2px 2px; line-height: 1.4; }
 
 .sparkline { width: 100%; height: 30px; opacity: .95; }
 .widget-preview .wp-line svg { width: 13px; height: 13px; }
+
+/* ---- Home-screen widgets: theme-aware + resizable ----
+   Both previews are drag-resizable (bottom-right handle) like launcher
+   widgets; content reflows to fit. Colors follow the app theme. */
+/* Shared widget card look (gallery preview + home-screen instance). */
+.widget-fixed, .widget-resizable {
+  overflow: hidden;
+  background: var(--w-card);
+  color: var(--w-text);
+  border: 1px solid var(--w-border);
+  border-radius: 22px;
+  box-shadow: var(--shadow-card);
+}
+.widget-fixed::after, .widget-resizable::after { display: none; }
+/* Gallery: fixed at the default size, not resizable. */
+.widget-fixed { width: 100%; }
+/* Home screen: drag-resizable like a launcher widget. */
+.widget-resizable {
+  resize: both;
+  min-width: 170px;
+  min-height: 96px;
+  max-width: 100%;
+  max-height: 460px;
+}
+/* Subtle resize grip hint in the corner (home screen only). */
+.widget-resizable::before {
+  content: "";
+  position: absolute;
+  right: 5px; bottom: 5px;
+  width: 9px; height: 9px;
+  border-right: 2px solid var(--w-muted);
+  border-bottom: 2px solid var(--w-muted);
+  border-bottom-right-radius: 3px;
+  opacity: .55;
+  pointer-events: none;
+}
+
+/* ---- Daily usage widget: hour-by-hour graph of today ---- */
+.wg-preview { flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 12px 9px; height: 150px; }
+.wg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wg-preview .wp-label { color: var(--w-muted); }
+.wg-total { font-size: 15px; font-weight: 900; letter-spacing: -.3px; color: var(--w-text); }
+.wg-plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-height: 30px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--w-muted) 45%, transparent);
+  padding-bottom: 1px;
+}
+.wg-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.wg-col i {
+  display: block;
+  width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 78%, transparent);
+}
+.wg-col.current i { background: var(--primary); }
+.wg-axis { display: flex; gap: 2px; }
+.wg-axis span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  font-size: 7px;
+  font-weight: 800;
+  color: var(--w-muted);
+}
+
+/* ---- Monthly usage widget: GitHub-style grid ----
+   Exactly one rounded square per day of the month (28–31), flowed column-major
+   in 7 rows like GitHub; no padding cells, no chrome. */
+.hm-preview { display: block; padding: 12px; height: 168px; }
+.hm-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, var(--hm-cell, 14px));
+  grid-auto-columns: var(--hm-cell, 14px);
+  gap: var(--hm-gap, 4px);
+  justify-content: center;
+  align-content: center;
+  width: 100%;
+  height: 100%;
+}
+.hm-cell { width: var(--hm-cell, 14px); height: var(--hm-cell, 14px); border-radius: 4px; background: var(--hm-empty); }
+.hm-l0 { background: var(--hm-empty); }
+.hm-l1 { background: var(--hm-l1); }
+.hm-l2 { background: var(--hm-l2); }
+.hm-l3 { background: var(--hm-l3); }
+.hm-l4 { background: var(--hm-l4); }
+
+.add-widget-btn.added { background: var(--secondary-container); color: var(--on-secondary-container); }
+
+/* ---- Simulated home screen (launcher) ----
+   Widgets placed here are resizable; the gallery previews are not. */
+.hs-screen { background: var(--wallpaper); }
+.hs-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--on-surface);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+  padding: 8px 11px;
+  border-radius: 12px;
+  margin-top: 4px;
+}
+.hs-list { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 20px 0 34px; }
+.hs-item { display: flex; flex-direction: column; align-items: center; gap: 7px; max-width: 100%; }
+.hs-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+}
+.hs-remove {
+  position: absolute;
+  top: 6px; right: 6px;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, .45);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+  transition: background .15s ease, transform .15s ease;
+}
+.hs-remove:hover { background: rgba(0, 0, 0, .65); }
+.hs-remove:active { transform: scale(.9); }
+.hs-empty {
+  color: #fff;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.7;
+  padding: 44px 18px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+}
 
 /* ---------------- onboarding ---------------- */
 
@@ -1559,6 +1785,23 @@ html[data-theme="light"] .date-inputs input { color-scheme: light; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* ---------------- responsive ---------------- */
+
+/* Narrow phones: keep all five summary cells on one line. */
+@media (max-width: 380px) {
+  .stats-row { gap: 3px; padding: 6px 0; }
+  .stat-item { gap: 1px; }
+  .stat-ico { width: 11px; height: 11px; }
+  .stat-ico svg { width: 11px; height: 11px; }
+  .stat-label { font-size: 7px; letter-spacing: .2px; }
+  .stat-value { font-size: 9.5px; }
+  .gauge { width: 60px; height: 34px; }
+  .gauge-value { max-width: 28px; font-size: 10.5px; }
+  .gauge-unit { font-size: 6px; }
+}
+@media (max-width: 340px) {
+  .stat-value { font-size: 8.5px; }
+  .gauge-value { max-width: 26px; font-size: 10px; }
+}
 
 @media (max-width: 640px) {
   body { overflow: auto; }

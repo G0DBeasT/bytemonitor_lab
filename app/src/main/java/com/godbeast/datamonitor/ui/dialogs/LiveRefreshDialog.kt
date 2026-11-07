@@ -1,4 +1,6 @@
-// Selector listing available localizations to apply runtime locale overrides.
+// Selector for how often the in-app UI live-refreshes usage data while it is
+// visible. A short cadence feels instant (GlassWire-style) but only runs in the
+// foreground, so it stays cheap; "Off" falls back to refresh-on-interaction.
 package com.godbeast.datamonitor.ui.dialogs
 
 import androidx.compose.foundation.BorderStroke
@@ -20,14 +22,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.bounceClick
 
-data class LanguageOption(val name: String, val code: String)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LanguageDialog(
-    currentLanguageCode: String,
+fun LiveRefreshDialog(
+    currentSeconds: Int,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
+    onSelect: (Int) -> Unit,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -36,32 +36,14 @@ fun LanguageDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        val languageOptions = listOf(
-            LanguageOption(stringResource(R.string.language_default), ""),
-            LanguageOption(stringResource(R.string.language_arabic), "ar"),
-            LanguageOption(stringResource(R.string.language_french), "fr"),
-            LanguageOption(stringResource(R.string.language_spanish), "es"),
-            LanguageOption(stringResource(R.string.language_german), "de"),
-            LanguageOption(stringResource(R.string.language_portuguese), "pt"),
-            LanguageOption(stringResource(R.string.language_italian), "it"),
-            LanguageOption(stringResource(R.string.language_chinese), "zh"),
-            LanguageOption(stringResource(R.string.language_hindi), "hi"),
-            LanguageOption(stringResource(R.string.language_japanese), "ja"),
-            LanguageOption(stringResource(R.string.language_korean), "ko"),
-            LanguageOption(stringResource(R.string.language_russian), "ru"),
-            LanguageOption(stringResource(R.string.language_turkish), "tr"),
-            LanguageOption(stringResource(R.string.language_indonesian), "id"),
-            LanguageOption(stringResource(R.string.language_vietnamese), "vi"),
-            LanguageOption(stringResource(R.string.language_polish), "pl"),
-            LanguageOption(stringResource(R.string.language_ukrainian), "uk")
-        )
+        val options = listOf(0, 2, 3, 5, 10, 15)
 
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
                     title = {
                         Text(
-                            text = stringResource(R.string.dialog_select_language_title),
+                            text = stringResource(R.string.title_select_live_refresh),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -90,14 +72,19 @@ fun LanguageDialog(
                     .padding(horizontal = 20.dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)
             ) {
-                items(languageOptions) { option ->
-                    val isSelected = currentLanguageCode == option.code
+                items(options) { seconds ->
+                    val isSelected = currentSeconds == seconds
+                    val label = if (seconds <= 0) {
+                        stringResource(R.string.option_live_refresh_off)
+                    } else {
+                        stringResource(R.string.option_live_refresh_seconds, seconds)
+                    }
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 6.dp)
                             .bounceClick {
-                                onSelect(option.code)
+                                onSelect(seconds)
                                 onDismiss()
                             },
                         shape = RoundedCornerShape(20.dp),
@@ -114,7 +101,7 @@ fun LanguageDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = option.name,
+                                text = label,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,

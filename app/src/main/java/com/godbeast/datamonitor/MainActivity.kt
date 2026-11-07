@@ -15,17 +15,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import android.view.View
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.service.NetworkMonitoringService
+import com.godbeast.datamonitor.receiver.UsageHistoryScheduler
 import com.godbeast.datamonitor.receiver.WidgetUpdateScheduler
+import com.godbeast.datamonitor.utils.NotificationCleanup
 import com.godbeast.datamonitor.ui.dialogs.ChangelogDialog
 import android.net.Uri
 import android.widget.Toast
@@ -47,7 +45,6 @@ import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.OnboardingViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
-import com.godbeast.datamonitor.utils.LocaleHelper
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -58,10 +55,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 
 // Main entry activity. Handles app startup, repository initialization,
-// Compose UI hosting, and orchestration of background monitoring services.
+// Compose UI hosting, and notification-free widget refresh scheduling.
 class MainActivity : ComponentActivity() {
 
-    private var currentAppliedLanguage: String = ""
     private lateinit var appUpdateHelper: AppUpdateHelper
     private var appUpdateManager: AppUpdateManager? = null
 
@@ -91,6 +87,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        // Remove any ongoing usage notification left over from older versions.
+        NotificationCleanup.removeLegacyNotifications(this)
 
         splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
             val iconView = splashScreenViewProvider.iconView
@@ -123,16 +122,6 @@ class MainActivity : ComponentActivity() {
             val manager = AppUpdateManagerFactory.create(this)
             appUpdateManager = manager
             manager.registerListener(installStateUpdatedListener)
-        }
-
-        // Initialize and observe language configuration changes dynamically.
-        lifecycleScope.launch {
-            repository.language.collect { languageCode ->
-                if (languageCode != currentAppliedLanguage) {
-                    currentAppliedLanguage = languageCode
-                    LocaleHelper.applyLocale(this@MainActivity, languageCode)
-                }
-            }
         }
 
         setContent {
@@ -214,26 +203,14 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val themeMode by settingsViewModel.themeMode.collectAsState()
-                val languageCode by settingsViewModel.language.collectAsState()
                 val useMaterialYou by settingsViewModel.useMaterialYou.collectAsState()
                 val useAmoled by settingsViewModel.useAmoled.collectAsState()
                 val accentColor by settingsViewModel.accentColor.collectAsState()
                 val onboardingCompleted by repository.onboardingCompleted.collectAsState(null)
 
-                val currentContext = LocalContext.current
-                val localizedContext = remember(languageCode, currentContext) {
-                    LocaleHelper.applyLocale(currentContext, languageCode)
-                }
-                val layoutDirection = if (localizedContext.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
-                    LayoutDirection.Rtl
-                } else {
-                    LayoutDirection.Ltr
-                }
-
+                // English-only app: no runtime locale switching, always LTR.
                 CompositionLocalProvider(
-                    LocalContext provides localizedContext,
-                    LocalConfiguration provides localizedContext.resources.configuration,
-                    LocalLayoutDirection provides layoutDirection
+                    LocalLayoutDirection provides LayoutDirection.Ltr
                 ) {
 
                     val currentVersionCode = BuildConfig.VERSION_CODE
@@ -282,27 +259,15 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (onboardingCompleted != null) {
-                        val monitoringEnabled by settingsViewModel.monitoringEnabled.collectAsState()
-
-                        // Monitor the foreground tracking service lifecycle based on user settings.
-                        LaunchedEffect(monitoringEnabled) {
-                            if ((onboardingCompleted == true) && (monitoringEnabled != null)) {
-                                val serviceIntent = Intent(this@MainActivity, NetworkMonitoringService::class.java)
-                                if (monitoringEnabled == true) {
-                                    if (!NetworkMonitoringService.isRunning) {
-                                        startForegroundService(serviceIntent)
-                                    }
-                                } else {
-                                    stopService(serviceIntent)
-                                }
-                            }
-                        }
-
+                        // Notification-free background work: widgets plus the independent
+                        // history recorder. Start both as soon as onboarding completes.
                         val widgetUpdateInterval by settingsViewModel.widgetUpdateInterval.collectAsState()
 
-                        LaunchedEffect(widgetUpdateInterval) {
+                        LaunchedEffect(onboardingCompleted, widgetUpdateInterval) {
                             if (onboardingCompleted == true) {
                                 WidgetUpdateScheduler.schedule(applicationContext, widgetUpdateInterval)
+                                UsageHistoryScheduler.schedule(applicationContext)
+                                UsageHistoryScheduler.bootstrap(applicationContext)
                             }
                         }
 

@@ -74,8 +74,8 @@ fun ChangelogDialog(
                 )
 
                 ChangelogTextItem(
-                    title = stringResource(R.string.whats_new_reset_day_title),
-                    description = stringResource(R.string.whats_new_reset_day_desc)
+                    title = stringResource(R.string.whats_new_no_notification_title),
+                    description = stringResource(R.string.whats_new_no_notification_desc)
                 )
 
 
