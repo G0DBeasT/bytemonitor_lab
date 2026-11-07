@@ -1,5 +1,4 @@
-// Welcome wizard screen displaying introduction steps, baseline permissions setup,
-// and initial monitoring controls.
+// Welcome wizard screen displaying introduction steps and baseline permissions setup.
 package com.godbeast.datamonitor.ui.screens
 
 import android.annotation.SuppressLint
@@ -53,7 +52,8 @@ fun OnboardingScreen(
     val context = LocalContext.current
     var usageAccessGranted by remember { mutableStateOf(hasUsageAccess(context)) }
 
-    // Notification permission only needed on Android 13+
+    // Optional notification permission (Android 13+): only for occasional alerts,
+    // never for a permanent/ongoing notification.
     val notificationPermissionState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberPermissionState(android.Manifest.permission.POST_NOTIFICATIONS)
     } else {
@@ -81,8 +81,9 @@ fun OnboardingScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            // Get Started is locked until all three permissions are granted
-            val isEnabled = usageAccessGranted && (notificationPermissionState?.status?.isGranted != false) && isIgnoringBatteryOptimizations
+            // Get Started is locked until the required permissions are granted.
+            // Notifications are optional and never gate onboarding.
+            val isEnabled = usageAccessGranted && isIgnoringBatteryOptimizations
             val interactionSource = remember { MutableInteractionSource() }
             
             Column(

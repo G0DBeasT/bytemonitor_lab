@@ -24,6 +24,9 @@ data class DayUsage(
 /** One app's days worth of hour-by-hour usage, packed (see [HourBlob]). */
 data class AppHourRow(val uid: Int, val hours: ByteArray)
 
+/** App identity captured at record time, so recycled/reused uids stay labelled. */
+data class AppIdentity(val packageName: String, val label: String?)
+
 /** One app's rolled-up day, used once the hourly tier ages out. */
 data class AppDayRow(
     val day: Long,
@@ -62,10 +65,12 @@ class UsageHistoryDb private constructor(context: Context) :
     override fun onCreate(db: SQLiteDatabase) {
         createTotals(db)
         createAppTables(db)
+        createBookkeeping(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createAppTables(db)
+        if (oldVersion < 3) createBookkeeping(db)
     }
 
     private fun createTotals(db: SQLiteDatabase) {
@@ -120,6 +125,30 @@ class UsageHistoryDb private constructor(context: Context) :
                 label     TEXT,
                 last_seen INTEGER NOT NULL
             )
+            """.trimIndent()
+        )
+    }
+
+    /**
+     * Tiny recorder bookkeeping, not a fourth usage-data tier: a 24-bit completion
+     * mask per day distinguishes "captured, zero traffic" from "never captured",
+     * and meta stores one-time backfill / maintenance watermarks.
+     */
+    private fun createBookkeeping(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_HOUR_COVERAGE (
+                day  INTEGER PRIMARY KEY,
+                mask INTEGER NOT NULL
+            ) WITHOUT ROWID
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_META (
+                key   TEXT PRIMARY KEY,
+                value INTEGER NOT NULL
+            ) WITHOUT ROWID
             """.trimIndent()
         )
     }
@@ -220,8 +249,56 @@ class UsageHistoryDb private constructor(context: Context) :
             .use { return it.moveToFirst() }
     }
 
+    fun hourMask(day: Long): Long {
+        readableDatabase.query(
+            TABLE_HOUR_COVERAGE, arrayOf("mask"), "day = ?",
+            arrayOf(day.toString()), null, null, null
+        ).use { cursor -> return if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
+    }
+
+    fun hasHour(day: Long, hour: Int): Boolean =
+        hour in 0..23 && (hourMask(day) and (1L shl hour)) != 0L
+
+    /**
+     * Atomically replaces the captured app rows for one closed hour and marks that
+     * hour complete. Empty [rows] is meaningful: the hour was queried and no app
+     * moved data, so catch-up must not keep re-querying it forever.
+     */
+    fun recordHourSlot(day: Long, hour: Int, rows: List<AppHourRow>) {
+        if (hour !in 0..23) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            rows.forEach { row ->
+                if (row.hours.isEmpty()) {
+                    db.delete(TABLE_APP_HOUR, "day = ? AND uid = ?", arrayOf(day.toString(), row.uid.toString()))
+                } else {
+                    db.insertWithOnConflict(
+                        TABLE_APP_HOUR, null,
+                        ContentValues().apply {
+                            put("day", day)
+                            put("uid", row.uid)
+                            put("hours", row.hours)
+                        },
+                        SQLiteDatabase.CONFLICT_REPLACE
+                    )
+                }
+            }
+            val mask = hourMask(day) or (1L shl hour)
+            db.insertWithOnConflict(
+                TABLE_HOUR_COVERAGE, null,
+                ContentValues().apply { put("day", day); put("mask", mask) },
+                SQLiteDatabase.CONFLICT_REPLACE
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun deleteAppHoursBefore(day: Long) {
         writableDatabase.delete(TABLE_APP_HOUR, "day < ?", arrayOf(day.toString()))
+        writableDatabase.delete(TABLE_HOUR_COVERAGE, "day < ?", arrayOf(day.toString()))
     }
 
     // --- per-app daily tier --------------------------------------------------
@@ -276,6 +353,13 @@ class UsageHistoryDb private constructor(context: Context) :
         }
     }
 
+    fun hasAppDaysFor(day: Long): Boolean {
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM $TABLE_APP_DAY WHERE day = ? LIMIT 1",
+            arrayOf(day.toString())
+        ).use { return it.moveToFirst() }
+    }
+
     /** Days between [fromDay] and [toDay] that still hold unrolled hourly rows. */
     fun appHourDays(fromDay: Long, toDay: Long): List<Long> {
         val days = ArrayList<Long>()
@@ -312,6 +396,44 @@ class UsageHistoryDb private constructor(context: Context) :
         return map
     }
 
+    fun knownApps(): Map<Int, AppIdentity> {
+        val map = HashMap<Int, AppIdentity>()
+        readableDatabase.query(TABLE_UID, arrayOf("uid", "package", "label"), null, null, null, null, null)
+            .use { cursor ->
+                while (cursor.moveToNext()) {
+                    map[cursor.getInt(0)] = AppIdentity(
+                        packageName = cursor.getString(1),
+                        label = if (cursor.isNull(2)) null else cursor.getString(2)
+                    )
+                }
+            }
+        return map
+    }
+
+    // --- recorder bookkeeping ------------------------------------------------
+
+    fun meta(key: String): Long? {
+        readableDatabase.query(
+            TABLE_META, arrayOf("value"), "key = ?", arrayOf(key), null, null, null
+        ).use { cursor -> return if (cursor.moveToFirst()) cursor.getLong(0) else null }
+    }
+
+    fun setMeta(key: String, value: Long) {
+        writableDatabase.insertWithOnConflict(
+            TABLE_META, null,
+            ContentValues().apply { put("key", key); put("value", value) },
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    /** Reclaims WAL space after the once-in-a-while five-year rollup. */
+    fun checkpoint() {
+        try {
+            writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun values(row: DayUsage) = ContentValues().apply {
         put("day", row.day)
         put("cellular_rx", row.cellularRx)
@@ -322,12 +444,14 @@ class UsageHistoryDb private constructor(context: Context) :
 
     companion object {
         private const val NAME = "usage_history.db"
-        private const val VERSION = 2
+        private const val VERSION = 3
 
         private const val TABLE_TOTALS = "daily_usage"
         private const val TABLE_APP_HOUR = "app_hour"
         private const val TABLE_APP_DAY = "app_day"
         private const val TABLE_UID = "app_uid"
+        private const val TABLE_HOUR_COVERAGE = "hour_coverage"
+        private const val TABLE_META = "archive_meta"
 
         private val COLUMNS_TOTALS =
             arrayOf("day", "cellular_rx", "cellular_tx", "wifi_rx", "wifi_tx")

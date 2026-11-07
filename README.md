@@ -35,11 +35,12 @@ Stay in control of your data by downloading ByteMonitor from your preferred sour
 
 ## 🚀 Key Features
 
-*   **Ongoing Usage Tracking:** Today's mobile and Wi-Fi usage stays visible in a low-priority notification while a dedicated **Quick Settings Tile** toggles monitoring.
+*   **Notification-Free Tracking:** Usage monitoring never creates a permanent/ongoing notification or status-bar card. Ordinary, dismissible alerts are still allowed. Upgrading removes the old ByteMonitor usage card automatically, including on package replacement/boot before the main screen is opened.
 *   **Home Screen Widgets:** Follow daily and monthly consumption directly from your home screen with 3 customizable widgets.
 *   **Activity Charts for Any Period:** The graph sits at the top of Home and the period is picked from one dropdown — **Today, Week, Month, Year or Custom** (no "This …" prefixes). The chart re-buckets automatically: hourly for a day, daily for a week or month, monthly for a year. **Year is a calendar year (January → December)**, so a new year begins a fresh graph whose first bar is January. Swipe the graph sideways or use the `‹` `›` arrows to walk back through previous days, weeks, months and years. Thin pill bars, a dotted baseline and thinned axis labels keep every period visible without horizontal scrolling.
-*   **Period summary, GlassWire style:** below the graph, download / upload on the left, a semi circular gauge with two shades of blue (light = download, dark = upload) showing the period total, and mobile / Wi-Fi on the right. The filter (Mobile and Wi-Fi / Mobile only / Wi-Fi only) drives the bars, the summary and the app list.
+*   **Period summary, GlassWire style:** below the graph, all five cells sit on one line in this order: **Download · Upload · compact semi gauge · Mobile · Wi-Fi**. The gauge uses two shades of blue (light = download, dark = upload) and shows only the numeric value + unit inside the arc (B/KB/MB/GB/TB), with no “Total” caption. The filter (Mobile and Wi-Fi / Mobile only / Wi-Fi only) drives the bars, the summary and the app list.
 *   **App breakdown that follows the chart:** the app list under the summary shows the whole period by default and switches to a single day, week or month when you tap one of its bars — tap again to go back to the period.
+*   **Local unlimited daily history, 5-year hourly drill-down:** a notification-free WorkManager recorder stores packed per-app hourly usage (Wi-Fi/mobile, download/upload) for five years, then rolls it into daily totals kept indefinitely. Tapped historical bars read the local archive first; Android supplies only the live current hour. First run backfills the totals Android still exposes.
 *   **Usage Insight & Forecast:** Get projected data consumption forecasts based on your current habits.
 *   **Modern Material 3 UI:** A fluid interface featuring **Material You** dynamic colors, **AMOLED** dark mode, and a customizable accent color.
 *   **Privacy First:** 100% offline. No telemetry, no tracking—all network analysis and storage happen strictly on your device.
@@ -51,7 +52,8 @@ Stay in control of your data by downloading ByteMonitor from your preferred sour
 ByteMonitor is built using modern Android standards with a focus on performance and accuracy:
 
 *   **Network Sampling:** Traffic analysis using `NetworkStatsManager` for per-app and total usage tracking.
-*   **Background Processing:** Robust `ForegroundService` ensuring continuous monitoring with minimal battery impact and system-wide visibility.
+*   **Background Processing:** Battery-friendly `WorkManager` scheduling keeps widgets fresh without a foreground service, expedited foreground worker, or permanent notification. Live chart refresh runs only while the relevant screen is visible.
+*   **Upgrade Cleanup:** `ByteMonitorApplication`, boot/package-replacement handling, and background workers remove only the legacy usage notification ID/channels. Cleanup never cancels all notifications, so unrelated or future dismissible alerts are preserved.
 *   **Home Screen Integration:** Lightweight background widget updates using `AppWidgetProvider` for usage stats.
 *   **Reactive UI:** Built entirely with **Jetpack Compose** following **MVVM** architecture, utilizing Kotlin Coroutines and StateFlow for seamless data updates.
 *   **Data Persistence:** Atomic storage of usage history and configuration using **Jetpack DataStore**.
@@ -62,20 +64,19 @@ ByteMonitor is built using modern Android standards with a focus on performance 
 
 *   **OS:** Android 10 (API level 29) or higher.
 *   **Permissions Required:**
-    *   `POST_NOTIFICATIONS`: For the ongoing usage notification.
+    *   `POST_NOTIFICATIONS`: Optional — only for occasional alerts, never a permanent notification.
     *   `PACKAGE_USAGE_STATS`: To accurately calculate per-app network consumption.
     *   `QUERY_ALL_PACKAGES`: To list and monitor all installed applications for usage tracking.
-    *   `FOREGROUND_SERVICE`: To ensure uninterrupted, accurate monitoring.
     *   **Battery Optimization**: Recommended to exclude ByteMonitor from battery restrictions for reliable background tracking.
 
 ---
 
 ## 📱 How to Use & Customize
 
-1.  **Grant Permissions:** Follow the setup wizard to enable *Usage Access* and *Notifications*.
-2.  **Initialize:** Toggle monitoring from the Home screen or the **Quick Settings Tile**.
+1.  **Grant Permissions:** Follow the setup wizard to enable *Usage Access*. Notification permission is optional and is never needed for a permanent usage card.
+2.  **View Usage:** Open ByteMonitor; there is no monitoring switch or Quick Settings tile to enable.
 3.  **Add Home Screen Widgets:** Open **Settings → Home Widget** and choose from 3 customizable widgets (Daily Usage, Monthly Usage, Today's Data) to monitor stats directly from your launcher.
-5.  **Personalize Appearance:**
+4.  **Personalize Appearance:**
     *   Enable **Material You** in Settings for system-matched colors.
     *   Toggle **AMOLED Mode** for deep blacks on supported screens.
 

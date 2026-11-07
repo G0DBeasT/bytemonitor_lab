@@ -17,6 +17,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.UsageArchive
+import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -63,6 +65,10 @@ class AppUsageViewModel(
 
     val networkFilter: StateFlow<String> = repository.usageNetworkFilter
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "all")
+
+    // Cadence (seconds) of the foreground live refresh; 0 disables it.
+    val liveRefreshSeconds: StateFlow<Int> = repository.liveRefreshSeconds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 3)
 
     val filteredAppUsageList: StateFlow<List<AppUsageInfo>> = combine(
         _appUsageList,
@@ -117,9 +123,8 @@ class AppUsageViewModel(
                 repository.resetTimeHour,
                 repository.resetTimeMinute,
                 repository.usageTimeFilter,
-                repository.monthlyResetDay,
-                repository.language
-            ) { h, m, f, r, lang -> Triple(h, m, f) to r }.collect { (triple, resetDay) ->
+                repository.monthlyResetDay
+            ) { h, m, f, r -> Triple(h, m, f) to r }.collect { (triple, resetDay) ->
                 val (resetHour, resetMinute, savedTime) = triple
                 monthlyResetDay = resetDay
                 val start: Long
@@ -203,11 +208,19 @@ class AppUsageViewModel(
         }
     }
 
-    fun refreshData(isManual: Boolean = true) {
+    // Periodic foreground refresh. Only re-queries when the displayed window is
+    // live (today / current month / a custom range ending today); past windows are
+    // static and skipped. Never shows a spinner.
+    fun refreshLive() {
+        if (loadJob?.isActive == true) return
+        refreshData(isManual = false, isLiveTick = true)
+    }
+
+    fun refreshData(isManual: Boolean = true, isLiveTick: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             if (isManual) isRefreshing = true
-            else if (_appUsageList.value.isEmpty()) isLoading = true
+            else if (!isLiveTick && _appUsageList.value.isEmpty()) isLoading = true
             
             val resetHour = repository.resetTimeHour.first()
             val resetMinute = repository.resetTimeMinute.first()
@@ -266,6 +279,11 @@ class AppUsageViewModel(
                     end = if (endCal.timeInMillis > now) now else endCal.timeInMillis
                 }
             }
+            // A window that ends before "now" is historical and never changes, so a
+            // live tick skips the re-query entirely (no spinner, no binder calls).
+            if (isLiveTick && end < now) {
+                return@launch
+            }
             _appUsageList.value = getAppUsageList(start, end)
             if (isManual) {
                 delay(500.milliseconds)
@@ -308,7 +326,7 @@ class AppUsageViewModel(
             ) {
                 ""
             } else {
-                SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(cal.time)
+                SimpleDateFormat("MMM d, yyyy", Locale.ENGLISH).format(cal.time)
             }
 
             val start = cal.timeInMillis
@@ -418,7 +436,7 @@ class AppUsageViewModel(
             ) {
                 ""
             } else {
-                SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.time)
+                SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(cal.time)
             }
 
             repository.saveUsageTimeFilter("month")
@@ -441,7 +459,7 @@ class AppUsageViewModel(
     }
 
     private fun formatRange(start: Long, end: Long): String {
-        val sdf = SimpleDateFormat("MMM d", Locale.getDefault())
+        val sdf = SimpleDateFormat("MMM d", Locale.ENGLISH)
         return "${sdf.format(start)} - ${sdf.format(end)}"
     }
 
@@ -545,23 +563,24 @@ class AppUsageViewModel(
         val networkStatsManager = applicationContext.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
         val packageManager = applicationContext.packageManager
 
+        val resetHour = repository.resetTimeHour.first()
+        val resetMinute = repository.resetTimeMinute.first()
+        val slices = UsageArchive.appSlicesForWindow(
+            applicationContext, startTime, endTime, resetHour, resetMinute
+        ) { liveStart, liveEnd -> collectLiveDetailed(networkStatsManager, liveStart, liveEnd) }
+
         val wifiDownMap = mutableMapOf<Int, Long>()
         val wifiUpMap = mutableMapOf<Int, Long>()
         val cellDownMap = mutableMapOf<Int, Long>()
         val cellUpMap = mutableMapOf<Int, Long>()
-
-        coroutineScope {
-            val wifiJob = async {
-                queryDetailedUsage(networkStatsManager, NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime, wifiDownMap, wifiUpMap)
-            }
-            val cellJob = async {
-                queryDetailedUsage(networkStatsManager, NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime, cellDownMap, cellUpMap)
-            }
-            wifiJob.await()
-            cellJob.await()
+        slices.forEach { slice ->
+            if (slice.wifiRx > 0) wifiDownMap[slice.uid] = slice.wifiRx
+            if (slice.wifiTx > 0) wifiUpMap[slice.uid] = slice.wifiTx
+            if (slice.cellularRx > 0) cellDownMap[slice.uid] = slice.cellularRx
+            if (slice.cellularTx > 0) cellUpMap[slice.uid] = slice.cellularTx
         }
 
-        val allUids = (wifiDownMap.keys + wifiUpMap.keys + cellDownMap.keys + cellUpMap.keys).toSet()
+        val allUids = slices.map { it.uid }.toSet()
 
         val systemIcon = try {
             val appInfo = packageManager.getApplicationInfo("android", 0)
@@ -574,9 +593,22 @@ class AppUsageViewModel(
             null
         }
 
+        val knownApps = UsageHistoryDb.get(applicationContext).knownApps()
         val resolvedInfos = coroutineScope {
             allUids.map { uid ->
-                async { uid to resolveUidToInfo(uid, packageManager, systemIcon) }
+                async {
+                    val current = resolveUidToInfo(uid, packageManager, systemIcon)
+                    val remembered = knownApps[uid]
+                    val resolved = if (current.packageName == "uid_$uid" && remembered != null) {
+                        current.copy(
+                            packageName = "${remembered.packageName}_$uid",
+                            appName = remembered.label ?: remembered.packageName
+                        )
+                    } else {
+                        current
+                    }
+                    uid to resolved
+                }
             }.awaitAll().toMap()
         }
 
@@ -700,25 +732,34 @@ class AppUsageViewModel(
         return@withContext userList
     }
 
-    private fun queryDetailedUsage(
+    /** Called only for the still-open live tail by UsageArchive.appSlicesForWindow. */
+    private fun collectLiveDetailed(
         manager: NetworkStatsManager,
-        transportType: Int,
         startTime: Long,
-        endTime: Long,
-        downMap: MutableMap<Int, Long>,
-        upMap: MutableMap<Int, Long>,
-    ) {
-        try {
-            val stats = manager.querySummary(transportType, null, startTime, endTime)
-            val bucket = NetworkStats.Bucket()
-            while (stats.hasNextBucket()) {
-                stats.getNextBucket(bucket)
-                val uid = bucket.uid
-                downMap[uid] = (downMap[uid] ?: 0L) + bucket.rxBytes
-                upMap[uid] = (upMap[uid] ?: 0L) + bucket.txBytes
+        endTime: Long
+    ): Map<Int, LongArray> {
+        val result = HashMap<Int, LongArray>()
+
+        fun collect(transportType: Int, slot: Int) {
+            var stats: NetworkStats? = null
+            try {
+                stats = manager.querySummary(transportType, null, startTime, endTime)
+                val bucket = NetworkStats.Bucket()
+                while (stats.hasNextBucket()) {
+                    stats.getNextBucket(bucket)
+                    if (bucket.uid == -1) continue
+                    val entry = result.getOrPut(bucket.uid) { LongArray(4) }
+                    entry[slot * 2] += bucket.rxBytes
+                    entry[slot * 2 + 1] += bucket.txBytes
+                }
+            } catch (_: Exception) {
+            } finally {
+                try { stats?.close() } catch (_: Exception) {}
             }
-            stats.close()
-        } catch (_: Exception) {
         }
+
+        collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
+        collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
+        return result
     }
 }

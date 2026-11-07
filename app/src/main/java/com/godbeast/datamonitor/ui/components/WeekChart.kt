@@ -4,20 +4,19 @@
 package com.godbeast.datamonitor.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Today
@@ -37,17 +36,24 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.premiumSpring
 import kotlin.math.pow
+import kotlin.math.sqrt
 
 object AppIcons {
     val TodayUsage = Icons.Rounded.Today
@@ -113,84 +119,23 @@ fun ChartRangeSelector(
     onSelect: (ChartRange) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(9.dp)
-                )
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(9.dp)
-                )
-                .clickable { expanded = true }
-                .padding(start = 11.dp, end = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = selected.getLabel(),
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 13.sp),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Rounded.ArrowDropDown,
-                contentDescription = stringResource(R.string.cd_chart_range),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(15.dp)
-            )
+    val options = ChartRange.entries.map { it.getLabel() }
+    GraphFilterChip(
+        selectedText = selected.getLabel(),
+        options = options,
+        contentDescription = stringResource(R.string.cd_chart_range),
+        modifier = modifier,
+        onSelect = { label ->
+            val index = options.indexOf(label)
+            if (index >= 0) onSelect(ChartRange.entries[index])
         }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            ChartRange.entries.forEach { range ->
-                DropdownMenuItem(
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 36.dp),
-                    text = {
-                        Text(
-                            text = range.getLabel(),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                            fontWeight = if (range == selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    leadingIcon = {
-                        if (range == selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.size(18.dp))
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(range)
-                    }
-                )
-            }
-        }
-    }
+    )
 }
 
 /**
  * Network filter dropdown (Mobile + Wi-Fi / Mobile only / Wi-Fi only).
+ * Shares [GraphFilterChip] with the period chip and with the App Usage summary
+ * card, so all of them are pixel-identical.
  */
 @Composable
 fun ChartNetworkSelector(
@@ -198,91 +143,29 @@ fun ChartNetworkSelector(
     onSelect: (ChartType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    val label = when (selected) {
-        ChartType.COMBINED -> stringResource(R.string.filter_both)
-        ChartType.MOBILE -> stringResource(R.string.filter_mobile_only)
-        ChartType.WIFI -> stringResource(R.string.filter_wifi_only)
+    val labels = listOf(
+        stringResource(R.string.filter_both),
+        stringResource(R.string.filter_mobile_only),
+        stringResource(R.string.filter_wifi_only)
+    )
+    val selectedIndex = when (selected) {
+        ChartType.COMBINED -> 0
+        ChartType.MOBILE -> 1
+        ChartType.WIFI -> 2
     }
-
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(9.dp)
-                )
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(9.dp)
-                )
-                .clickable { expanded = true }
-                .padding(start = 11.dp, end = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 13.sp),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Rounded.ArrowDropDown,
-                contentDescription = stringResource(R.string.cd_chart_network),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(15.dp)
-            )
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            ChartType.entries.forEach { type ->
-                val itemLabel = when (type) {
-                    ChartType.COMBINED -> stringResource(R.string.filter_both)
-                    ChartType.MOBILE -> stringResource(R.string.filter_mobile_only)
-                    ChartType.WIFI -> stringResource(R.string.filter_wifi_only)
-                }
-                DropdownMenuItem(
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 36.dp),
-                    text = {
-                        Text(
-                            text = itemLabel,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                            fontWeight = if (type == selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    leadingIcon = {
-                        if (type == selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.size(18.dp))
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(type)
-                    }
-                )
+    GraphFilterChip(
+        selectedText = labels[selectedIndex],
+        options = labels,
+        contentDescription = stringResource(R.string.cd_chart_network),
+        modifier = modifier,
+        onSelect = { label ->
+            when (labels.indexOf(label)) {
+                1 -> onSelect(ChartType.MOBILE)
+                2 -> onSelect(ChartType.WIFI)
+                else -> onSelect(ChartType.COMBINED)
             }
         }
-    }
+    )
 }
 
 /** Bar width for a given number of buckets: fewer buckets → slightly wider bars. */
@@ -308,6 +191,7 @@ fun UsageBarChart(
     selectedType: ChartType,
     highlightIndex: Int = -1,
     selectedIndex: Int = -1,
+    animationEpoch: Int = 0,
     onBarClick: (Int, Offset?) -> Unit,
     onSwipe: (Int) -> Unit = {},
     modifier: Modifier = Modifier
@@ -323,7 +207,12 @@ fun UsageBarChart(
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val barWidth = barWidthFor(bucketCount)
 
-    LaunchedEffect(axisLabels, mobileData, wifiData, selectedType) {
+    // Entrance animation: plays ONLY when the displayed view changes — app open,
+    // period / offset / custom-range change, or network-source change — signalled
+    // by [animationEpoch] from the ViewModel. Live data ticks never change the
+    // epoch, so the bars are never collapsed and re-sprung while the graph is on
+    // screen; live height changes glide per-bar via animateFloatAsState below.
+    LaunchedEffect(animationEpoch) {
         animationProgress.snapTo(0f)
         animationProgress.animateTo(
             targetValue = 1f,
@@ -422,21 +311,32 @@ fun UsageBarChart(
                                     .background(trackColor)
                             )
 
-                            if (rawVal > 0f) {
-                                val visual = (rawVal.toDouble().pow(0.7)).toFloat().coerceIn(0.045f, 1f)
-                                val finalHeight = (visual * animationProgress.value).coerceIn(0f, 1f)
-                                if (finalHeight > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(barWidth)
-                                            .fillMaxHeight(finalHeight)
-                                            .clip(RoundedCornerShape(percent = 50))
-                                            .background(
-                                                if (isSelected) MaterialTheme.colorScheme.secondary
-                                                else selectedColor
-                                            )
-                                    )
-                                }
+                            // Glide each bar to its new height on live updates instead
+                            // of snapping. The entrance multiplier (animationProgress)
+                            // stays at 1 between period changes, so a refresh smoothly
+                            // grows/shrinks only the bars whose data actually changed.
+                            val targetVisual = if (rawVal > 0f) {
+                                (rawVal.toDouble().pow(0.7)).toFloat().coerceIn(0.045f, 1f)
+                            } else {
+                                0f
+                            }
+                            val animatedVisual by animateFloatAsState(
+                                targetValue = targetVisual,
+                                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                                label = "barHeight"
+                            )
+                            val finalHeight = (animatedVisual * animationProgress.value).coerceIn(0f, 1f)
+                            if (finalHeight > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(barWidth)
+                                        .fillMaxHeight(finalHeight)
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.secondary
+                                            else selectedColor
+                                        )
+                                )
                             }
                         }
                     }
@@ -488,14 +388,19 @@ fun UsageBarChart(
 }
 
 /**
- * Semi circular gauge showing download (light) and upload (dark) shares of the
- * selected period, with the total in the middle.
+ * Compact semicircular gauge showing download (light) and upload (dark) shares.
+ * Inside the arc the numeric value is centred in the semicircle with its unit
+ * (KB/MB/GB/TB) on the line below — never a "Total" caption, and both lines stay
+ * within the arc. Default size is 68x38dp; narrow Home rows pass 60x34dp.
  */
 @Composable
 fun UsageSemiGauge(
     downFraction: Float,
     totalValue: String,
     totalUnit: String,
+    width: Dp = 68.dp,
+    height: Dp = 38.dp,
+    animationEpoch: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -505,12 +410,99 @@ fun UsageSemiGauge(
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     val fraction = downFraction.coerceIn(0f, 1f)
 
-    Box(modifier = modifier.size(width = 104.dp, height = 58.dp)) {
+    // Same rule as the bar chart: the fill-up entrance plays only when the
+    // displayed view changes (open / period / network source), signalled by
+    // [animationEpoch]. Live ticks leave the epoch untouched, so the arc never
+    // empties and refills while on screen — it just glides to the new share.
+    val fillProgress = remember { Animatable(0f) }
+    LaunchedEffect(animationEpoch) {
+        fillProgress.snapTo(0f)
+        fillProgress.animateTo(targetValue = 1f, animationSpec = premiumSpring())
+    }
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "gaugeFraction"
+    )
+    val fill = fillProgress.value
+
+    // The arc is the upper half of a circle whose centre sits at (width/2,
+    // width/2) with radius (width - stroke)/2. Its *inner* edge therefore has
+    // radius (width - 2*stroke)/2 and spans y = stroke .. width/2. The text
+    // block sits at the bottom of that inner half-disc: value with the unit
+    // directly below it, just above the base line and fully inside the arc.
+    val compact = width <= 60.dp
+    val strokeDp = if (compact) 5.dp else 6.dp
+    val centerY = width / 2f
+    val innerRadius = (width - strokeDp * 2f) / 2f
+    // The value + unit block hangs just above the arc's base line (the circle's
+    // centre line), which is where the eye expects it — centring it higher in
+    // the half-disc made both lines look pushed up against the curve.
+    val bottomInset = 0.5.dp
+    val gapDp = 1.dp
+    val safetyDp = 1.5.dp
+    val unitSize = if (compact) 6.sp else 7.sp
+
+    // Pick the largest font size whose measured width still fits the circle's
+    // chord at the top of the value line, so long values (e.g. 1023.99) never
+    // touch or cross the arc. Measuring also respects the user's font scale.
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val (valueSize, maxValueWidth) = remember(totalValue, width, compact, unitSize, density) {
+        val maxSize = if (compact) 11f else 12f
+        val minSize = if (compact) 7f else 8f
+        with(density) {
+            val unitDp = unitSize.toDp()
+            // The whole block must stay between the arc's inner top edge and
+            // the base line, with a small safety margin at the top.
+            val heightCap = innerRadius - bottomInset - safetyDp
+            // Chord of the inner circle at the top of the value line: the
+            // widest the number may be while staying inside the arc. The block
+            // is bottom-anchored, so its top is blockHeight above the base.
+            fun chordFor(size: TextUnit): Dp {
+                val dy = bottomInset + size.toDp() + gapDp + unitDp
+                if (dy >= innerRadius) return 0.dp
+                val half = sqrt(innerRadius.value * innerRadius.value - dy.value * dy.value)
+                return (half * 2f).dp - safetyDp
+            }
+            var chosen = minSize.sp
+            var candidate = maxSize
+            while (candidate >= minSize) {
+                val size = candidate.sp
+                if (size.toDp() + gapDp + unitDp <= heightCap) {
+                    val allowed = chordFor(size)
+                    val measuredPx = textMeasurer.measure(
+                        text = totalValue,
+                        style = TextStyle(
+                            fontSize = size,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width
+                    if (allowed > 0.dp && measuredPx <= allowed.toPx()) {
+                        chosen = size
+                        break
+                    }
+                }
+                candidate -= 0.5f
+            }
+            // Hard cap as well, so even at huge font scales the number is
+            // clipped inside the arc instead of spilling over its edge.
+            Pair(chosen, chordFor(chosen).coerceAtLeast(0.dp))
+        }
+    }
+
+    Box(modifier = modifier.size(width = width, height = height)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 7.dp.toPx()
+            val strokeWidth = strokeDp.toPx()
             val inset = strokeWidth / 2f
-            val arcSize = Size(size.width - strokeWidth, (size.width - strokeWidth))
-            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            // Derive both arc dimensions from the gauge width so the path stays
+            // a true semicircle even though the box is wider than it is tall.
+            val diameter = size.width - strokeWidth
+            val arcSize = Size(diameter, diameter)
+            val topLeft = Offset(inset, inset)
 
             drawArc(
                 color = trackColor,
@@ -521,20 +513,22 @@ fun UsageSemiGauge(
                 size = Size(arcSize.width, arcSize.height),
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
             )
+            val downSweep = 180f * animatedFraction * fill
             drawArc(
                 color = downColor,
                 startAngle = 180f,
-                sweepAngle = 180f * fraction,
+                sweepAngle = downSweep,
                 useCenter = false,
                 topLeft = topLeft,
                 size = Size(arcSize.width, arcSize.height),
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
             )
-            if (fraction < 0.999f) {
+            val upSweep = 180f * (1f - animatedFraction) * fill
+            if (upSweep > 0.01f) {
                 drawArc(
                     color = upColor,
-                    startAngle = 180f + 180f * fraction,
-                    sweepAngle = 180f * (1f - fraction),
+                    startAngle = 180f + downSweep,
+                    sweepAngle = upSweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = Size(arcSize.width, arcSize.height),
@@ -543,38 +537,57 @@ fun UsageSemiGauge(
             }
         }
 
+        // Only the numeric value and its unit live inside the semicircle:
+        // this box is exactly the inner half-disc, and the column is arranged
+        // at its bottom so the pair rests just above the arc's base line.
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = strokeDp)
+                .height(innerRadius)
+                .fillMaxWidth()
+                .padding(horizontal = safetyDp)
+                .padding(bottom = bottomInset),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Bottom
         ) {
             Text(
                 text = totalValue,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 14.sp,
+                    fontSize = valueSize,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.3).sp
+                    letterSpacing = (-0.2).sp,
+                    lineHeight = valueSize,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = maxValueWidth)
             )
+            Spacer(modifier = Modifier.height(gapDp))
             Text(
                 text = totalUnit,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = unitSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = unitSize,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                maxLines = 1
-            )
-            Text(
-                text = stringResource(R.string.chart_total_label).uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 7.sp,
-                    letterSpacing = 0.7.sp,
-                    fontWeight = FontWeight.Black
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                maxLines = 1
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

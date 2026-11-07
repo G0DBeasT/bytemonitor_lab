@@ -6,9 +6,14 @@ import android.content.Context
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.utils.PermissionHelper
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** One app's share of a window, ready for the app list under the chart. */
 data class AppUsageSlice(
@@ -26,12 +31,7 @@ data class AppUsageSlice(
 /**
  * Packs one app's whole day into a single BLOB: a stream of
  * `hour, cellularRx, cellularTx, wifiRx, wifiTx` with the four counters written as
- * variable-length integers.
- *
- * A row per (day, hour, uid) costs ~27 bytes; packing costs ~14 bytes per hour that
- * actually moved data, and an hour that moved nothing costs nothing at all. That
- * difference is what makes five years of hourly per-app history affordable instead
- * of 20 MB.
+ * variable-length integers. An hour that moved no data costs zero bytes.
  */
 internal object HourBlob {
 
@@ -89,141 +89,239 @@ internal object HourBlob {
 
 /**
  * Records per-app usage hour by hour and answers the app list for a tapped bar.
- *
- * The OS keeps hour-level per-app detail for only a few hours, so unlike device
- * totals this cannot be backfilled later — it is a recorder, not an index. Days
- * captured before the recorder ran will have no hourly detail; they fall back to the
- * daily per-app tier instead.
- *
- * Tiers: hourly for [HOURLY_RETENTION_YEARS], then per-app daily ([rollup] folds one
- * into the other), and device totals forever in [UsageArchive].
+ * The three data tiers remain: device totals forever, packed hourly rows for
+ * [HOURLY_RETENTION_YEARS], then per-app daily rows forever. WorkManager calls
+ * [onTick] each run and [catchUp]/[rollup] at boot/startup; there is no foreground
+ * service and no notification.
  */
 object AppUsageArchive {
 
     private const val HOUR_MS = 60L * 60L * 1000L
-
-    /** NetworkStats.Bucket.UID_ALL: the aggregate row, not an actual app. */
     private const val UID_ALL = -1
+    private const val FULL_DAY_MASK = 0xFFFFFFL
 
-    /** Hours re-recorded at startup, covering a kill or a reboot. */
-    private const val CATCH_UP_HOURS = 6
+    /** Covers an overnight-off phone and delayed Doze maintenance. */
+    const val CATCH_UP_HOURS = 48
+    const val HOURLY_RETENTION_YEARS = 5L
 
-    /** How long hour-by-hour detail is kept before it rolls up into daily rows. */
-    private const val HOURLY_RETENTION_YEARS = 5L
-
-    /** The service polls every second; recomputing a day slot that often is waste. */
     private const val TICK_CHECK_INTERVAL_MS = 15_000L
+    private const val META_APP_DAY_BACKFILL = "app_day_backfill_done"
+    private const val META_LAST_ROLLUP_DAY = "last_rollup_day"
+
+    private val recorderMutex = Mutex()
+    private val identityCache = HashMap<Int, AppIdentity?>()
 
     @Volatile private var lastTickCheck = 0L
-    @Volatile private var lastSlotKey = Long.MIN_VALUE
     @Volatile private var caughtUp = false
-    @Volatile private var rolledUp = false
 
     // --- recording -----------------------------------------------------------
 
+    /** Cheap periodic hook: records the hour that just closed, once per slot. */
+    suspend fun onTick(context: Context, resetHour: Int, resetMinute: Int): Boolean =
+        recorderMutex.withLock {
+            withContext(Dispatchers.IO) {
+                val now = System.currentTimeMillis()
+                if (now - lastTickCheck < TICK_CHECK_INTERVAL_MS) return@withContext true
+                lastTickCheck = now
+                if (!PermissionHelper.hasUsageAccess(context)) return@withContext true
+
+                // Heal any missing closed hour in the catch-up window, not just the
+                // immediately previous one: Doze can delay a periodic run by hours.
+                val db = UsageHistoryDb.get(context)
+                var slot = hourSlot(now, resetHour, resetMinute)
+                var recorded = true
+                repeat(CATCH_UP_HOURS) {
+                    slot = previousSlot(slot, resetHour, resetMinute)
+                    if (!db.hasHour(slot.first.toEpochDay(), slot.second)) {
+                        if (!recordSlot(context, slot.first, slot.second, resetHour, resetMinute)) recorded = false
+                    }
+                }
+                val totals = UsageArchive.syncDeviceTotals(context, resetHour, resetMinute)
+                recorded && totals
+            }
+        }
+
     /**
-     * Cheap hook for the service's poll loop: it only touches the database when the
-     * clock has crossed an hour boundary.
+     * Re-records missing closed hours from the last [CATCH_UP_HOURS]. A forced boot
+     * pass refreshes even covered slots in case Android corrected a late bucket.
      */
-    suspend fun onTick(context: Context, resetHour: Int, resetMinute: Int) {
-        val now = System.currentTimeMillis()
-        if (now - lastTickCheck < TICK_CHECK_INTERVAL_MS) return
-        lastTickCheck = now
-
-        val slot = hourSlot(now, resetHour, resetMinute)
-        val key = slot.first.toEpochDay() * 24 + slot.second
-        if (key == lastSlotKey) return
-        lastSlotKey = key
-
-        // The hour that just closed belongs to the slot before this one.
-        val closed = previousSlot(slot, resetHour, resetMinute)
-        recordSlot(context, closed.first, closed.second, resetHour, resetMinute)
+    suspend fun catchUp(context: Context, force: Boolean = false): Boolean {
+        val repository = UserPreferencesRepository(context)
+        val resetHour = repository.resetTimeHour.first()
+        val resetMinute = repository.resetTimeMinute.first()
+        return catchUp(context, resetHour, resetMinute, force)
     }
 
-    /** Records the last few closed hours, so a kill or reboot leaves no hole. */
-    suspend fun catchUp(context: Context) {
-        if (caughtUp) return
-        caughtUp = true
-        try {
-            val repository = UserPreferencesRepository(context)
-            val resetHour = repository.resetTimeHour.first()
-            val resetMinute = repository.resetTimeMinute.first()
+    suspend fun catchUp(
+        context: Context,
+        resetHour: Int,
+        resetMinute: Int,
+        force: Boolean = false
+    ): Boolean = recorderMutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!force && caughtUp) return@withContext true
+            if (!PermissionHelper.hasUsageAccess(context)) return@withContext true
 
+            val db = UsageHistoryDb.get(context)
             var slot = hourSlot(System.currentTimeMillis(), resetHour, resetMinute)
+            val slots = ArrayList<Pair<LocalDate, Int>>(CATCH_UP_HOURS)
             repeat(CATCH_UP_HOURS) {
                 slot = previousSlot(slot, resetHour, resetMinute)
-                recordSlot(context, slot.first, slot.second, resetHour, resetMinute)
+                slots.add(slot)
             }
-        } catch (e: Exception) {
-            Log.w("AppUsageArchive", "catchUp failed", e)
+            var succeeded = true
+            slots.asReversed().forEach { (day, hour) ->
+                if (force || !db.hasHour(day.toEpochDay(), hour)) {
+                    if (!recordSlot(context, day, hour, resetHour, resetMinute, force)) succeeded = false
+                }
+            }
+            if (!UsageArchive.syncDeviceTotals(context, resetHour, resetMinute)) succeeded = false
+            if (succeeded) {
+                caughtUp = true
+                if (force) UsageArchive.invalidateClosedWindows()
+            }
+            succeeded
         }
     }
 
-    private fun recordSlot(context: Context, day: LocalDate, hour: Int, resetHour: Int, resetMinute: Int) {
-        if (hour !in 0..23) return
-        val start = UsageArchive.dayStart(day, resetHour, resetMinute) + hour * HOUR_MS
-        val end = start + HOUR_MS - 1
-        if (end > System.currentTimeMillis()) return
-
-        val perUid = collectPerUid(context, start, end) ?: return
-        if (perUid.isEmpty()) return
+    private fun recordSlot(
+        context: Context,
+        day: LocalDate,
+        hour: Int,
+        resetHour: Int,
+        resetMinute: Int,
+        force: Boolean = false
+    ): Boolean {
+        if (hour !in 0..23) return true
+        val start = UsageArchive.hourStart(day, hour, resetHour, resetMinute)
+        val end = UsageArchive.hourStart(day, hour + 1, resetHour, resetMinute) - 1
+        if (end > System.currentTimeMillis()) return true
 
         val db = UsageHistoryDb.get(context)
         val epochDay = day.toEpochDay()
-        val existing = db.readAppHours(epochDay).associateBy { it.uid }
-        val now = System.currentTimeMillis()
+        if (!force && db.hasHour(epochDay, hour)) return true
 
-        perUid.forEach { (uid, split) ->
+        val perUid = collectPerUid(context, start, end) ?: return false
+        val existing = db.readAppHours(epochDay).associateBy { it.uid }
+        val rows = ArrayList<AppHourRow>(existing.size + perUid.size)
+        val uids = existing.keys + perUid.keys
+        uids.forEach { uid ->
             val hours = existing[uid]?.let { HourBlob.decode(it.hours) } ?: HashMap()
-            hours[hour] = split
-            db.upsertAppHours(epochDay, uid, HourBlob.encode(hours))
-            rememberUid(context, db, uid, now)
+            val split = perUid[uid]
+            if (split != null) hours[hour] = split else hours.remove(hour)
+            rows.add(AppHourRow(uid, if (hours.isEmpty()) ByteArray(0) else HourBlob.encode(hours)))
+            if (split != null) rememberUid(context, db, uid)
         }
+        db.recordHourSlot(epochDay, hour, rows)
+        return true
     }
 
-    /**
-     * Day-granular per-app record for a day whose hours were never captured — the
-     * backfill path. Cheap: it rides on the same two queries the totals backfill
-     * already makes for the day.
-     */
+    /** Day-granular per-app record for a closed day whose hours were never captured. */
     fun recordDay(context: Context, day: LocalDate, resetHour: Int, resetMinute: Int) {
         try {
+            val now = System.currentTimeMillis()
+            val today = UsageArchive.usageDayOf(now, resetHour, resetMinute)
+            if (!day.isBefore(today)) return
             val start = UsageArchive.dayStart(day, resetHour, resetMinute)
             val end = UsageArchive.dayStart(day.plusDays(1), resetHour, resetMinute) - 1
-            if (end <= start || start > System.currentTimeMillis()) return
+            if (end <= start) return
 
             val perUid = collectPerUid(context, start, end) ?: return
-            if (perUid.isEmpty()) return
-
             val db = UsageHistoryDb.get(context)
             val epochDay = day.toEpochDay()
-            db.upsertAppDays(
-                perUid.map { (uid, v) -> AppDayRow(epochDay, uid, v[0], v[1], v[2], v[3]) }
-            )
-            val now = System.currentTimeMillis()
-            perUid.keys.forEach { rememberUid(context, db, it, now) }
+            db.upsertAppDays(perUid.map { (uid, v) -> AppDayRow(epochDay, uid, v[0], v[1], v[2], v[3]) })
+            perUid.keys.forEach { rememberUid(context, db, it) }
         } catch (e: Exception) {
             Log.w("AppUsageArchive", "recordDay failed", e)
         }
     }
 
-    /** Labels are captured as the data is captured: a uid is recycled by Android. */
-    private fun rememberUid(context: Context, db: UsageHistoryDb, uid: Int, now: Long) {
+    /**
+     * One-time per-app daily backfill from whatever day-level detail Android still
+     * exposes. It never invents hourly detail and never overwrites a complete
+     * captured day or an existing rolled-up day.
+     */
+    suspend fun backfillAppDays(context: Context): Boolean = recorderMutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!PermissionHelper.hasUsageAccess(context)) return@withContext true
+            val db = UsageHistoryDb.get(context)
+            if (db.meta(META_APP_DAY_BACKFILL) == 1L) return@withContext true
+
+            val repository = UserPreferencesRepository(context)
+            val resetHour = repository.resetTimeHour.first()
+            val resetMinute = repository.resetTimeMinute.first()
+            val now = System.currentTimeMillis()
+            val today = UsageArchive.usageDayOf(now, resetHour, resetMinute)
+            val manager = context.getSystemService(NetworkStatsManager::class.java)
+                ?: return@withContext false
+            val days = HashMap<Long, HashMap<Int, LongArray>>()
+            var succeeded = true
+
+            fun collect(transport: Int, slot: Int) {
+                var stats: NetworkStats? = null
+                try {
+                    stats = manager.querySummary(transport, null, 0L, now)
+                    val bucket = NetworkStats.Bucket()
+                    while (stats.hasNextBucket()) {
+                        stats.getNextBucket(bucket)
+                        if (bucket.uid == UID_ALL) continue
+                        val day = UsageArchive.usageDayOf(bucket.startTime, resetHour, resetMinute)
+                        if (!day.isBefore(today)) continue
+                        val entry = days.getOrPut(day.toEpochDay()) { HashMap() }
+                            .getOrPut(bucket.uid) { LongArray(4) }
+                        entry[slot * 2] += bucket.rxBytes
+                        entry[slot * 2 + 1] += bucket.txBytes
+                    }
+                } catch (_: Exception) {
+                    succeeded = false
+                } finally {
+                    try { stats?.close() } catch (_: Exception) {}
+                }
+            }
+
+            collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
+            collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
+            if (!succeeded) return@withContext false
+
+            val seenUids = HashSet<Int>()
+            days.forEach { (epochDay, perUid) ->
+                if (db.hasAppDaysFor(epochDay) || db.hourMask(epochDay) == FULL_DAY_MASK) return@forEach
+                db.upsertAppDays(perUid.map { (uid, v) -> AppDayRow(epochDay, uid, v[0], v[1], v[2], v[3]) })
+                seenUids.addAll(perUid.keys)
+            }
+            seenUids.forEach { rememberUid(context, db, it) }
+            db.setMeta(META_APP_DAY_BACKFILL, 1L)
+            true
+        }
+    }
+
+    private fun rememberUid(context: Context, db: UsageHistoryDb, uid: Int) {
         try {
-            val packageName = context.packageManager.getNameForUid(uid) ?: return
-            db.rememberUid(uid, packageName, null, now)
+            val identity = identityCache.getOrPut(uid) {
+                val packageName = context.packageManager.getNameForUid(uid) ?: return@getOrPut null
+                val label = try {
+                    val info = context.packageManager.getApplicationInfo(packageName, 0)
+                    context.packageManager.getApplicationLabel(info).toString()
+                } catch (_: Exception) {
+                    null
+                }
+                AppIdentity(packageName, label)
+            } ?: return
+            db.rememberUid(uid, identity.packageName, identity.label, System.currentTimeMillis())
         } catch (_: Exception) {
         }
     }
 
-    /** uid → [cellularRx, cellularTx, wifiRx, wifiTx] for the window, or null if empty. */
+    /** uid → [cellularRx, cellularTx, wifiRx, wifiTx], or null on a failed query. */
     private fun collectPerUid(context: Context, start: Long, end: Long): Map<Int, LongArray>? {
         val manager = context.getSystemService(NetworkStatsManager::class.java) ?: return null
         val result = HashMap<Int, LongArray>()
+        var succeeded = true
 
         fun collect(transportType: Int, slot: Int) {
+            var stats: NetworkStats? = null
             try {
-                val stats = manager.querySummary(transportType, null, start, end)
+                stats = manager.querySummary(transportType, null, start, end)
                 val bucket = NetworkStats.Bucket()
                 while (stats.hasNextBucket()) {
                     stats.getNextBucket(bucket)
@@ -232,62 +330,60 @@ object AppUsageArchive {
                     entry[slot * 2] += bucket.rxBytes
                     entry[slot * 2 + 1] += bucket.txBytes
                 }
-                stats.close()
             } catch (_: Exception) {
+                succeeded = false
+            } finally {
+                try { stats?.close() } catch (_: Exception) {}
             }
         }
 
         collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
         collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
-        return result
+        return if (succeeded) result else null
     }
 
     // --- rolling up ----------------------------------------------------------
 
-    /**
-     * Folds hourly rows older than [HOURLY_RETENTION_YEARS] into per-app daily rows.
-     * Day-level history survives this; only the hour dimension is dropped.
-     */
-    suspend fun rollup(context: Context, force: Boolean = false) {
-        if (rolledUp && !force) return
-        rolledUp = true
-        try {
-            val db = UsageHistoryDb.get(context)
-            val oldest = db.bounds()?.first ?: return
-            val cutoff = LocalDate.now().minusYears(HOURLY_RETENTION_YEARS).toEpochDay()
-            if (oldest >= cutoff) return
-
-            db.appHourDays(oldest, cutoff - 1).forEach { day ->
-                val totals = HashMap<Int, LongArray>()
-                db.readAppHours(day).forEach { row ->
-                    val acc = totals.getOrPut(row.uid) { LongArray(4) }
-                    for (v in HourBlob.decode(row.hours).values) {
-                        acc[0] += v[0]
-                        acc[1] += v[1]
-                        acc[2] += v[2]
-                        acc[3] += v[3]
+    /** Folds hourly rows older than five years into daily rows, then reclaims WAL. */
+    suspend fun rollup(context: Context, force: Boolean = false): Boolean = recorderMutex.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                val db = UsageHistoryDb.get(context)
+                val today = LocalDate.now().toEpochDay()
+                if (!force && db.meta(META_LAST_ROLLUP_DAY) == today) return@withContext true
+                val cutoff = LocalDate.now().minusYears(HOURLY_RETENTION_YEARS).toEpochDay()
+                db.appHourDays(Long.MIN_VALUE, cutoff - 1).forEach { day ->
+                    val totals = HashMap<Int, LongArray>()
+                    db.readAppHours(day).forEach { row ->
+                        val acc = totals.getOrPut(row.uid) { LongArray(4) }
+                        for (v in HourBlob.decode(row.hours).values) {
+                            acc[0] += v[0]
+                            acc[1] += v[1]
+                            acc[2] += v[2]
+                            acc[3] += v[3]
+                        }
                     }
+                    db.upsertAppDays(totals.map { (uid, v) -> AppDayRow(day, uid, v[0], v[1], v[2], v[3]) })
                 }
-                db.upsertAppDays(
-                    totals.map { (uid, v) ->
-                        AppDayRow(day, uid, v[0], v[1], v[2], v[3])
-                    }
-                )
+                db.deleteAppHoursBefore(cutoff)
+                db.checkpoint()
+                db.setMeta(META_LAST_ROLLUP_DAY, today)
+                UsageArchive.invalidateClosedWindows()
+                true
+            } catch (e: Exception) {
+                Log.w("AppUsageArchive", "rollup failed", e)
+                false
             }
-            db.deleteAppHoursBefore(cutoff)
-        } catch (e: Exception) {
-            Log.w("AppUsageArchive", "rollup failed", e)
         }
     }
 
     // --- reading -------------------------------------------------------------
 
     /**
-     * Per-app usage for the window behind a tapped bar, or null when the archive
-     * cannot answer it and the caller should query the OS instead.
-     *
-     * A window inside a single hour is the common case: one decoded BLOB per app that
-     * was active that day.
+     * Per-app usage for a closed window, or null when the archive cannot answer it.
+     * A complete zero-traffic hour returns an empty list (not null). Whole days can
+     * use the daily tier after hourly rollup; an hour older than the hourly cap is
+     * never answered with a misleading daily total.
      */
     fun appsForWindow(
         context: Context,
@@ -297,74 +393,73 @@ object AppUsageArchive {
         resetMinute: Int,
         limit: Int = 10
     ): List<AppUsageSlice>? {
-        if (endMillis <= startMillis) return null
+        if (endMillis <= startMillis || endMillis >= System.currentTimeMillis()) return null
 
-        val today = UsageArchive.usageDayOf(System.currentTimeMillis(), resetHour, resetMinute)
         val first = UsageArchive.usageDayOf(startMillis, resetHour, resetMinute)
         val last = UsageArchive.usageDayOf(endMillis, resetHour, resetMinute)
-        if (!last.isBefore(today)) return null
-
         val db = UsageHistoryDb.get(context)
-        val bounds = db.bounds() ?: return null
-        if (first.toEpochDay() < bounds.first || last.toEpochDay() > bounds.second) return null
-
-        val onlyHour = singleHourIndex(startMillis, endMillis, first, resetHour, resetMinute)
-
         val acc = HashMap<Int, LongArray>()
-        db.readAppHours(first.toEpochDay(), last.toEpochDay()).forEach { row ->
-            val entry = acc.getOrPut(row.uid) { LongArray(4) }
-            for ((hour, v) in HourBlob.decode(row.hours)) {
-                if (onlyHour != null && hour != onlyHour) continue
-                entry[0] += v[0]
-                entry[1] += v[1]
-                entry[2] += v[2]
-                entry[3] += v[3]
+        var day = first
+
+        while (!day.isAfter(last)) {
+            val epochDay = day.toEpochDay()
+            val dayBegin = UsageArchive.dayStart(day, resetHour, resetMinute)
+            val dayEnd = UsageArchive.dayStart(day.plusDays(1), resetHour, resetMinute) - 1
+            val windowStart = maxOf(startMillis, dayBegin)
+            val windowEnd = minOf(endMillis, dayEnd)
+            val wholeDay = windowStart == dayBegin && windowEnd >= dayEnd
+            val mask = db.hourMask(epochDay)
+            val hours = ArrayList<Int>(24)
+            var hourlyComplete = true
+
+            for (hour in 0..23) {
+                val slotStart = UsageArchive.hourStart(day, hour, resetHour, resetMinute)
+                val slotEnd = UsageArchive.hourStart(day, hour + 1, resetHour, resetMinute) - 1
+                if (slotEnd < windowStart || slotStart > windowEnd) continue
+                if (slotStart < windowStart || slotEnd > windowEnd) {
+                    hourlyComplete = false
+                    break
+                }
+                hours.add(hour)
+                if ((mask and (1L shl hour)) == 0L) hourlyComplete = false
             }
-        }
-        // Older days live in the rolled-up tier; its day-level rows are all that
-        // survived the rollup, so they answer a whole-day window and nothing finer.
-        if (onlyHour == null) {
-            db.readAppDays(first.toEpochDay(), last.toEpochDay()).forEach { row ->
-                val entry = acc.getOrPut(row.uid) { LongArray(4) }
-                entry[0] += row.cellularRx
-                entry[1] += row.cellularTx
-                entry[2] += row.wifiRx
-                entry[3] += row.wifiTx
+
+            if (hourlyComplete && hours.isNotEmpty()) {
+                db.readAppHours(epochDay).forEach { row ->
+                    val entry = acc.getOrPut(row.uid) { LongArray(4) }
+                    for ((hour, v) in HourBlob.decode(row.hours)) {
+                        if (hour !in hours) continue
+                        entry[0] += v[0]
+                        entry[1] += v[1]
+                        entry[2] += v[2]
+                        entry[3] += v[3]
+                    }
+                }
+            } else if (wholeDay && db.hasAppDaysFor(epochDay)) {
+                db.readAppDays(epochDay, epochDay).forEach { row ->
+                    val entry = acc.getOrPut(row.uid) { LongArray(4) }
+                    entry[0] += row.cellularRx
+                    entry[1] += row.cellularTx
+                    entry[2] += row.wifiRx
+                    entry[3] += row.wifiTx
+                }
+            } else {
+                return null
             }
+            day = day.plusDays(1)
         }
 
-        if (acc.isEmpty()) return null
         return acc.entries
             .map { (uid, v) -> AppUsageSlice(uid, v[0], v[1], v[2], v[3]) }
             .sortedByDescending { it.total }
             .take(limit)
     }
 
-    /** The hour index if the window is exactly one hour slot, else null. */
-    private fun singleHourIndex(
-        startMillis: Long,
-        endMillis: Long,
-        day: LocalDate,
-        resetHour: Int,
-        resetMinute: Int
-    ): Int? {
-        val dayStart = UsageArchive.dayStart(day, resetHour, resetMinute)
-        val offset = startMillis - dayStart
-        if (offset < 0 || offset % HOUR_MS != 0L) return null
-        val hour = (offset / HOUR_MS).toInt()
-        if (hour !in 0..23) return null
-        val slotEnd = dayStart + (hour + 1) * HOUR_MS - 1
-        return if (endMillis >= slotEnd) hour else null
-    }
-
     // --- day boundaries ------------------------------------------------------
 
-    /** The usage day and hour index containing [millis]. */
     private fun hourSlot(millis: Long, resetHour: Int, resetMinute: Int): Pair<LocalDate, Int> {
         val day = UsageArchive.usageDayOf(millis, resetHour, resetMinute)
-        val dayStart = UsageArchive.dayStart(day, resetHour, resetMinute)
-        val hour = ((millis - dayStart) / HOUR_MS).toInt().coerceIn(0, 23)
-        return day to hour
+        return day to UsageArchive.hourIndexOf(millis, day, resetHour, resetMinute)
     }
 
     private fun previousSlot(
@@ -376,7 +471,6 @@ object AppUsageArchive {
         return if (hour > 0) {
             day to hour - 1
         } else {
-            // Last hour of the day before, sitting just before this day's boundary.
             val before = UsageArchive.dayStart(day, resetHour, resetMinute) - 1
             UsageArchive.usageDayOf(before, resetHour, resetMinute) to 23
         }

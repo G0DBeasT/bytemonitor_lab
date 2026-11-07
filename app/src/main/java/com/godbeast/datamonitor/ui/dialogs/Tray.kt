@@ -1,4 +1,5 @@
-// Configuration dialog managing notification behavior in the system notification area.
+// Shared animated dialog scaffolding: content wrapper and unified picker
+// container/header used by the app's selection dialogs.
 package com.godbeast.datamonitor.ui.dialogs
 
 import androidx.activity.compose.BackHandler

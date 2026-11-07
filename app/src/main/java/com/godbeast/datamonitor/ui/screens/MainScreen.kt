@@ -19,10 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,7 +123,6 @@ fun MainScreen(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    var showUsageFilters by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val repository = remember { UserPreferencesRepository(context.applicationContext) }
@@ -265,25 +262,10 @@ fun MainScreen(
                                         modifier = Modifier.weight(1f),
                                         style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Black,
-                                        letterSpacing = if (LocalConfiguration.current.locales[0].language == "ar") 0.sp else (-0.5).sp,
+                                        letterSpacing = (-0.5).sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-
-                                    if (activeLayoutDestination == Destination.Usage) {
-                                        IconButton(
-                                            onClick = { showUsageFilters = !showUsageFilters },
-                                            colors = IconButtonDefaults.iconButtonColors(
-                                                containerColor = Color.Transparent
-                                            )
-                                        ) {
-                                            Icon(
-                                                imageVector = com.godbeast.datamonitor.ui.components.AppIcons.Filter,
-                                                contentDescription = stringResource(R.string.cd_toggle_filters),
-                                                tint = if (showUsageFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
 
                                 }
                             }
@@ -437,7 +419,6 @@ fun MainScreen(
                         Destination.Usage -> NavEntry(key) {
                             AppUsageScreen(
                                 viewModel = appUsageViewModel,
-                                showFilters = showUsageFilters,
                                 modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(usageScrollBehavior.nestedScrollConnection)
                             )
                         }

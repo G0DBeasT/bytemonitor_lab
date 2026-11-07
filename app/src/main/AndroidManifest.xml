@@ -9,8 +9,6 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -22,6 +20,7 @@
     </queries>
 
     <application
+        android:name=".ByteMonitorApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -41,36 +40,19 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".service.NetworkMonitoringService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_TYPE"
-                android:value="Network traffic monitoring to display real-time speed in a notification." />
-        </service>
-
-        <service
-            android:name=".service.MonitoringTileService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:icon="@drawable/ic_launcher_foreground"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
         <receiver
             android:name=".receiver.NetworkWakeupReceiver"
             android:exported="false" />
+        <!-- Both actions are protected system broadcasts. Package replacement
+             removes an upgraded installation's old usage card even if the user
+             does not launch the activity; boot covers persisted/sticky state. -->
         <receiver
             android:name=".receiver.BootReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </receiver>

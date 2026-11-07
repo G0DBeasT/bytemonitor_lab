@@ -6,8 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,8 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.godbeast.datamonitor.utils.PermissionHelper
-import android.os.Build
-import androidx.compose.material.icons.rounded.Notifications
+import com.godbeast.datamonitor.utils.LiveRefreshEffect
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -64,18 +61,6 @@ fun HomeScreen(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     var hasUsageAccess by remember { mutableStateOf(PermissionHelper.hasUsageAccess(context)) }
-    var hasNotificationPermission by remember {
-        mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                androidx.core.content.ContextCompat.checkSelfPermission(
-                    context,
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            } else {
-                true
-            }
-        )
-    }
 
     var showCustomRangeDialog by remember { mutableStateOf(false) }
 
@@ -90,21 +75,20 @@ fun HomeScreen(
                         viewModel.updateTotalUsage()
                     }
                 }
-
-                hasNotificationPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    androidx.core.content.ContextCompat.checkSelfPermission(
-                        context,
-                        android.Manifest.permission.POST_NOTIFICATIONS
-                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                } else {
-                    true
-                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    // GlassWire-style live refresh: while this screen is visible, re-pull usage
+    // counters on a short cadence so the totals and the bar graph stay current.
+    // The loop stops automatically when the app is backgrounded or navigated away.
+    val liveRefreshSeconds by viewModel.liveRefreshSeconds.collectAsState()
+    LiveRefreshEffect(intervalSeconds = liveRefreshSeconds, enabled = hasUsageAccess) {
+        viewModel.refreshLive()
     }
 
     val usageAccessLauncher = rememberLauncherForActivityResult(
@@ -117,110 +101,48 @@ fun HomeScreen(
         }
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        hasNotificationPermission = isGranted
-    }
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         userScrollEnabled = true
     ) {
-        if (!hasUsageAccess || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission)) {
+        if (!hasUsageAccess) {
             item {
-                val warnings = remember(hasUsageAccess, hasNotificationPermission) {
-                    buildList {
-                        if (!hasUsageAccess) add(0) // Usage stats warning
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) add(1) // Notification warning
-                    }
-                }
-
-                val pagerState = rememberPagerState(pageCount = { warnings.size })
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxWidth(),
-                    pageSpacing = 12.dp
-                ) { page ->
-                    val warningType = warnings[page]
-                    StaggeredEntrance {
-                        if (warningType == 0) {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .bounceClick {
-                                        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                                        usageAccessLauncher.launch(intent)
-                                    },
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                        .also {
-                                            // Workaround layout hint to avoid compiler warning about unused import
-                                        }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.WarningAmber,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        text = stringResource(R.string.msg_usage_stats_permission_disabled),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        } else {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .bounceClick {
-                                        notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                    },
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Notifications,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        text = stringResource(R.string.msg_notification_permission_disabled),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                StaggeredEntrance {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bounceClick {
+                                val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                usageAccessLauncher.launch(intent)
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.msg_usage_stats_permission_disabled),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -332,6 +254,7 @@ fun HomeScreen(
                             selectedType = selectedChartType,
                             highlightIndex = viewModel.chartHighlightIndex,
                             selectedIndex = viewModel.chartSelectedIndex,
+                            animationEpoch = viewModel.chartAnimationEpoch,
                             onBarClick = { index, _ -> viewModel.selectChartBucket(index) },
                             onSwipe = { delta -> viewModel.shiftChartPeriod(delta) }
                         )
@@ -340,7 +263,8 @@ fun HomeScreen(
             }
         }
 
-        /* ---- summary row: download / upload · semi gauge · mobile / wi-fi ---- */
+        /* ---- summary row, all five cells side by side:
+           download · upload · semi gauge · mobile · wi-fi ---- */
         item {
             val total = viewModel.periodTotalBytes
             val downFraction = if (total > 0) viewModel.periodDownBytes.toFloat() / total else 0f
@@ -350,55 +274,57 @@ fun HomeScreen(
             val totalUnit = totalParts.getOrNull(1) ?: "B"
 
             StaggeredEntrance(index = 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    // LazyColumn already gives this row the screen width minus
+                    // 24dp. Below 340dp of content (≈364dp phone) use the smaller
+                    // gauge so four weighted stat cells still fit on one line.
+                    val compact = maxWidth < 340.dp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
                     ) {
-                        HomeStatRow(
+                        HomeStatCell(
                             icon = AppIcons.Download,
                             label = stringResource(R.string.label_download),
                             value = SizeFormatter.format(viewModel.periodDownBytes),
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                            alignEnd = false
+                            compact = compact,
+                            modifier = Modifier.weight(1f)
                         )
-                        HomeStatRow(
+                        HomeStatCell(
                             icon = AppIcons.Upload,
                             label = stringResource(R.string.label_upload),
                             value = SizeFormatter.format(viewModel.periodUpBytes),
                             tint = MaterialTheme.colorScheme.primary,
-                            alignEnd = false
+                            compact = compact,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-
-                    UsageSemiGauge(
-                        downFraction = downFraction,
-                        totalValue = totalValue,
-                        totalUnit = totalUnit
-                    )
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        HomeStatRow(
+                        UsageSemiGauge(
+                            downFraction = downFraction,
+                            totalValue = totalValue,
+                            totalUnit = totalUnit,
+                            width = if (compact) 60.dp else 68.dp,
+                            height = if (compact) 34.dp else 38.dp,
+                            animationEpoch = viewModel.chartAnimationEpoch
+                        )
+                        HomeStatCell(
                             icon = AppIcons.Mobile,
                             label = stringResource(R.string.label_mobile),
                             value = SizeFormatter.format(viewModel.periodMobileBytes),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            alignEnd = true
+                            compact = compact,
+                            modifier = Modifier.weight(1f)
                         )
-                        HomeStatRow(
+                        HomeStatCell(
                             icon = AppIcons.Wifi,
                             label = stringResource(R.string.label_wifi),
                             value = SizeFormatter.format(viewModel.periodWifiBytes),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            alignEnd = true
+                            compact = compact,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -561,60 +487,62 @@ private fun CustomChartRangeDialog(
     }
 }
 
-/** One label/value pair of the Home summary row. */
+/** One compact cell of the single-line Home summary row. */
 @Composable
-private fun HomeStatRow(
+private fun HomeStatCell(
     icon: ImageVector,
     label: String,
     value: String,
     tint: Color,
-    alignEnd: Boolean
+    compact: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(22.dp)
+    // The cell is weighted by the parent Row, so it never forces the five-cell
+    // line wider than the screen. Long values step down before they ellipsize.
+    val valueSize = when {
+        value.length >= 10 -> if (compact) 8.5.sp else 9.sp
+        value.length >= 8 -> if (compact) 9.sp else 9.5.sp
+        else -> if (compact) 9.5.sp else 10.5.sp
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)
     ) {
-        if (!alignEnd) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
-            Spacer(modifier = Modifier.width(5.dp))
-        }
-
-        Column(
-            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.defaultMinSize(minWidth = 58.dp)
-        ) {
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 7.5.sp,
-                    letterSpacing = 0.35.sp,
-                    lineHeight = 9.sp
-                ),
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
-                maxLines = 1
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 10.5.sp,
-                    lineHeight = 12.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-        }
-
-        if (alignEnd) {
-            Spacer(modifier = Modifier.width(5.dp))
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(if (compact) 11.dp else 12.dp)
+        )
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (compact) 7.sp else 7.5.sp,
+                letterSpacing = 0.25.sp,
+                lineHeight = 9.sp
+            ),
+            fontWeight = FontWeight.Black,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = valueSize,
+                lineHeight = valueSize + 1.sp,
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

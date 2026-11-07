@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -33,10 +35,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.utils.SizeFormatter
+import com.godbeast.datamonitor.utils.LiveRefreshEffect
 import com.godbeast.datamonitor.ui.components.AppIcons
+import com.godbeast.datamonitor.ui.components.GraphFilterChip
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.dialogs.UnifiedPickerContainer
 import com.godbeast.datamonitor.ui.dialogs.UnifiedPickerHeader
@@ -54,6 +55,7 @@ import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 
 private fun formatUsage(bytes: Long): String = SizeFormatter.format(bytes)
 
@@ -61,15 +63,21 @@ private fun formatUsage(bytes: Long): String = SizeFormatter.format(bytes)
 @Composable
 fun AppUsageScreen(
     viewModel: AppUsageViewModel,
-    showFilters: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = Locale.ENGLISH
 
     val filteredAppList by viewModel.filteredAppUsageList.collectAsState()
     val listState = rememberLazyListState()
 
     val pullRefreshState = rememberPullToRefreshState()
+
+    // Live refresh while this screen is visible. The ViewModel skips static (past)
+    // windows and never shows a spinner, so only the current day/month stays fresh.
+    val liveRefreshSeconds by viewModel.liveRefreshSeconds.collectAsState()
+    LiveRefreshEffect(intervalSeconds = liveRefreshSeconds) {
+        viewModel.refreshLive()
+    }
 
     val dayFilterLabel = stringResource(R.string.filter_daily)
     val monthFilterLabel = stringResource(R.string.filter_monthly)
@@ -490,146 +498,148 @@ fun AppUsageScreen(
         }
     }
 
+    // Period + network chips are permanent residents of the Total Usage card,
+    // exactly like the Home graph card: the very same GraphFilterChip control,
+    // an 8.dp gap, a weight(1f) split, and the date navigation directly below.
+    val summaryHeader: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GraphFilterChip(
+                selectedText = timeFilter,
+                options = timeOptions,
+                contentDescription = stringResource(R.string.cd_usage_time_filter),
+                modifier = Modifier.weight(1f)
+            ) { filter ->
+                val storeValue = when (filter) {
+                    monthFilterLabel -> "month"
+                    customFilterLabel -> "custom"
+                    else -> "day"
+                }
+                viewModel.setTimeFilter(storeValue)
+                if (filter != customFilterLabel) {
+                    if (filter == monthFilterLabel) {
+                        viewModel.updateToThisMonth()
+                    } else {
+                        viewModel.loadAppUsageForDate(System.currentTimeMillis())
+                    }
+                } else {
+                    setShowDateRangePicker(true)
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            GraphFilterChip(
+                selectedText = networkFilter,
+                options = networkOptions,
+                contentDescription = stringResource(R.string.cd_usage_network_filter),
+                modifier = Modifier.weight(1f)
+            ) { filter ->
+                val storeValue = when (filter) {
+                    mobileOnlyFilterLabel -> "mobile"
+                    wifiOnlyFilterLabel -> "wifi"
+                    else -> "all"
+                }
+                viewModel.setNetworkFilter(storeValue)
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (timeFilter != customFilterLabel) {
+                IconButton(
+                    onClick = { viewModel.moveDate(backwards = true) },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = stringResource(R.string.cd_prev_date),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.size(26.dp))
+            }
+
+            val displayedDateText = viewModel.selectedDateString.ifBlank {
+                if (timeFilter == monthFilterLabel) {
+                    val now = Calendar.getInstance()
+                    if (
+                        (currentViewDate[Calendar.YEAR] == now[Calendar.YEAR]) &&
+                        (currentViewDate[Calendar.MONTH] == now[Calendar.MONTH])
+                    ) {
+                        stringResource(R.string.label_this_month)
+                    } else {
+                        SimpleDateFormat("MMMM yyyy", locale).format(currentViewDate.time)
+                    }
+                } else {
+                    stringResource(R.string.label_today)
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = displayedDateText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.bounceClick {
+                        when (timeFilter) {
+                            monthFilterLabel -> setShowMonthPicker(true)
+                            customFilterLabel -> setShowDateRangePicker(true)
+                            else -> setShowDatePicker(true)
+                        }
+                    }
+                )
+            }
+
+            if (timeFilter != customFilterLabel) {
+                val now = Calendar.getInstance()
+                val isForwardDisabled = if (timeFilter == monthFilterLabel) {
+                    (currentViewDate[Calendar.YEAR] >= now[Calendar.YEAR]) &&
+                            (currentViewDate[Calendar.MONTH] >= now[Calendar.MONTH])
+                } else {
+                    (currentViewDate[Calendar.YEAR] >= now[Calendar.YEAR]) &&
+                            (currentViewDate[Calendar.DAY_OF_YEAR] >= now[Calendar.DAY_OF_YEAR])
+                }
+
+                IconButton(
+                    onClick = { viewModel.moveDate(backwards = false) },
+                    enabled = !isForwardDisabled,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = stringResource(R.string.cd_next_date),
+                        tint = if (isForwardDisabled) {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.size(26.dp))
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        AnimatedVisibility(
-            visible = showFilters,
-            enter = expandVertically(animationSpec = premiumSpring()) + fadeIn(),
-            exit = shrinkVertically(animationSpec = premiumSpring()) + fadeOut()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppUsageFilterChip(
-                        selectedText = timeFilter,
-                        expanded = showTimeDropdown,
-                        onExpandedChange = setShowTimeDropdown,
-                        options = timeOptions,
-                        modifier = Modifier.weight(1f)
-                    ) { filter ->
-                        val storeValue = when (filter) {
-                            monthFilterLabel -> "month"
-                            customFilterLabel -> "custom"
-                            else -> "day"
-                        }
-                        viewModel.setTimeFilter(storeValue)
-                        if (filter != customFilterLabel) {
-                            if (filter == monthFilterLabel) {
-                                viewModel.updateToThisMonth()
-                            } else {
-                                viewModel.loadAppUsageForDate(System.currentTimeMillis())
-                            }
-                        } else {
-                            setShowDateRangePicker(true)
-                        }
-                    }
-
-                    AppUsageFilterChip(
-                        selectedText = networkFilter,
-                        expanded = showNetworkDropdown,
-                        onExpandedChange = setShowNetworkDropdown,
-                        options = networkOptions,
-                        modifier = Modifier.weight(1f)
-                    ) { filter ->
-                        val storeValue = when (filter) {
-                            mobileOnlyFilterLabel -> "mobile"
-                            wifiOnlyFilterLabel -> "wifi"
-                            else -> "all"
-                        }
-                        viewModel.setNetworkFilter(storeValue)
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (timeFilter != customFilterLabel) {
-                        IconButton(onClick = { viewModel.moveDate(backwards = true) }) {
-                            Icon(
-                                Icons.Default.ChevronLeft,
-                                contentDescription = stringResource(R.string.cd_prev_date),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.size(48.dp))
-                    }
-
-                    val displayedDateText = viewModel.selectedDateString.ifBlank {
-                        if (timeFilter == monthFilterLabel) {
-                            val now = Calendar.getInstance()
-                            if (
-                                (currentViewDate[Calendar.YEAR] == now[Calendar.YEAR]) &&
-                                (currentViewDate[Calendar.MONTH] == now[Calendar.MONTH])
-                            ) {
-                                stringResource(R.string.label_this_month)
-                            } else {
-                                SimpleDateFormat("MMMM yyyy", locale)
-                                    .format(currentViewDate.time)
-                            }
-                        } else {
-                            stringResource(R.string.label_today)
-                        }
-                    }
-
-                    Text(
-                        text = displayedDateText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.bounceClick {
-                            when (timeFilter) {
-                                monthFilterLabel -> setShowMonthPicker(true)
-                                customFilterLabel -> setShowDateRangePicker(true)
-                                else -> setShowDatePicker(true)
-                            }
-                        }
-                    )
-
-                    if (timeFilter != customFilterLabel) {
-                        val now = Calendar.getInstance()
-                        val isForwardDisabled = if (timeFilter == monthFilterLabel) {
-                            (currentViewDate[Calendar.YEAR] >= now[Calendar.YEAR]) &&
-                                    (currentViewDate[Calendar.MONTH] >= now[Calendar.MONTH])
-                        } else {
-                            (currentViewDate[Calendar.YEAR] >= now[Calendar.YEAR]) &&
-                                    (currentViewDate[Calendar.DAY_OF_YEAR] >= now[Calendar.DAY_OF_YEAR])
-                        }
-
-                        IconButton(
-                            onClick = { viewModel.moveDate(backwards = false) },
-                            enabled = !isForwardDisabled
-                        ) {
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = stringResource(R.string.cd_next_date),
-                                tint = if (isForwardDisabled) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                }
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.size(48.dp))
-                    }
-                }
-            }
-        }
-
         PullToRefreshBox(
             isRefreshing = viewModel.isRefreshing,
             onRefresh = { viewModel.refreshData() },
@@ -754,7 +764,8 @@ fun AppUsageScreen(
                                     totalUsage = displayGlobalTotal,
                                     downUsage = displayGlobalDown,
                                     upUsage = displayGlobalUp,
-                                    modifier = Modifier.padding(horizontal = 0.dp)
+                                    modifier = Modifier.padding(horizontal = 0.dp),
+                                    header = summaryHeader
                                 )
                             }
                         }
@@ -818,12 +829,18 @@ fun AppUsageScreen(
     }
 }
 
+/**
+ * "Total Usage" card. [header] carries the permanent period + network chips and
+ * the date navigation, laid out with the Home graph card's own metrics
+ * (24.dp corners, 12.dp horizontal / 10.dp vertical padding).
+ */
 @Composable
 fun ModernUsageSummary(
     totalUsage: Long,
     downUsage: Long,
     upUsage: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val downloadColor = MaterialTheme.colorScheme.primary
     val uploadColor = MaterialTheme.colorScheme.tertiary
@@ -833,7 +850,7 @@ fun ModernUsageSummary(
     
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -843,12 +860,27 @@ fun ModernUsageSummary(
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
         )
     ) {
+        if (header != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                header()
+            }
+        }
+
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = if (header != null) 4.dp else 24.dp,
+                bottom = 24.dp
+            ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = stringResource(R.string.label_usage_summary).uppercase(),
+                text = stringResource(R.string.label_total_usage).uppercase(),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 fontWeight = FontWeight.ExtraBold,
@@ -968,97 +1000,6 @@ fun ModernUsageSubItem(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AppUsageFilterChip(
-    selectedText: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    options: List<String>,
-    modifier: Modifier = Modifier,
-    onOptionSelected: (String) -> Unit,
-) {
-    var itemWidth by remember { mutableStateOf(0.dp) }
-    val density = LocalDensity.current
-
-    Box(modifier = modifier) {
-        val containerColor by animateColorAsState(
-            targetValue = MaterialTheme.colorScheme.surfaceContainerHigh,
-            label = "ChipContainerColor"
-        )
-        val contentColor by animateColorAsState(
-            targetValue = MaterialTheme.colorScheme.onSurface,
-            label = "ChipContentColor"
-        )
-
-        Surface(
-            onClick = { onExpandedChange(true) },
-            shape = RoundedCornerShape(9.dp),
-            color = containerColor,
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { coordinates ->
-                    itemWidth = with(density) { coordinates.size.width.toDp() }
-                }
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(30.dp)
-                    .padding(start = 11.dp, end = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = selectedText,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 13.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = contentColor,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
-            }
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-            modifier = Modifier
-                .width(itemWidth)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        ) {
-            options.forEach { option ->
-                val isSelected = option == selectedText
-                DropdownMenuItem(
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 36.dp),
-                    text = {
-                        Text(
-                            text = option,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    onClick = { onOptionSelected(option); onExpandedChange(false) }
-                )
-            }
         }
     }
 }

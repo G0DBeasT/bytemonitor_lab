@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -26,13 +27,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object PreferencesKeys {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
-        val MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_MATERIAL_YOU = booleanPreferencesKey("use_material_you")
         val USE_AMOLED = booleanPreferencesKey("use_amoled")
         val ACCENT_COLOR = longPreferencesKey("accent_color")
-        val RESET_TIME_HOUR = intPreferencesKey("reset_time_hour")
-        val RESET_TIME_MINUTE = intPreferencesKey("reset_time_minute")
 
         val USAGE_TIME_FILTER = stringPreferencesKey("usage_time_filter")
         val USAGE_NETWORK_FILTER = stringPreferencesKey("usage_network_filter")
@@ -44,12 +42,11 @@ class UserPreferencesRepository(private val context: Context) {
         val CHART_RANGE = stringPreferencesKey("chart_range")
         val CHART_CUSTOM_START = longPreferencesKey("chart_custom_start")
         val CHART_CUSTOM_END = longPreferencesKey("chart_custom_end")
-        val MONTHLY_RESET_DAY = intPreferencesKey("monthly_reset_day")
-        val LANGUAGE = stringPreferencesKey("language")
 
 
         val WIDGET_USAGE_TYPE = stringPreferencesKey("widget_usage_type") // "DAILY", "MONTHLY"
         val WIDGET_UPDATE_INTERVAL = intPreferencesKey("widget_update_interval")
+        val LIVE_REFRESH_SECONDS = intPreferencesKey("live_refresh_seconds")
         val CHECK_UPDATES_AUTOMATICALLY = booleanPreferencesKey("check_updates_automatically")
         val LAST_UPDATE_CHECK_TIME = longPreferencesKey("last_update_check_time")
         val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
@@ -71,11 +68,6 @@ class UserPreferencesRepository(private val context: Context) {
     val onboardingCompleted: Flow<Boolean> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.ONBOARDING_COMPLETED] ?: false
-        }.distinctUntilChanged()
-
-    val monitoringEnabled: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.MONITORING_ENABLED] ?: false
         }.distinctUntilChanged()
 
     val themeMode: Flow<String> = preferencesFlow
@@ -108,20 +100,14 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.SCREEN_TRANSITION_KIND] ?: "FADE"
         }.distinctUntilChanged()
 
-    val resetTimeHour: Flow<Int> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.RESET_TIME_HOUR] ?: 0
-        }.distinctUntilChanged()
+    // Permanent product defaults: every day starts at 12:00 AM and every month
+    // starts on the 1st. These are fixed constants, never user settings; the
+    // flows are kept so existing consumers keep compiling and observing.
+    val resetTimeHour: Flow<Int> = flowOf(0)
 
-    val resetTimeMinute: Flow<Int> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.RESET_TIME_MINUTE] ?: 0
-        }.distinctUntilChanged()
+    val resetTimeMinute: Flow<Int> = flowOf(0)
 
-    val monthlyResetDay: Flow<Int> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.MONTHLY_RESET_DAY] ?: 1
-        }.distinctUntilChanged()
+    val monthlyResetDay: Flow<Int> = flowOf(1)
 
     val usageTimeFilter: Flow<String> = preferencesFlow
         .map { preferences ->
@@ -169,9 +155,10 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.CHART_CUSTOM_END]
         }.distinctUntilChanged()
 
-    val language: Flow<String> = preferencesFlow
+    // Foreground live-refresh cadence in seconds (0 = off). Default 3s.
+    val liveRefreshSeconds: Flow<Int> = preferencesFlow
         .map { preferences ->
-            preferences[PreferencesKeys.LANGUAGE] ?: ""
+            preferences[PreferencesKeys.LIVE_REFRESH_SECONDS] ?: 3
         }.distinctUntilChanged()
 
     val widgetUsageType: Flow<String> = preferencesFlow
@@ -204,12 +191,6 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.ONBOARDING_COMPLETED] = completed
-        }
-    }
-
-    suspend fun setMonitoringEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.MONITORING_ENABLED] = enabled
         }
     }
 
@@ -250,19 +231,6 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setScreenTransitionKind(kind: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.SCREEN_TRANSITION_KIND] = kind
-        }
-    }
-
-    suspend fun setResetTime(hour: Int, minute: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.RESET_TIME_HOUR] = hour
-            preferences[PreferencesKeys.RESET_TIME_MINUTE] = minute
-        }
-    }
-
-    suspend fun setMonthlyResetDay(day: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.MONTHLY_RESET_DAY] = day.coerceIn(1, 31)
         }
     }
 
@@ -310,11 +278,6 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setLanguage(languageCode: String) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.LANGUAGE] = languageCode
-        }
-    }
 
     suspend fun setWidgetUsageType(type: String) {
         context.dataStore.edit { preferences ->
@@ -325,6 +288,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setWidgetUpdateInterval(intervalMinutes: Int) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.WIDGET_UPDATE_INTERVAL] = intervalMinutes
+        }
+    }
+
+    suspend fun setLiveRefreshSeconds(seconds: Int) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LIVE_REFRESH_SECONDS] = seconds
         }
     }
 

@@ -9,3 +9,7 @@
 .cxx
 local.properties
 app/build/
+
+# Python test/tooling artefacts
+__pycache__/
+*.py[cod]

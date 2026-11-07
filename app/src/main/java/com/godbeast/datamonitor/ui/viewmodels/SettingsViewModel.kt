@@ -15,7 +15,7 @@ object ThemeMode {
     const val DARK = "Dark"
 }
 
-// ViewModel that exposes user settings and coordinates configuration modifications (Theme, Language).
+// ViewModel that exposes user settings and coordinates configuration modifications (Theme, colours, refresh).
 class SettingsViewModel(
     private val repository: UserPreferencesRepository,
     initialTheme: String = ThemeMode.SYSTEM,
@@ -45,9 +45,6 @@ class SettingsViewModel(
         }
     }
 
-    val monitoringEnabled: StateFlow<Boolean?> = repository.monitoringEnabled
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
     val accentColor: StateFlow<Long?> = repository.accentColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialAccent)
 
@@ -66,16 +63,6 @@ class SettingsViewModel(
     val screenTransitionKind: StateFlow<String> = repository.screenTransitionKind
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "FADE")
 
-    val resetTimeHour: StateFlow<Int> = repository.resetTimeHour
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
-    val resetTimeMinute: StateFlow<Int> = repository.resetTimeMinute
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
-    val monthlyResetDay: StateFlow<Int> = repository.monthlyResetDay
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
-
-    val language: StateFlow<String> = repository.language
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     val widgetUsageType: StateFlow<String> = repository.widgetUsageType
@@ -84,11 +71,8 @@ class SettingsViewModel(
     val widgetUpdateInterval: StateFlow<Int> = repository.widgetUpdateInterval
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = 30)
 
-    fun toggleMonitoring(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setMonitoringEnabled(enabled)
-        }
-    }
+    val liveRefreshSeconds: StateFlow<Int> = repository.liveRefreshSeconds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = 3)
 
     fun setAccentColor(color: Long?) {
         viewModelScope.launch {
@@ -126,19 +110,6 @@ class SettingsViewModel(
         }
     }
 
-    fun setResetTime(hour: Int, minute: Int) {
-        viewModelScope.launch { repository.setResetTime(hour, minute) }
-    }
-
-    fun setMonthlyResetDay(day: Int) {
-        viewModelScope.launch { repository.setMonthlyResetDay(day) }
-    }
-
-    fun setLanguage(languageCode: String) {
-        viewModelScope.launch {
-            repository.setLanguage(languageCode)
-        }
-    }
 
     fun setWidgetUsageType(type: String) {
         viewModelScope.launch { repository.setWidgetUsageType(type) }
@@ -146,6 +117,10 @@ class SettingsViewModel(
 
     fun setWidgetUpdateInterval(interval: Int) {
         viewModelScope.launch { repository.setWidgetUpdateInterval(interval) }
+    }
+
+    fun setLiveRefreshSeconds(seconds: Int) {
+        viewModelScope.launch { repository.setLiveRefreshSeconds(seconds) }
     }
 
     val checkUpdatesAutomatically: StateFlow<Boolean> = repository.checkUpdatesAutomatically
