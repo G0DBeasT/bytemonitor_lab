@@ -21,10 +21,12 @@ import com.godbeast.datamonitor.ui.theme.bounceClick
 
 @Composable
 fun SettingsItem(
-    icon: ImageVector,
+    icon: Any,
     title: String,
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
+    showChevron: Boolean = false,
+    trailingIcon: ImageVector? = null,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -43,12 +45,20 @@ fun SettingsItem(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(17.dp)
-            )
+            when (icon) {
+                is ImageVector -> Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp)
+                )
+                is androidx.compose.ui.graphics.painter.Painter -> Icon(
+                    painter = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -75,7 +85,14 @@ fun SettingsItem(
         if (trailingContent != null) {
             Spacer(modifier = Modifier.width(10.dp))
             trailingContent()
-        } else if (onClick != null) {
+        } else if (trailingIcon != null) {
+            Icon(
+                imageVector = trailingIcon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(18.dp)
+            )
+        } else if (onClick != null || showChevron) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,

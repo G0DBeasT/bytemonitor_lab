@@ -371,8 +371,14 @@ fun HomeScreen(
                             }
 
                             val maxApp = viewModel.homeApps.maxOf { it.totalBytes }.coerceAtLeast(1L)
-                            viewModel.homeApps.forEach { app ->
+                            viewModel.homeApps.forEachIndexed { index, app ->
                                 HomeAppRow(app = app, maxBytes = maxApp)
+                                if (index < viewModel.homeApps.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                                        modifier = Modifier.padding(vertical = 1.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -546,6 +552,36 @@ private fun HomeStatCell(
     }
 }
 
+fun getAppBadgeColor(appName: String): Color {
+    val lower = appName.lowercase()
+    return when {
+        lower.contains("tethering") || lower.contains("hotspot") -> Color(0xFF7C8798)
+        lower.contains("instagram") -> Color(0xFFE1306C)
+        lower.contains("removed") -> Color(0xFF9AA0A6)
+        lower.contains("play store") -> Color(0xFF34A853)
+        lower.contains("chrome") -> Color(0xFF4285F4)
+        lower.contains("brave") -> Color(0xFFFB542B)
+        lower.contains("smash karts") -> Color(0xFF5B8DEF)
+        lower.contains("youtube") -> Color(0xFFEA4335)
+        lower.contains("whatsapp") -> Color(0xFF25D366)
+        lower.contains("spotify") -> Color(0xFF1DB954)
+        lower.contains("telegram") -> Color(0xFF2AABEE)
+        else -> {
+            val palette = listOf(
+                Color(0xFF4285F4),
+                Color(0xFF34A853),
+                Color(0xFFFBBC05),
+                Color(0xFFEA4335),
+                Color(0xFF9C27B0),
+                Color(0xFF00BCD4),
+                Color(0xFFFF9800),
+                Color(0xFF009688)
+            )
+            palette[kotlin.math.abs(appName.hashCode()) % palette.size]
+        }
+    }
+}
+
 /** Compact app row used by the Home breakdown card. */
 @Composable
 private fun HomeAppRow(app: HomeAppUsage, maxBytes: Long) {
@@ -553,85 +589,99 @@ private fun HomeAppRow(app: HomeAppUsage, maxBytes: Long) {
     val mobileFraction = if (app.totalBytes > 0) {
         app.mobileBytes.toFloat() / app.totalBytes.toFloat()
     } else 0f
+    val wifiFraction = (1f - mobileFraction).coerceAtLeast(0f)
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (app.icon != null) {
-                Image(
-                    bitmap = app.icon,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(8.dp))
+        if (app.icon != null) {
+            Image(
+                bitmap = app.icon,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+        } else {
+            val badgeColor = getAppBadgeColor(app.appName)
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(badgeColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = app.appName.take(1).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                    fontWeight = FontWeight.Black,
+                    color = badgeColor
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = app.appName.take(1).uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
             }
-
-            Spacer(modifier = Modifier.width(9.dp))
-
-            Text(
-                text = app.appName,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-                text = SizeFormatter.format(app.totalBytes),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                maxLines = 1
-            )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.width(9.dp))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(share)
-                .height(4.dp)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-        ) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                val wifiWeight = (1f - mobileFraction).coerceIn(0.02f, 1f)
-                val mobileWeight = mobileFraction.coerceIn(0.02f, 1f)
-                Box(
-                    modifier = Modifier
-                        .weight(wifiWeight)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.secondary)
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = app.appName,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Box(
-                    modifier = Modifier
-                        .weight(mobileWeight)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.primary)
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(
+                    text = SizeFormatter.format(app.totalBytes),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    maxLines = 1
                 )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(share)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    val wifiWeight = wifiFraction.coerceIn(0.01f, 1f)
+                    val mobileWeight = mobileFraction.coerceIn(0.01f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .weight(wifiWeight)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(MaterialTheme.colorScheme.secondary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(mobileWeight)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
             }
         }
     }

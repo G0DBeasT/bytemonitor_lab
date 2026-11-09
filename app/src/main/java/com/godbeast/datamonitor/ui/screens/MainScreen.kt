@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -282,46 +284,101 @@ fun MainScreen(
                         label = "BottomBarAlpha"
                     )
 
+                    val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                    val navItemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                    )
+
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.graphicsLayer { alpha = bottomBarAlpha }
+                        tonalElevation = 0.dp,
+                        modifier = Modifier
+                            .graphicsLayer { alpha = bottomBarAlpha }
+                            .drawBehind {
+                                drawLine(
+                                    color = outlineColor,
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, 0f),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
                     ) {
                     var navHomeCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationBarItem(
                         modifier = Modifier.onGloballyPositioned { navHomeCenter = it.boundsInRoot().center },
+                        colors = navItemColors,
                         icon = {
                             Icon(
                                 imageVector = if (activeLayoutDestination == Destination.Home) Icons.Filled.Home else Icons.Outlined.Home,
-                                contentDescription = stringResource(R.string.title_home)
+                                contentDescription = stringResource(R.string.title_home),
+                                modifier = Modifier.size(20.dp)
                             )
                         },
-                        label = { Text(stringResource(R.string.title_home), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = {
+                            Text(
+                                stringResource(R.string.title_home),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (activeLayoutDestination == Destination.Home) FontWeight.ExtraBold else FontWeight.SemiBold
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         selected = activeLayoutDestination == Destination.Home,
                         onClick = { navigateTo(Destination.Home, navHomeCenter) }
                     )
                     var navUsageCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationBarItem(
                         modifier = Modifier.onGloballyPositioned { navUsageCenter = it.boundsInRoot().center },
+                        colors = navItemColors,
                         icon = {
                             Icon(
-                                imageVector = if (activeLayoutDestination == Destination.Usage) Icons.Filled.Assessment else Icons.Outlined.Assessment,
-                                contentDescription = stringResource(R.string.title_app_usage)
+                                painter = painterResource(id = R.drawable.ic_assessment_bars),
+                                contentDescription = stringResource(R.string.title_app_usage),
+                                modifier = Modifier.size(20.dp)
                             )
                         },
-                        label = { Text(stringResource(R.string.label_usage), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = {
+                            Text(
+                                stringResource(R.string.label_usage),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (activeLayoutDestination == Destination.Usage) FontWeight.ExtraBold else FontWeight.SemiBold
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         selected = activeLayoutDestination == Destination.Usage,
                         onClick = { navigateTo(Destination.Usage, navUsageCenter) }
                     )
                     var navSettingsCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationBarItem(
                         modifier = Modifier.onGloballyPositioned { navSettingsCenter = it.boundsInRoot().center },
+                        colors = navItemColors,
                         icon = {
                             Icon(
-                                imageVector = if (activeLayoutDestination == Destination.Settings) Icons.Filled.Settings else Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.title_settings)
+                                painter = painterResource(id = R.drawable.ic_settings_sun),
+                                contentDescription = stringResource(R.string.title_settings),
+                                modifier = Modifier.size(20.dp)
                             )
                         },
-                        label = { Text(stringResource(R.string.title_settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = {
+                            Text(
+                                stringResource(R.string.title_settings),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (activeLayoutDestination == Destination.Settings) FontWeight.ExtraBold else FontWeight.SemiBold
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         selected = activeLayoutDestination == Destination.Settings,
                         onClick = { navigateTo(Destination.Settings, navSettingsCenter) }
                     )

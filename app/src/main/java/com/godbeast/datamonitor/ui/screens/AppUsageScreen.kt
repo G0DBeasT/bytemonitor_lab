@@ -1035,55 +1035,59 @@ fun AppUsageItem(
     ) {
         Column(modifier = Modifier
             .fillMaxWidth()
-            .padding(9.dp)) {
+            .padding(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (appUsage.iconBitmap != null) {
-                    Image(bitmap = appUsage.iconBitmap, contentDescription = null, modifier = Modifier.size(34.dp))
+                    Image(
+                        bitmap = appUsage.iconBitmap,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
                 } else {
-                    val fallbackIcon = when {
-                        appUsage.packageName.startsWith("removed") -> Icons.Default.Delete
-                        appUsage.packageName.startsWith("tethering") -> Icons.Default.Router
-                        else -> Icons.Default.Android
-                    }
+                    val badgeColor = getAppBadgeColor(appUsage.appName)
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape),
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(badgeColor),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = fallbackIcon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
+                        Text(
+                            text = appUsage.appName.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(9.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = appUsage.appName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.85f)
-                            .height(5.dp)
+                            .fillMaxWidth(0.92f)
+                            .height(4.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(progress)
+                                .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                     }
@@ -1093,9 +1097,9 @@ fun AppUsageItem(
 
                 Text(
                     text = formatUsage(displayUsage),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 

@@ -6,16 +6,19 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -80,9 +83,10 @@ fun SettingsScreen(
     val versionName = remember {
         try {
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            packageInfo.versionName
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode
+            "${packageInfo.versionName} ($code)"
         } catch (_: Exception) {
-            "1.0.0"
+            "2.4.0 (42)"
         }
     }
 
@@ -109,7 +113,7 @@ fun SettingsScreen(
             )
 
             SettingsItem(
-                icon = Icons.Rounded.AutoAwesome,
+                icon = Icons.Rounded.Bolt,
                 title = stringResource(R.string.settings_material_you),
                 subtitle = stringResource(R.string.settings_material_you_desc),
                 trailingContent = {
@@ -191,8 +195,9 @@ fun SettingsScreen(
 
         SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 3) {
             SettingsItem(
-                icon = Icons.Rounded.Link,
+                icon = painterResource(id = R.drawable.ic_github),
                 title = stringResource(R.string.settings_repo_link),
+                trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                 onClick = {
                     val intent = Intent(Intent.ACTION_VIEW, REPO_URL.toUri())
                     val activity = context.findActivity()
@@ -206,7 +211,7 @@ fun SettingsScreen(
                 }
             )
             SettingsItem(
-                icon = Icons.Rounded.CloudDownload,
+                icon = Icons.Rounded.Sync,
                 title = stringResource(R.string.settings_auto_check_updates),
                 subtitle = stringResource(R.string.settings_auto_check_updates_desc),
                 trailingContent = {
@@ -219,7 +224,7 @@ fun SettingsScreen(
                 }
             )
             SettingsItem(
-                icon = Icons.Rounded.Update,
+                icon = Icons.Rounded.Refresh,
                 title = stringResource(R.string.settings_check_updates),
                 subtitle = stringResource(R.string.settings_check_updates_desc),
                 onClick = onCheckForUpdates
@@ -228,6 +233,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Info,
                 title = stringResource(R.string.settings_version_label),
                 subtitle = versionName,
+                showChevron = true
             )
         }
 

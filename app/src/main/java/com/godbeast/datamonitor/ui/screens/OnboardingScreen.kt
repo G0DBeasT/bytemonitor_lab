@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.core.net.toUri
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,15 +19,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -97,9 +97,13 @@ fun OnboardingScreen(
                     onClick = onComplete,
                     enabled = isEnabled,
                     interactionSource = interactionSource,
+                    colors = ButtonDefaults.buttonColors(
+                        disabledContainerColor = Color(0xFF2A2C33),
+                        disabledContentColor = Color(0xFF6B7080)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(52.dp)
                         .bounceClick(
                             enabled = isEnabled,
                             interactionSource = interactionSource
@@ -119,14 +123,14 @@ fun OnboardingScreen(
                         onClick = onComplete,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(44.dp)
                             .bounceClick(),
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.btn_skip_for_now),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -143,27 +147,26 @@ fun OnboardingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
             StaggeredEntrance(index = 0) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp),
+                        .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        modifier = Modifier.size(160.dp),
+                        modifier = Modifier.size(130.dp),
                         shape = CircleShape,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 1.dp
+                        color = Color.White,
+                        shadowElevation = 6.dp
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Image(
                                 painter = painterResource(id = R.drawable.ic_launcher_foreground),
                                 contentDescription = stringResource(R.string.cd_app_icon),
-                                modifier = Modifier.fillMaxSize(),
-                                tint = MaterialTheme.colorScheme.primary
+                                modifier = Modifier.size(110.dp)
                             )
                         }
                     }
@@ -173,32 +176,30 @@ fun OnboardingScreen(
             StaggeredEntrance(index = 1) {
                 Text(
                     text = stringResource(R.string.title_welcome),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             StaggeredEntrance(index = 2) {
                 Text(
                     text = stringResource(R.string.msg_onboarding_desc),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-
-
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             StaggeredEntrance(index = 3) {
                 PermissionItem(
                     title = stringResource(R.string.label_usage_access),
                     description = stringResource(R.string.desc_usage_access),
-                    icon = Icons.Rounded.BarChart,
+                    icon = painterResource(id = R.drawable.ic_assessment_bars),
                     isGranted = usageAccessGranted
                 ) {
                     val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
@@ -207,7 +208,7 @@ fun OnboardingScreen(
             }
 
             if (notificationPermissionState != null) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 StaggeredEntrance(index = 4) {
                     PermissionItem(
                         title = stringResource(R.string.label_notifications),
@@ -220,13 +221,13 @@ fun OnboardingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             StaggeredEntrance(index = 5) {
                 PermissionItem(
                     title = stringResource(R.string.label_battery_optimization),
                     description = stringResource(R.string.desc_battery_optimization),
-                    icon = Icons.Rounded.BatteryChargingFull,
+                    icon = painterResource(id = R.drawable.ic_battery_outline),
                     isGranted = isIgnoringBatteryOptimizations,
                 ) {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
@@ -245,7 +246,7 @@ fun OnboardingScreen(
 fun PermissionItem(
     title: String,
     description: String,
-    icon: ImageVector,
+    icon: Any,
     isGranted: Boolean,
     onGrantClick: () -> Unit
 ) {
@@ -253,39 +254,44 @@ fun PermissionItem(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = if (isGranted) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainer
             }
         ),
-        shape = RoundedCornerShape(24.dp)
+        shape = RoundedCornerShape(20.dp)
     ) {
         Row(
             modifier = Modifier
-                .padding(16.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isGranted) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                }
-            )
-            Spacer(modifier = Modifier.width(16.dp))
+            when (icon) {
+                is ImageVector -> Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                    modifier = Modifier.size(22.dp)
+                )
+                is androidx.compose.ui.graphics.painter.Painter -> Icon(
+                    painter = icon,
+                    contentDescription = null,
+                    tint = if (isGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                 )
             }
@@ -293,7 +299,7 @@ fun PermissionItem(
             if (isGranted) {
                 Text(
                     text = stringResource(R.string.label_granted),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -302,16 +308,20 @@ fun PermissionItem(
                 FilledTonalButton(
                     onClick = onGrantClick,
                     interactionSource = interactionSource,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
                     modifier = Modifier
-                        .height(40.dp)
+                        .height(36.dp)
                         .bounceClick(interactionSource = interactionSource),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.btn_grant), 
-                        style = MaterialTheme.typography.labelLarge, 
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp), 
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         softWrap = false
                     )
