@@ -28,7 +28,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const state = {
   tab: "home",
   route: null, // 'widgets' | 'system'
-  themeMode: "dark",
+  themeMode: "system",
   materialYou: true,
   amoled: false,
   accent: "#0056D2",

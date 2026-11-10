@@ -164,9 +164,8 @@
 
     <!-- Widgets Screen -->
     <string name="title_homescreen_widgets">Homescreen widgets</string>
-    <string name="title_customize_add_widgets">Customize &amp; Add Widgets</string>
-    <string name="desc_widgets_instruction">Toggle options below to customize all widget styles instantly. Click \'Add\' on any card to pin that specific widget to your home screen launcher.</string>
     <string name="label_available_widgets">AVAILABLE WIDGETS</string>
+    <string name="desc_widget_preview_note">Previews are shown at their default size. Tap Add to pin a widget to your home screen.</string>
     <string name="title_daily_usage_widget">Daily Usage Widget</string>
     <string name="desc_daily_usage_widget_size">4x1 Compact / 4x2 Daily</string>
     <string name="title_monthly_usage_widget">Monthly Usage Widget</string>

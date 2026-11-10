@@ -499,8 +499,8 @@ fun AppUsageScreen(
     }
 
     // Period + network chips are permanent residents of the Total Usage card,
-    // exactly like the Home graph card: the very same GraphFilterChip control,
-    // an 8.dp gap, a weight(1f) split, and the date navigation directly below.
+    // exactly like the Home graph card: the very same fitted GraphFilterChip
+    // (left + right edges, no arrow), and the date navigation directly below.
     val summaryHeader: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -510,7 +510,6 @@ fun AppUsageScreen(
                 selectedText = timeFilter,
                 options = timeOptions,
                 contentDescription = stringResource(R.string.cd_usage_time_filter),
-                modifier = Modifier.weight(1f)
             ) { filter ->
                 val storeValue = when (filter) {
                     monthFilterLabel -> "month"
@@ -529,13 +528,12 @@ fun AppUsageScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.weight(1f))
 
             GraphFilterChip(
                 selectedText = networkFilter,
                 options = networkOptions,
                 contentDescription = stringResource(R.string.cd_usage_network_filter),
-                modifier = Modifier.weight(1f)
             ) { filter ->
                 val storeValue = when (filter) {
                     mobileOnlyFilterLabel -> "mobile"

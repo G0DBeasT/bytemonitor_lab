@@ -30,7 +30,7 @@ live preview:
 python3 preview/serve.py --port 8001
 ```
 
-The current document identifies itself as `preview build 20261106-21` in the
+The current document identifies itself as `preview build 20261110-01` in the
 page title/caption and sends an `X-Preview-Build` response header.
 
 ## What is reproduced
