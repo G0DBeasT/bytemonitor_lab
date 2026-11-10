@@ -208,6 +208,16 @@ class UsageHistoryDb private constructor(context: Context) :
         return null
     }
 
+    /** Deletes every totals row before [day]. Returns rows removed. */
+    fun deleteTotalsBefore(day: Long): Int {
+        return writableDatabase.delete(TABLE_TOTALS, "day < ?", arrayOf(day.toString()))
+    }
+
+    /** Deletes every per-app rolled-up row before [day]. Returns rows removed. */
+    fun deleteAppDaysBefore(day: Long): Int {
+        return writableDatabase.delete(TABLE_APP_DAY, "day < ?", arrayOf(day.toString()))
+    }
+
     fun hasTotalsFor(day: Long): Boolean {
         readableDatabase.rawQuery("SELECT 1 FROM $TABLE_TOTALS WHERE day = ? LIMIT 1", arrayOf(day.toString()))
             .use { return it.moveToFirst() }

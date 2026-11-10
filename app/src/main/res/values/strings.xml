@@ -83,7 +83,6 @@
     <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Home Widget</string>
     <string name="settings_home_widgets_desc">Add usage widgets to your launcher</string>
-    <string name="settings_widget_usage_type">Widget Usage Display</string>
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Appearance</string>
@@ -205,7 +204,6 @@
     <string name="title_select_update_interval">Select Update Interval</string>
     <string name="cd_switch_to_input_mode">Switch to input mode</string>
     <string name="cd_switch_to_picker_mode">Switch to picker mode</string>
-    <string name="widget_title_todays_data">Today\'s Data</string>
     <string name="cd_previous">Previous</string>
     <string name="cd_next">Next</string>
     <string name="unit_secs">Secs</string>

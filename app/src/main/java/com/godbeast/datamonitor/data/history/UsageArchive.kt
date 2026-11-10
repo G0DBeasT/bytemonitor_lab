@@ -19,8 +19,55 @@ import kotlinx.coroutines.withContext
 object UsageArchive {
 
     private const val META_TOTALS_BACKFILL = "totals_backfill_done"
+    private const val META_TOTALS_BACKFILL_V2 = "totals_backfill_v2"
     private const val RECENT_TOTAL_DAYS = 3L
     private const val CLOSED_WINDOW_CACHE_SIZE = 12
+
+    /**
+     * NetworkStatsManager is free to return buckets spanning any range. Daily
+     * buckets (the shape most OEMs keep, roughly the last few months) carry
+     * real day-level information; anything coarser is an all-time aggregate
+     * that cannot be attributed to days without inventing numbers. Buckets
+     * longer than this are skipped entirely.
+     */
+    const val MAX_BUCKET_SPAN_MS = 2L * 24L * 60L * 60L * 1000L
+
+    /** Bucket uid the OS uses for its own device-wide totals. */
+    const val UID_ALL_TOTALS = -1
+
+    /** Anything before 2021-01-01 is physically impossible for this app. */
+    fun minimumValidDay(): Long = LocalDate.of(2021, 1, 1).toEpochDay()
+
+    /**
+     * Walk the usage days a bucket overlaps and return (epochDay, fraction of
+     * the bucket that belongs to that day). Attribution is proportional to the
+     * time overlap, so bytes are never double counted, however the OS buckets
+     * align with usage-day boundaries. Buckets spanning more than
+     * [MAX_BUCKET_SPAN_MS] are skipped rather than smeared.
+     */
+    fun walkOverlap(
+        bucketStart: Long,
+        bucketEnd: Long,
+        resetHour: Int,
+        resetMinute: Int,
+        todayEpochDay: Long
+    ): List<Pair<Long, Double>> {
+        val span = bucketEnd - bucketStart
+        if (span <= 0 || span > MAX_BUCKET_SPAN_MS) return emptyList()
+        val out = ArrayList<Pair<Long, Double>>(2)
+        var day = usageDayOf(bucketStart, resetHour, resetMinute)
+        val lastDay = usageDayOf(bucketEnd - 1, resetHour, resetMinute)
+        while (!day.isAfter(lastDay)) {
+            val epoch = day.toEpochDay()
+            if (epoch >= todayEpochDay) break
+            val d0 = dayStart(day, resetHour, resetMinute)
+            val d1 = dayStart(day.plusDays(1), resetHour, resetMinute)
+            val overlap = minOf(bucketEnd, d1) - maxOf(bucketStart, d0)
+            if (overlap > 0) out.add(epoch to overlap.toDouble() / span.toDouble())
+            day = day.plusDays(1)
+        }
+        return out
+    }
 
     // Closed archive windows are immutable. A tiny FIFO cache keeps a live
     // month/year refresh from decoding the same historical BLOBs every few seconds.
@@ -189,9 +236,67 @@ object UsageArchive {
         syncDeviceTotals(context, resetHour, resetMinute, fullBackfill = true)
 
     /**
-     * First run backfills every closed day Android still exposes. Later runs only
-     * refresh the last few closed days so a reboot/late OS bucket cannot leave a
-     * totals hole. Zero-traffic recent days get explicit zero rows.
+     * Query [from, to) for one transport and spread its buckets over usage days.
+     * A UID_ALL bucket is the OS's own picture of the whole device, so when one
+     * exists for the transport it is preferred over summing per-UID buckets
+     * (which could double count or miss entire UIDs).
+     */
+    private fun collectTotals(
+        context: Context,
+        acc: MutableMap<Long, LongArray>,
+        from: Long,
+        to: Long,
+        resetHour: Int,
+        resetMinute: Int,
+        todayEpochDay: Long
+    ): Boolean {
+        val manager = context.getSystemService(NetworkStatsManager::class.java)
+            ?: return false
+        var succeeded = true
+
+        val transports = arrayOf(NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_WIFI)
+        for (slot in transports.indices) {
+            val allDays = HashMap<Long, LongArray>()   // device-wide buckets
+            val uidDays = HashMap<Long, LongArray>()   // per-UID buckets, summed
+            var stats: NetworkStats? = null
+            try {
+                stats = manager.querySummary(transports[slot], null, from, to)
+                val bucket = NetworkStats.Bucket()
+                while (stats.hasNextBucket()) {
+                    stats.getNextBucket(bucket)
+                    val target = if (bucket.uid == UID_ALL_TOTALS) allDays else uidDays
+                    walkOverlap(bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpochDay)
+                        .forEach { (day, fraction) ->
+                            val entry = target.getOrPut(day) { LongArray(2) }
+                            entry[0] += (bucket.rxBytes * fraction).toLong()
+                            entry[1] += (bucket.txBytes * fraction).toLong()
+                        }
+                }
+            } catch (_: Exception) {
+                succeeded = false
+            } finally {
+                try { stats?.close() } catch (_: Exception) {}
+            }
+            val source = if (allDays.isNotEmpty()) allDays else uidDays
+            source.forEach { (day, v) ->
+                val entry = acc.getOrPut(day) { LongArray(4) }
+                entry[slot * 2] += v[0]
+                entry[slot * 2 + 1] += v[1]
+            }
+        }
+        return succeeded
+    }
+
+    /**
+     * First run stores every closed day Android still exposes, permanently in the
+     * local archive. The original backfill attributed whole buckets to the day a
+     * bucket happened to start, so a single all-time aggregate bucket (the shape
+     * Android returns for pre-retention history) was filed as a bogus 1970 row.
+     * This pass re-does the backfill with overlap-accurate attribution: each
+     * bucket only contributes to a usage day in proportion to the time they
+     * share, and coarser-than-daily buckets are ignored instead of smeared.
+     * Later runs only refresh the last few closed days so a reboot or a late OS
+     * bucket cannot leave a totals hole; zero-traffic days get explicit zero rows.
      */
     suspend fun syncDeviceTotals(
         context: Context,
@@ -201,61 +306,39 @@ object UsageArchive {
     ): Boolean = withContext(Dispatchers.IO) {
         if (!PermissionHelper.hasUsageAccess(context)) return@withContext true
         val db = UsageHistoryDb.get(context)
-        if (fullBackfill && db.meta(META_TOTALS_BACKFILL) == 1L) return@withContext true
-
         val now = System.currentTimeMillis()
         val today = usageDayOf(now, resetHour, resetMinute)
-        val manager = context.getSystemService(NetworkStatsManager::class.java)
-            ?: return@withContext false
-        val acc = HashMap<Long, LongArray>()
+        val todayEpoch = today.toEpochDay()
         var succeeded = true
 
-        fun collect(transport: Int, slot: Int, from: Long, to: Long, forcedDay: Long?) {
-            var stats: NetworkStats? = null
-            try {
-                stats = manager.querySummary(transport, null, from, to)
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    val epochDay = forcedDay ?: run {
-                        val day = usageDayOf(bucket.startTimeStamp, resetHour, resetMinute)
-                        if (!day.isBefore(today)) continue
-                        day.toEpochDay()
-                    }
-                    val entry = acc.getOrPut(epochDay) { LongArray(4) }
-                    entry[slot * 2] += bucket.rxBytes
-                    entry[slot * 2 + 1] += bucket.txBytes
+        if (fullBackfill && db.meta(META_TOTALS_BACKFILL_V2) != 1L) {
+            // One-time repair: drop rows that only the broken attribution could
+            // have produced (all-time aggregates filed as pre-2021 days), then
+            // re-backfill from the OS's own remaining buckets.
+            db.deleteTotalsBefore(minimumValidDay())
+            val acc = HashMap<Long, LongArray>()
+            if (collectTotals(context, acc, 0L, now, resetHour, resetMinute, todayEpoch)) {
+                if (acc.isNotEmpty()) {
+                    db.upsertAll(acc.entries.map { (day, v) -> DayUsage(day, v[0], v[1], v[2], v[3]) })
                 }
-            } catch (_: Exception) {
+                db.setMeta(META_TOTALS_BACKFILL_V2, 1L)
+                db.setMeta(META_TOTALS_BACKFILL, 1L)
+            } else {
                 succeeded = false
-            } finally {
-                try { stats?.close() } catch (_: Exception) {}
             }
         }
 
-        if (fullBackfill) {
-            // One broad pass per transport is the cheap first-run path; Android
-            // decides how far back its own buckets still exist.
-            collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0, 0L, now, null)
-            collect(NetworkCapabilities.TRANSPORT_WIFI, 1, 0L, now, null)
+        // Ongoing path: exact local usage-day windows, overlap-attributed.
+        val recent = HashMap<Long, LongArray>()
+        val from = dayStart(today.minusDays(RECENT_TOTAL_DAYS), resetHour, resetMinute)
+        for (back in 1L..RECENT_TOTAL_DAYS) {
+            recent[today.minusDays(back).toEpochDay()] = LongArray(4)
+        }
+        if (collectTotals(context, recent, from, now, resetHour, resetMinute, todayEpoch)) {
+            db.upsertAll(recent.entries.map { (day, v) -> DayUsage(day, v[0], v[1], v[2], v[3]) })
         } else {
-            // Ongoing totals use exact local usage-day windows, so reset boundaries
-            // stay aligned even when OS bucket timestamps use another zone.
-            for (back in 1L..RECENT_TOTAL_DAYS) {
-                val day = today.minusDays(back)
-                val epochDay = day.toEpochDay()
-                val from = dayStart(day, resetHour, resetMinute)
-                val to = dayStart(day.plusDays(1), resetHour, resetMinute) - 1
-                acc.getOrPut(epochDay) { LongArray(4) }
-                collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0, from, to, epochDay)
-                collect(NetworkCapabilities.TRANSPORT_WIFI, 1, from, to, epochDay)
-            }
+            succeeded = false
         }
-        if (!succeeded) return@withContext false
-        if (acc.isNotEmpty()) {
-            db.upsertAll(acc.entries.map { (day, v) -> DayUsage(day, v[0], v[1], v[2], v[3]) })
-        }
-        if (fullBackfill) db.setMeta(META_TOTALS_BACKFILL, 1L)
-        true
+        succeeded
     }
 }

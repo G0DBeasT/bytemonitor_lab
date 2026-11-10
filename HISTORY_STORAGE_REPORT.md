@@ -219,3 +219,55 @@ Steps 1–3 are now connected in the Kotlin app, without replacing the three-tie
 - **Identity preserved:** uid→package/label is captured while recording, so an old hour can still name an app that was later uninstalled.
 
 The storage model remains negligible. The important product rule is unchanged: history becomes precise **from the moment the recorder is running**; previously pruned hourly detail is not magically recoverable.
+
+---
+
+## 8. 2026-11-10 — attribution fix for the first-run backfill
+
+A device report said the archive never contained the months of history Android
+still holds ("4 months old data"). Reading the code with fresh eyes found two
+real defects in the first-run backfill (§5, Step 1):
+
+1. **`UsageArchive.syncDeviceTotals(fullBackfill = true)`** attributed each OS
+   bucket to the day the bucket *started*. For the single all-time aggregate
+   bucket Android returns outside its retention window, everything was filed as
+   a bogus row at 1970-01-01, and the real per-day buckets were never captured.
+2. **`AppUsageArchive.backfillAppDays()`** had the same flaw per UID.
+
+Both now walk every bucket through `UsageArchive.walkOverlap(...)`, which
+allocates a bucket's bytes to the usage days it overlaps **proportionally to
+the shared time** (bytes are never double counted) and **skips any bucket
+coarser than 2 days** — an all-time aggregate carries no day-level information
+and is never smeared across days. Device totals additionally prefer the OS's
+own UID_ALL bucket when one exists for a transport (else they sum the per-UID
+buckets).
+
+**One-time repair on upgrade:** the first corrected run deletes every totals /
+per-app row with `day < 2021-01-01` (impossible for this app) and re-runs the
+backfill under new meta keys (`totals_backfill_v2`, `app_day_backfill_v2`),
+then re-stores whatever Android still exposes. Days Android has already pruned
+stay absent — the chart shows them as empty, never as invented numbers.
+
+**Ongoing operation is unchanged in shape and now share the same math:** the
+15-minute `UsageHistoryWorker` / `WidgetUpdateWorker` call `onTick()` (heals
+missing closed hours in a rolling 48 h window), `MonitoringBootstrapWorker`
+re-checks totals for the last days at boot; `HourBlob` packing and the 5-year
+hourly retention are untouched.
+
+Verification: `tests/test_history_backfill.py` pins the overlap attribution,
+the coarse-bucket skip, the pre-2021 cleanup, the v2 meta gates, the boot
+catch-up path, and the launcher widget previews (see §9).
+
+## 9. 2026-11-10 — launcher picker showed stale/empty widget previews
+
+The three widget providers declared `previewLayout = <runtime layout>`, whose
+static content is placeholder text (`0.00 MB`) over an empty image slot, so the
+system widget picker showed hollow skeletons instead of the new designs. Each
+provider now points `previewLayout` at a purpose-built, self-contained static
+mock (`res/layout/widget_*_preview.xml`, RemoteViews-safe: containers +
+TextView/ImageView/View only) that mirrors the shipped widget: TODAY'S USAGE
+2.4 GB with hour-shaped bars, the seeded GitHub-style month heatmap, and the
+full 2x2 cyan ring. Runtime `initialLayout`/`initialKeyguardLayout` are
+unchanged. If the user previously pinned widgets from an older build, those
+pinned tiles belong to providers that no longer exist and must be removed and
+re-added from Settings → Home Widget.

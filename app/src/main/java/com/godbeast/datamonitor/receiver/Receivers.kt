@@ -36,12 +36,6 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-class NetworkWakeupReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        UsageHistoryScheduler.bootstrap(context)
-    }
-}
-
 class MonitoringBootstrapWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         // Also covers workers restored from an older installation. Cleanup is

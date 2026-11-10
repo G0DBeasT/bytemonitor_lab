@@ -26,7 +26,7 @@ URLs are versioned as well. If replacing an already-running plain
 `http.server`, stop that old process first, then start `serve.py` on the same
 port.
 
-The current document identifies itself as `preview build 20261110-02` in the
+The current document identifies itself as `preview build 20261110-04` in the
 page title/caption and sends an `X-Preview-Build` response header.
 
 ## How parity is enforced
@@ -91,6 +91,8 @@ does; it is not a bug in the preview.
 - **Onboarding** — grant permissions one by one, then *Get Started*.
   Notifications are **optional** (occasional alerts only) and never block
   onboarding — the app shows **no permanent/ongoing notification** of any kind.
+  (There is no "replay" button; the flow shows once at first launch, like the
+  app.)
 - **Density** — compact Material 3 scale (12px screen gutter, ~10dp card
   spacing, 24dp corner radii, smaller type) so the chart gets the plot width.
 - **Home** — the graph sits at the top of the screen.
