@@ -358,6 +358,20 @@ fun WidgetPreviewCard(
     }
 }
 
+private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvider>) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
+        val myProvider = ComponentName(context, providerClass)
+        if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
+            appWidgetManager.requestPinAppWidget(myProvider, null, null)
+        } else {
+            Toast.makeText(context, context.getString(R.string.msg_widget_pin_failed), Toast.LENGTH_SHORT).show()
+        }
+    } else {
+        Toast.makeText(context, context.getString(R.string.msg_widget_pin_api_error), Toast.LENGTH_SHORT).show()
+    }
+}
+
 @Composable
 fun WidgetUpdateIntervalDialog(
     currentInterval: Int,

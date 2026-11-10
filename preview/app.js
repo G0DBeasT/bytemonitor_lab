@@ -29,6 +29,7 @@ const state = {
   tab: "home",
   route: null, // 'widgets' | 'system'
   themeMode: "system",
+  liveRefreshSeconds: 3,
   materialYou: true,
   amoled: false,
   accent: "#0056D2",
@@ -64,7 +65,9 @@ const state = {
   scrollPos: {},
   lastKey: null,
   toastTimer: null,
-  homeWidgets: [], // [{id, w, h}] placed on the simulated home screen
+  // Widget update interval in minutes, exactly like the app's
+  // UserPreferencesRepository.widgetUpdateInterval (default 30).
+  widgetInterval: 30,
   // Foreground live-refresh demo (mirrors the app's LiveRefreshEffect). `extra`
   // is the traffic accumulated this session; the ticker grows it every few seconds.
   live: { extra: 0 },
@@ -170,10 +173,6 @@ function applyTheme() {
     }
   }
 
-  const chromeLabel = $("#chromeThemeLabel");
-  const chromeIco = $("#chromeThemeIco");
-  if (chromeLabel) chromeLabel.textContent = theme === "dark" ? "Light" : "Dark";
-  if (chromeIco) chromeIco.innerHTML = ico(theme === "dark" ? "sun" : "moon");
 }
 
 /* ---------------- small builders ---------------- */
@@ -211,14 +210,6 @@ function switchEl(on, action, cls = "") {
 }
 
 /* ---------------- top bar + nav ---------------- */
-
-function renderTopbar() {
-  const tab = TABS.find((t) => t.id === state.tab);
-  // No top-bar filter toggle: the period + network chips live permanently on
-  // the Total Usage card, exactly like the Home graph card.
-  const actions = "";
-  $("#topbar").innerHTML = `<div class="topbar-title">${tab.title}</div><div class="topbar-actions">${actions}</div>`;
-}
 
 function renderBottomNav() {
   $("#bottomnav").innerHTML = TABS.map(
@@ -318,22 +309,22 @@ function buildChart() {
     const visual = raw > 0 ? Math.max(0.045, Math.pow(ratio, 0.7)) : 0;
     const isSelected = i === selected;
     const isCurrent = i === series.highlightIndex;
-    const dim = selected >= 0 && !isSelected;
-    return `<div class="chart-col ${isSelected ? "selected" : ""} ${isCurrent ? "current" : ""} ${dim ? "dim" : ""}"
+      return `<div class="chart-col ${isSelected ? "selected" : ""} ${isCurrent ? "current" : ""}"
         data-action="select-bar" data-index="${i}" title="${series.labels[i]} · ${formatBytes(raw)}">
       <div class="bar-area">
+        <div class="bar-track"><div class="bar-track-pill"></div></div>
         <div class="bar" style="height:${Math.round(visual * 100)}%;--bar-color:${isSelected ? "var(--secondary)" : color}"></div>
       </div>
     </div>`;
   }).join("");
 
   const axis = series.axis.map(
-    (label, i) => `<div class="axis-slot">${label ? `<span>${label}</span>` : ""}</div>`
+    (label, i) => `<div class="axis-slot ${i === state.chart.selected ? "selected" : ""} ${i === series.highlightIndex ? "current" : ""}">${label ? `<span>${label}</span>` : ""}</div>`
   ).join("");
 
   const colVar = isCustom ? ` style="--col-w:${colPct}%"` : "";
   const plotBody = `
-      ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded</span></div>` : ""}
+      ${isEmpty ? `<div class="chart-empty">${ico("chart")}<span>No data usage recorded yet</span></div>` : ""}
       <div class="chart-bars ${barSize}"${colVar}>${bars}</div>
       <div class="chart-baseline"></div>
       <div class="chart-axis ${isCustom ? "custom" : ""}"${colVar}>${axis}</div>`;
@@ -504,7 +495,7 @@ function homeApps(series, totals) {
     const width = Math.max(3, (app.total / max) * 100);
     const mobileShare = app.total > 0 ? (app.mobile / app.total) * 100 : 0;
     return `<div class="home-app-row" data-action="open-app-usage">
-      <span class="app-badge" style="background:${app.color}1f;color:${app.color}">${app.initial}</span>
+      <span class="app-badge" style="background:${app.color}29;color:${app.color}">${app.initial}</span>
       <div class="home-app-main">
         <div class="home-app-text">
           <span class="home-app-name">${app.name}</span>
@@ -679,6 +670,7 @@ function renderUsage() {
   const max = Math.max(...apps.map(appValue), 1);
   const downRatio = totals.total > 0 ? Math.max(0.02, totals.down / totals.total) : 0.5;
   const parts = formatBytesParts(totals.total);
+  const isEmpty = totals.total <= 0;
 
   return `<div class="stack">
     <section class="card usage-summary">
@@ -707,26 +699,29 @@ function renderUsage() {
         </div>
       </div>
     </section>
-    ${apps.map((a, i) => appRow(a, i, max)).join("")}
+    ${isEmpty
+      ? `<div class="usage-empty"><span>No usage data found for the selected filter.</span></div>`
+      : apps.map((a, i) => appRow(a, i, max)).join("")}
   </div>`;
 }
 
 /* ---------------- settings ---------------- */
 
-function settingsRow({ icon, title, sub, action, sw, danger, href, attrs = "" }) {
+function settingsRow({ icon, title, sub, action, sw, danger, href, attrs = "", trailing }) {
   const tag = href ? "a" : "div";
   const link = href ? ` href="${href}" target="_blank" rel="noopener noreferrer"` : "";
+  const end = trailing || sw || (action || href ? `<span class="row-chev">${ico(href ? "external" : "chevronRight")}</span>` : "");
   return `<${tag} class="settings-row"${link} ${action ? `data-action="${action}"` : ""} ${attrs}>
     <div class="row-ico" style="${danger ? "background:color-mix(in srgb, var(--error) 12%, transparent);color:var(--error)" : ""}">${ico(icon)}</div>
     <div class="row-text">
       <div class="row-title">${title}</div>
       ${sub ? `<div class="row-sub">${sub}</div>` : ""}
     </div>
-    ${sw || (action || href ? `<span class="row-chev">${ico(href ? "external" : "chevronRight")}</span>` : "")}
+    ${end}
   </${tag}>`;
 }
 
-function settingsGroup(label, rows, index) {
+function settingsGroup(label, rows) {
   return `<div class="settings-group">
     <div class="section-label">${label}</div>
     <div class="card settings-card">${rows.join("")}</div>
@@ -736,6 +731,8 @@ function settingsGroup(label, rows, index) {
 function renderSettings() {
   const s = state.settings;
   const themeLabel = state.themeMode === "light" ? "Light" : state.themeMode === "dark" ? "Dark" : "System";
+  const isDark = resolvedTheme() === "dark";
+  const liveLabel = state.liveRefreshSeconds <= 0 ? "Off (refresh on open)" : `Every ${state.liveRefreshSeconds} seconds`;
 
   const appearanceRows = [
     settingsRow({ icon: "palette", title: "App Theme", sub: themeLabel, action: "dlg-theme" }),
@@ -746,202 +743,195 @@ function renderSettings() {
   ];
   if (!state.materialYou) {
     appearanceRows.push(settingsRow({
-      icon: "palette", title: "Accent Color", sub: "Choose a custom primary color", action: "dlg-accent",
+      icon: "colorLens", title: "Accent Color", sub: "Choose a custom primary color", action: "dlg-accent",
+      trailing: `<span class="accent-dot" style="background:${state.accent}"></span>`,
     }));
   }
-  appearanceRows.push(
-    settingsRow({
+  if (isDark) {
+    appearanceRows.push(settingsRow({
       icon: "moon", title: "Amoled Mode", sub: "Pitch black background",
       action: "toggle-setting", sw: switchEl(state.amoled, "toggle-setting", "sm"),
-    })
-  );
-  const appearance = settingsGroup("Appearance", appearanceRows, 0);
+    }));
+  }
+  const appearance = settingsGroup("Appearance", appearanceRows);
+
+  const refresh = settingsGroup("Refresh", [
+    settingsRow({ icon: "refresh", title: "Live refresh", sub: liveLabel, action: "dlg-live-refresh" }),
+  ]);
 
   const widgets = settingsGroup("Home Widget", [
     settingsRow({
       icon: "widgets", title: "Homescreen widgets",
       sub: "Add usage widgets to your launcher", action: "open-widgets",
     }),
-  ], 1);
+  ]);
 
   const about = settingsGroup("About", [
     settingsRow({ icon: "github", title: REPO_LABEL, href: REPO_URL }),
     settingsRow({
-      icon: "update", title: "Auto Update Check", sub: "Look for new versions on startup",
+      icon: "sync", title: "Auto Update Check", sub: "Look for new versions on startup",
       action: "toggle-setting", sw: switchEl(s.autoUpdate, "toggle-setting", "sm"),
     }),
-    settingsRow({ icon: "sync", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
+    settingsRow({ icon: "refresh", title: "Check for Updates", sub: "Ensure your app is running the latest version", action: "act-check-updates" }),
     settingsRow({ icon: "info", title: "Version", sub: "2.4.0 (42)", action: "dlg-version" }),
-  ], 2);
+  ]);
 
   return `<div class="stack" style="gap:6px;padding-bottom:8px">
-    ${appearance}${widgets}${about}
+    ${appearance}${refresh}${widgets}${about}
   </div>`;
 }
 
 /* ---------------- widgets route ---------------- */
 
-/* Daily widget: a proper hour-by-hour graph of today's usage (same data as
-   the Home "Today" chart) — 24 slots, future hours empty. */
-/* Daily widget: hour-by-hour graph of today. Theme-aware and fluid so it
-   reflows when the widget is resized. */
-/* Outer frame for a widget. In the gallery it is fixed at the default size;
-   on the home screen it is drag-resizable and carries a remove button. */
-function widgetFrame(kindClass, opts, inner) {
-  const resizable = !!opts.resizable;
-  const cls = resizable ? "widget-resizable" : "widget-fixed";
-  const hw = opts.hw != null ? ` data-hw="${opts.hw}"` : "";
-  const size = resizable && opts.w ? ` style="width:${opts.w}px;height:${opts.h}px"` : "";
-  const remove = opts.removeIdx != null
-    ? `<button class="hs-remove" data-action="remove-homewidget" data-idx="${opts.removeIdx}" title="Remove widget" aria-label="Remove widget">×</button>`
-    : "";
-  return `<div class="widget-preview ${kindClass} ${cls}"${hw}${size}>${inner}${remove}</div>`;
+/* ===== Widget gallery mocks — identical to the app's gallery =====
+   ui/components/WidgetPreviewWidgets.kt + WidgetsScreen.kt render representative
+   mocks, NOT live data: the daily graph uses a fixed afternoon-peak shape and a
+   hardcoded "2.4 GB"; the heatmap derives a seeded (20261110) month with a 15%
+   empty-day chance; the 2x2 ring card is fully hardcoded. The pinned widgets
+   themselves are live bitmaps — this gallery is what the app shows. */
+const HOUR_SHAPE = [
+  0.06, 0.03, 0.015, 0.01, 0.02, 0.05, 0.09, 0.16,
+  0.28, 0.42, 0.38, 0.46, 0.55, 0.82, 1.0, 0.74,
+  0.62, 0.47, 0.36, 0.30, 0.24, 0.19, 0.12, 0.08,
+];
+
+function seededRandom(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-/* Daily widget: hour-by-hour graph of today. Theme-aware and fluid. */
-function dayGraphWidget(opts = {}) {
-  const s = chartSeries("TODAY");
-  const total = s.values.reduce((a, v) => a + v.total, 0);
-  const max = Math.max(...s.values.map((v) => v.total), 1);
-  const bars = s.values.map((v, i) => {
-    const h = v.total > 0 ? Math.max(7, Math.round((v.total / max) * 100)) : 0;
-    const current = i === s.highlightIndex;
-    return `<div class="wg-col ${current ? "current" : ""}" title="Hour ${i + 1} · ${formatBytes(v.total)}"><i style="height:${h}%"></i></div>`;
+function widgetFrame(kindClass, inner) {
+  return `<div class="widget-preview ${kindClass}">${inner}</div>`;
+}
+
+/* Daily Usage Widget (hour bars mock): TODAY'S USAGE · 2.4 GB, dashed baseline,
+   current hour solid primary, hour axis 1/5/9/13/17/21. */
+function dayGraphWidget() {
+  const currentHour = new Date().getHours();
+  const bars = HOUR_SHAPE.map((v, i) => {
+    const h = Math.max(7, Math.round(v * 100));
+    return `<div class="wg-col ${i === currentHour ? "current" : ""}" title="Hour ${i + 1}"><i style="height:${h}%"></i></div>`;
   }).join("");
-  const axis = s.values.map((_, i) => `<span>${i % 4 === 0 ? i + 1 : ""}</span>`).join("");
+  const axis = HOUR_SHAPE.map((_, i) => `<span>${i % 4 === 0 ? i + 1 : ""}</span>`).join("");
   const inner = `
-    <div class="wg-head"><span class="wp-label">TODAY'S USAGE</span><span class="wg-total">${formatBytes(total)}</span></div>
+    <div class="wg-head"><span class="wp-label">TODAY'S USAGE</span><span class="wg-total">2.4 GB</span></div>
     <div class="wg-plot">${bars}</div>
     <div class="wg-axis">${axis}</div>`;
-  return widgetFrame("wg-preview", opts, inner);
+  return widgetFrame("wg-preview", inner);
 }
 
-/* Monthly widget: a GitHub-style grid of rounded squares with EXACTLY one block
-   per day of the month (28/29/30/31 — the count changes with the month). Flows
-   column-major in 7 rows like GitHub, no padding cells. Blue intensity encodes
-   usage; theme-aware; reflows on resize. */
-function heatmapWidget(opts = {}) {
-  const s = chartSeries("MONTH");
+/* Monthly Usage Widget (GitHub-style mock): exactly one square per day of the
+   month, column-major in 7 rows, seeded 20261110, empty for future days or a
+   15% random chance. */
+function heatmapWidget() {
   const now = new Date();
-  const days = s.values.length;
-  const levels = heatmapLevels(s.values.map((v) => v.total), now.getDate());
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const elapsed = now.getDate();
+  const rnd = seededRandom(20261110);
+  const values = [];
+  for (let d = 1; d <= days; d++) {
+    if (d > elapsed || rnd() < 0.15) {
+      values.push(0);
+    } else {
+      values.push((40 + Math.floor(rnd() * 620)) * 1024 * 1024);
+    }
+  }
+  const levels = heatmapLevels(values, elapsed);
   const cols = Math.ceil(days / 7);
   let cells = "";
   for (let d = 1; d <= days; d++) {
-    const v = s.values[d - 1];
-    cells += `<span class="hm-cell hm-l${levels[d - 1]}" title="${fmtDayMonth(s.dates[d - 1])} · ${formatBytes(v.total)}"></span>`;
+    cells += `<span class="hm-cell hm-l${levels[d - 1]}" title="${fmtDayMonth(new Date(now.getFullYear(), now.getMonth(), d))} · ${formatBytes(values[d - 1])}"></span>`;
   }
-  const inner = `<div class="hm-grid" data-cols="${cols}" data-days="${days}" style="--hm-cols:${cols}">${cells}</div>`;
-  return widgetFrame("hm-preview", opts, inner);
+  return widgetFrame("hm-preview", `<div class="hm-grid" data-cols="${cols}" style="--hm-cols:${cols}">${cells}</div>`);
 }
 
-function widgetPreview(w, opts = {}) {
-  if (w.kind === "daygraph") return dayGraphWidget(opts);
-  if (w.kind === "heatmap") return heatmapWidget(opts);
+/* Today's Data Widget (2x2 circular progress mock): dark gradient card, cyan
+   ring frozen at 65% sweep, hardcoded "2.4 GB" — exactly how the app's
+   WidgetsScreen renders it (the pinned widget itself draws a full cyan ring
+   with the live day total). */
+function todayDataWidget() {
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  const arc = 0.65 * c;
+  const inner = `
+    <span class="td-label">TODAY'S DATA</span>
+    <span class="td-ring">
+      <svg viewBox="0 0 90 90" aria-hidden="true">
+        <circle cx="45" cy="45" r="${r}" stroke="#1C2330" stroke-width="6" fill="none"/>
+        <circle cx="45" cy="45" r="${r}" stroke="#00DAF3" stroke-width="6" fill="none"
+          stroke-linecap="round" stroke-dasharray="${arc.toFixed(1)} ${c.toFixed(1)}"
+          transform="rotate(-90 45 45)"/>
+      </svg>
+      <span class="td-center"><span class="td-value">2.4</span><span class="td-unit">GB</span></span>
+    </span>`;
+  return widgetFrame("td-preview", inner);
+}
+
+function widgetPreview(w) {
+  if (w.kind === "daygraph") return dayGraphWidget();
+  if (w.kind === "heatmap") return heatmapWidget();
+  if (w.kind === "todaydata") return todayDataWidget();
   return "";
 }
 
-/* Keep the heatmap squares square and centered inside whatever size the widget
-   currently has (fixed default in the gallery, dragged size on the home screen). */
-function fitHeatmap(box) {
-  const grid = box.querySelector(".hm-grid");
-  if (!grid) return;
-  const cols = Number(grid.dataset.cols) || 5;
-  const rows = 7;
-  const gap = 4;
-  const pad = 24;
-  const w = box.clientWidth - pad;
-  const h = box.clientHeight - pad;
-  if (w <= 0 || h <= 0) return;
-  const cell = Math.max(6, Math.floor(Math.min((w - gap * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows)));
-  grid.style.setProperty("--hm-cell", cell + "px");
-  grid.style.setProperty("--hm-gap", gap + "px");
+/* Size the heatmap cells to fit the fixed 168px-tall gallery frame. */
+function fitHeatmaps() {
+  $$(".hm-preview").forEach((box) => {
+    const grid = box.querySelector(".hm-grid");
+    if (!grid) return;
+    const cols = Number(grid.dataset.cols) || 5;
+    const rows = 7, gap = 4;
+    const w = box.clientWidth - 24, h = box.clientHeight - 24;
+    if (w <= 0 || h <= 0) return;
+    const cell = Math.max(6, Math.floor(Math.min((w - gap * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows)));
+    grid.style.setProperty("--hm-cell", cell + "px");
+    grid.style.setProperty("--hm-gap", gap + "px");
+  });
 }
 
-let widgetResizeObserver = null;
-let hwPersistTimer = null;
-function initWidgetResize() {
-  if (widgetResizeObserver) { widgetResizeObserver.disconnect(); widgetResizeObserver = null; }
-  // Fit every heatmap (fixed gallery previews included) once.
-  $$(".hm-preview").forEach((box) => fitHeatmap(box));
-  // Only home-screen widgets are resizable; observe them to reflow + remember size.
-  const resizable = $$(".widget-resizable");
-  if (typeof ResizeObserver !== "undefined" && resizable.length) {
-    widgetResizeObserver = new ResizeObserver((entries) => {
-      entries.forEach((en) => {
-        fitHeatmap(en.target);
-        const hw = en.target.dataset.hw;
-        if (hw != null && state.homeWidgets[+hw]) {
-          state.homeWidgets[+hw].w = en.target.clientWidth;
-          state.homeWidgets[+hw].h = en.target.clientHeight;
-          clearTimeout(hwPersistTimer);
-          hwPersistTimer = setTimeout(persist, 400);
-        }
-      });
-    });
-    resizable.forEach((box) => widgetResizeObserver.observe(box));
-  }
+function widgetIntervalText(minutes) {
+  if (minutes <= 0) return "Manual Only / Disabled";
+  if (minutes === 60) return "1 Hour";
+  if (minutes % 60 === 0) return `${minutes / 60} Hours`;
+  return `${minutes} Minutes`;
 }
-
-/* Simulated launcher: widgets placed here are resizable (unlike the fixed
-   gallery previews). Sizes persist across re-renders and reloads. */
-function renderHomeScreenRoute() {
-  const items = state.homeWidgets.map((hw, idx) => {
-    const w = WIDGETS.find((x) => x.id === hw.id);
-    if (!w) return "";
-    return `<div class="hs-item">
-      ${widgetPreview(w, { resizable: true, hw: idx, w: hw.w, h: hw.h, removeIdx: idx })}
-      <div class="hs-name">${w.title}</div>
-    </div>`;
-  }).join("");
-  const empty = state.homeWidgets.length
-    ? ""
-    : `<div class="hs-empty">No widgets on the home screen yet.<br>Add them from the widget gallery, then resize them here.</div>`;
-  return `<div class="route-topbar">
-      ${iconBtn("arrowBack", "close-homescreen", { title: "Back to widgets" })}
-      <div class="title">Home screen</div>
-    </div>
-    <main class="screen hs-screen">
-      <div class="hs-hint">Drag a widget's bottom-right corner to resize it — it reflows live. Tap × to remove.</div>
-      <div class="hs-list">${items}${empty}</div>
-    </main>`;
-}
+const WIDGET_INTERVALS = [0, 15, 30, 60, 120, 360, 720, 1440];
+const WIDGET_INTERVAL_LABELS = WIDGET_INTERVALS.map(widgetIntervalText);
 
 function renderWidgetsRoute() {
-  const cards = WIDGETS.map((w) => {
-    const placed = state.homeWidgets.some((x) => x.id === w.id);
-    const btn = placed
-      ? `<button class="add-widget-btn added" data-action="open-homescreen" title="View on home screen">On home ✓</button>`
-      : `<button class="add-widget-btn" data-action="add-widget" data-id="${w.id}">Add</button>`;
-    return `<div class="widget-card">
+  const cards = WIDGETS.map((w) => `<div class="widget-card">
     <div class="widget-card-head">
       <div>
         <div class="wname">${w.title}</div>
         <div class="wsize">${w.size}</div>
       </div>
-      ${btn}
+      <button class="add-widget-btn" data-action="add-widget" data-id="${w.id}">${ico("add")}Add</button>
     </div>
     ${widgetPreview(w)}
-  </div>`;
-  }).join("");
+  </div>`).join("");
 
   return `<div class="route-topbar">
       ${iconBtn("arrowBack", "close-route", { title: "Navigate back" })}
       <div class="title">Homescreen widgets</div>
-      ${iconBtn("home", "open-homescreen", { title: "Preview home screen" })}
     </div>
     <main class="screen">
       <div class="stack">
-        <div class="section-label" style="padding-left:2px">WIDGET SETTINGS</div>
-        <div class="card r24" style="overflow:hidden">
+        <div class="section-label" style="padding-left:2px;color:var(--on-surface-variant);font-weight:800">WIDGET SETTINGS</div>
+        <div class="card r24 widget-settings-card" style="padding:3px 0">
           ${settingsRow({
             icon: "update", title: "Update Interval",
-            sub: "Frequency of background updates: 30 Minutes",
+            sub: `Frequency of background updates (when monitoring is disabled): ${widgetIntervalText(state.widgetInterval)}`,
             action: "dlg-widget-interval",
           })}
         </div>
-        <div class="section-label" style="padding-left:2px;color:var(--on-surface-variant)">AVAILABLE WIDGETS</div>
-        <div class="resize-note">Previews are shown at their default size. Tap <b>Add</b>, then open the <b>home screen</b> (⌂ top-right) to resize a widget — it reflows live and follows the light / dark theme.</div>
+        <div class="section-label" style="padding-left:2px;color:var(--on-surface-variant);font-weight:800">AVAILABLE WIDGETS</div>
+        <div class="resize-note">Previews are shown at their default size. Tap Add to pin a widget to your home screen.</div>
         ${cards}
       </div>
     </main>`;
@@ -973,7 +963,7 @@ function renderSystemRoute() {
 
 const PERMISSIONS = [
   { key: "usage", title: "Usage Access", desc: "Required to track data usage per application.", icon: "chart" },
-  { key: "notifications", title: "Notifications (optional)", desc: "Only for occasional alerts — never a permanent notification.", icon: "bell" },
+  { key: "notifications", title: "Notifications", desc: "Optional. Used only for occasional alerts — never a permanent notification.", icon: "bell" },
   { key: "battery", title: "Battery Optimization", desc: "Required to keep usage monitoring running in the background.", icon: "battery" },
 ];
 
@@ -1119,9 +1109,22 @@ const DIALOGS = {
     "Version 2.4.0 (42)\nAndroid 10+ · Kotlin · Jetpack Compose · Material 3\n\nPackage: com.godbeast.datamonitor\nLicensed under GPLv3."),
   "dlg-widget-interval": () => optionsDialog({
     title: "Select Update Interval",
-    options: [{ label: "Manual Only / Disabled" }, { label: "15 Minutes" }, { label: "30 Minutes" }, { label: "1 Hour" }, { label: "3 Hours" }, { label: "6 Hours" }],
-    selected: 2,
+    options: WIDGET_INTERVAL_LABELS.map((label) => ({ label })),
+    selected: Math.max(0, WIDGET_INTERVALS.indexOf(state.widgetInterval)),
     action: "pick-widget-interval",
+  }),
+  "dlg-live-refresh": () => optionsDialog({
+    title: "Select Live Refresh Interval",
+    options: [
+      { label: "Off (refresh on open)" },
+      { label: "Every 2 seconds" },
+      { label: "Every 3 seconds" },
+      { label: "Every 5 seconds" },
+      { label: "Every 10 seconds" },
+      { label: "Every 15 seconds" },
+    ],
+    selected: [0, 2, 3, 5, 10, 15].indexOf(state.liveRefreshSeconds),
+    action: "pick-live-refresh",
   }),
   "dlg-date": () => optionsDialog({
     title: "Select Date",
@@ -1156,7 +1159,6 @@ function render() {
   if (state.lastKey) state.scrollPos[state.lastKey] = scroller ? scroller.scrollTop : 0;
 
   renderBottomNav();
-  renderTopbar();
 
   $("#screen").innerHTML = screenHTML();
   $("#fabHost").innerHTML = "";
@@ -1194,13 +1196,11 @@ function renderOverlay() {
   if (!state.onboardingDone) {
     host.hidden = false;
     host.innerHTML = renderOnboarding();
-    $("#topbar").style.visibility = "hidden";
     $("#bottomnav").style.visibility = "hidden";
     $("#screen").style.visibility = "hidden";
     return;
   }
 
-  $("#topbar").style.visibility = "visible";
   $("#bottomnav").style.visibility = "visible";
   $("#screen").style.visibility = "visible";
 
@@ -1212,13 +1212,11 @@ function renderOverlay() {
 
   host.hidden = false;
   host.innerHTML = state.route === "widgets" ? renderWidgetsRoute()
-    : state.route === "homescreen" ? renderHomeScreenRoute()
     : state.route === "system" ? renderSystemRoute() : "";
 
-  if (state.route === "widgets" || state.route === "homescreen") initWidgetResize();
+  if (state.route === "widgets") requestAnimationFrame(() => fitHeatmaps());
 
   if (state.route === "system") {
-    $("#topbar").style.visibility = "hidden";
     $("#bottomnav").style.visibility = "hidden";
   }
 }
@@ -1228,7 +1226,8 @@ function renderOverlay() {
 function persist() {
   try {
     localStorage.setItem("bytemonitor.preview.onboarding", state.onboardingDone ? "1" : "0");
-    localStorage.setItem("bytemonitor.preview.homeWidgets", JSON.stringify(state.homeWidgets));
+    localStorage.setItem("bytemonitor.preview.widgetInterval", String(state.widgetInterval));
+    localStorage.setItem("bytemonitor.preview.liveRefresh", String(state.liveRefreshSeconds));
   } catch (e) { /* ignore */ }
 }
 
@@ -1414,7 +1413,7 @@ function handleAction(action, el) {
 
     /* settings dialogs */
     case "dlg-theme": case "dlg-accent":
-    case "dlg-traffic":
+    case "dlg-live-refresh":
     case "dlg-version": case "dlg-widget-interval":
       DIALOGS[action]();
       break;
@@ -1431,8 +1430,18 @@ function handleAction(action, el) {
       closeDialog();
       render();
       break;
+    case "pick-live-refresh":
+      closeDialog();
+      state.liveRefreshSeconds = [0, 2, 3, 5, 10, 15][Number(el.dataset.index)] ?? 3;
+      persist();
+      scheduleLiveTick();
+      render();
+      break;
     case "pick-widget-interval":
       closeDialog();
+      state.widgetInterval = WIDGET_INTERVALS[Number(el.dataset.index)] ?? 30;
+      persist();
+      render();
       toast("Widget update interval updated");
       break;
     case "close-dialog":
@@ -1454,35 +1463,10 @@ function handleAction(action, el) {
       state.route = null;
       render();
       break;
-    case "add-widget": {
-      const id = el.dataset.id;
-      const w = WIDGETS.find((x) => x.id === id);
-      if (!w) break;
-      if (!state.homeWidgets.some((x) => x.id === id)) {
-        state.homeWidgets.push({ id, w: w.defW, h: w.defH });
-        persist();
-      }
-      toast("Added to home screen", "View", () => { state.route = "homescreen"; render(); });
-      render();
+    case "add-widget":
+      // Mirrors the app's pinWidget(): hand the widget to the launcher.
+      toast("Widget pinned to your home screen");
       break;
-    }
-    case "open-homescreen":
-      state.route = "homescreen";
-      render();
-      break;
-    case "close-homescreen":
-      state.route = "widgets";
-      render();
-      break;
-    case "remove-homewidget": {
-      const idx = Number(el.dataset.idx);
-      if (!Number.isNaN(idx)) {
-        state.homeWidgets.splice(idx, 1);
-        persist();
-        render();
-      }
-      break;
-    }
 
     case "toast-action":
       if (state.toastAction) state.toastAction();
@@ -1570,19 +1554,6 @@ $("#scrim").addEventListener("click", closeDialog);
   scroller.addEventListener("touchend", up);
 })();
 
-$("#chromeTheme").addEventListener("click", () => {
-  state.themeMode = resolvedTheme() === "dark" ? "light" : "dark";
-  render();
-});
-
-$("#chromeRestart").addEventListener("click", () => {
-  state.onboardingDone = false;
-  state.permissions = { usage: false, notifications: false, battery: false };
-  persist();
-  state.tab = "home";
-  render();
-});
-
 /* ---------------- live refresh demo ---------------- */
 /* Mirrors the app's foreground LiveRefreshEffect: every few seconds a little
    traffic lands in the current bucket and the dashboard updates IN PLACE — the
@@ -1590,7 +1561,6 @@ $("#chromeRestart").addEventListener("click", () => {
    There is deliberately NO visible live indicator: the header keeps only the
    period + network (Both / Mobile / Wi-Fi) chips, exactly as before.
    Disabled under jsdom so the structural smoke tests stay deterministic. */
-const LIVE_INTERVAL_MS = 2500;
 const IS_JSDOM = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
 
 function liveTick() {
@@ -1718,26 +1688,33 @@ function maybePlayChartEntrance() {
   }
 }
 
+function scheduleLiveTick() {
+  if (IS_JSDOM) return;
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  if (state.liveRefreshSeconds > 0) {
+    liveTimer = setInterval(liveTick, state.liveRefreshSeconds * 1000);
+  }
+}
+let liveTimer = null;
+
 /* boot */
 (function boot() {
   try {
     if (localStorage.getItem("bytemonitor.preview.onboarding") === "1") state.onboardingDone = true;
-    const hw = JSON.parse(localStorage.getItem("bytemonitor.preview.homeWidgets") || "[]");
-    if (Array.isArray(hw)) state.homeWidgets = hw.filter((x) => WIDGETS.some((w) => w.id === x.id));
+    const lr = Number(localStorage.getItem("bytemonitor.preview.liveRefresh"));
+    if (Number.isFinite(lr) && [0, 2, 3, 5, 10, 15].includes(lr)) state.liveRefreshSeconds = lr;
+    const wi = Number(localStorage.getItem("bytemonitor.preview.widgetInterval"));
+    if (Number.isFinite(wi) && [0, 15, 30, 60, 120, 360, 720, 1440].includes(wi)) state.widgetInterval = wi;
   } catch (e) { /* ignore */ }
-
-  $("#chromeThemeIco").innerHTML = ico("sun");
-  $("#chromeRestartIco").innerHTML = ico("refresh");
-  $("#chromeGitIco").innerHTML = ico("github");
 
   THEME_MEDIA.addEventListener?.("change", () => {
     if (state.themeMode === "system") render();
   });
 
+  window.addEventListener("resize", () => { if (state.route === "widgets") fitHeatmaps(); });
+
   render();
 
-  // Start the foreground live-refresh demo (skipped under the jsdom test harness).
-  if (!IS_JSDOM) {
-    setInterval(liveTick, LIVE_INTERVAL_MS);
-  }
+  // Start the foreground live-refresh demo honoring the app's setting.
+  scheduleLiveTick();
 })();

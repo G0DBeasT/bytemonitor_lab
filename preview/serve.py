@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 PREVIEW_ROOT = Path(__file__).resolve().parent
-PREVIEW_BUILD = "20261110-01"
+PREVIEW_BUILD = "20261110-03"
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
