@@ -20,6 +20,7 @@ object UsageArchive {
 
     private const val META_TOTALS_BACKFILL = "totals_backfill_done"
     private const val META_TOTALS_BACKFILL_V2 = "totals_backfill_v2"
+    private const val META_TOTALS_BACKFILL_V3 = "totals_backfill_v3"
     private const val RECENT_TOTAL_DAYS = 3L
     private const val CLOSED_WINDOW_CACHE_SIZE = 12
 
@@ -168,8 +169,10 @@ object UsageArchive {
 
         val first = usageDayOf(startMillis, resetHour, resetMinute)
         val last = usageDayOf(endMillis, resetHour, resetMinute)
-        if (startMillis != dayStart(first, resetHour, resetMinute)) return null
-        if (endMillis < dayStart(last.plusDays(1), resetHour, resetMinute) - 1) return null
+        val expectedStart = dayStart(first, resetHour, resetMinute)
+        val expectedEnd = dayStart(last.plusDays(1), resetHour, resetMinute) - 1
+        if (Math.abs(startMillis - expectedStart) > 1000L) return null
+        if (endMillis < expectedEnd - 1000L) return null
 
         val rows = UsageHistoryDb.get(context).read(first.toEpochDay(), last.toEpochDay())
         if (rows.isEmpty()) return null
@@ -212,10 +215,15 @@ object UsageArchive {
         if (startMillis < liveStart) {
             val closedEnd = minOf(endMillis, liveStart - 1)
             if (closedEnd >= startMillis) {
-                closedAppSlices(
+                val slices = closedAppSlices(
                     context, startMillis, closedEnd, resetHour, resetMinute
-                )?.forEach { slice ->
-                    merge(slice.uid, longArrayOf(slice.cellularRx, slice.cellularTx, slice.wifiRx, slice.wifiTx))
+                )
+                if (!slices.isNullOrEmpty()) {
+                    slices.forEach { slice ->
+                        merge(slice.uid, longArrayOf(slice.cellularRx, slice.cellularTx, slice.wifiRx, slice.wifiTx))
+                    }
+                } else {
+                    liveCollector(startMillis, closedEnd).forEach { (uid, values) -> merge(uid, values) }
                 }
             }
         }
@@ -255,34 +263,47 @@ object UsageArchive {
         var succeeded = true
 
         val transports = arrayOf(NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_WIFI)
-        for (slot in transports.indices) {
-            val allDays = HashMap<Long, LongArray>()   // device-wide buckets
-            val uidDays = HashMap<Long, LongArray>()   // per-UID buckets, summed
-            var stats: NetworkStats? = null
-            try {
-                stats = manager.querySummary(transports[slot], null, from, to)
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    val target = if (bucket.uid == UID_ALL_TOTALS) allDays else uidDays
-                    walkOverlap(bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpochDay)
-                        .forEach { (day, fraction) ->
-                            val entry = target.getOrPut(day) { LongArray(2) }
-                            entry[0] += (bucket.rxBytes * fraction).toLong()
-                            entry[1] += (bucket.txBytes * fraction).toLong()
+        var curDay = usageDayOf(from, resetHour, resetMinute)
+        val endDay = usageDayOf(to, resetHour, resetMinute)
+
+        while (!curDay.isAfter(endDay)) {
+            val epoch = curDay.toEpochDay()
+            if (epoch >= todayEpochDay) break
+            val d0 = maxOf(from, dayStart(curDay, resetHour, resetMinute))
+            val d1 = minOf(to, dayStart(curDay.plusDays(1), resetHour, resetMinute))
+
+            if (d1 > d0) {
+                for (slot in transports.indices) {
+                    val allDays = HashMap<Long, LongArray>()   // device-wide buckets
+                    val uidDays = HashMap<Long, LongArray>()   // per-UID buckets, summed
+                    var stats: NetworkStats? = null
+                    try {
+                        stats = manager.querySummary(transports[slot], null, d0, d1)
+                        val bucket = NetworkStats.Bucket()
+                        while (stats.hasNextBucket()) {
+                            stats.getNextBucket(bucket)
+                            val target = if (bucket.uid == UID_ALL_TOTALS) allDays else uidDays
+                            walkOverlap(bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpochDay)
+                                .forEach { (day, fraction) ->
+                                    val entry = target.getOrPut(day) { LongArray(2) }
+                                    entry[0] += (bucket.rxBytes * fraction).toLong()
+                                    entry[1] += (bucket.txBytes * fraction).toLong()
+                                }
                         }
+                    } catch (_: Exception) {
+                        succeeded = false
+                    } finally {
+                        try { stats?.close() } catch (_: Exception) {}
+                    }
+                    val source = if (allDays.isNotEmpty()) allDays else uidDays
+                    source.forEach { (day, v) ->
+                        val entry = acc.getOrPut(day) { LongArray(4) }
+                        entry[slot * 2] += v[0]
+                        entry[slot * 2 + 1] += v[1]
+                    }
                 }
-            } catch (_: Exception) {
-                succeeded = false
-            } finally {
-                try { stats?.close() } catch (_: Exception) {}
             }
-            val source = if (allDays.isNotEmpty()) allDays else uidDays
-            source.forEach { (day, v) ->
-                val entry = acc.getOrPut(day) { LongArray(4) }
-                entry[slot * 2] += v[0]
-                entry[slot * 2 + 1] += v[1]
-            }
+            curDay = curDay.plusDays(1)
         }
         return succeeded
     }
@@ -311,16 +332,18 @@ object UsageArchive {
         val todayEpoch = today.toEpochDay()
         var succeeded = true
 
-        if (fullBackfill && db.meta(META_TOTALS_BACKFILL_V2) != 1L) {
+        if (fullBackfill && (db.meta(META_TOTALS_BACKFILL_V3) != 1L || db.bounds() == null)) {
             // One-time repair: drop rows that only the broken attribution could
             // have produced (all-time aggregates filed as pre-2021 days), then
             // re-backfill from the OS's own remaining buckets.
             db.deleteTotalsBefore(minimumValidDay())
             val acc = HashMap<Long, LongArray>()
-            if (collectTotals(context, acc, 0L, now, resetHour, resetMinute, todayEpoch)) {
+            val from = dayStart(today.minusDays(150), resetHour, resetMinute)
+            if (collectTotals(context, acc, from, now, resetHour, resetMinute, todayEpoch)) {
                 if (acc.isNotEmpty()) {
                     db.upsertAll(acc.entries.map { (day, v) -> DayUsage(day, v[0], v[1], v[2], v[3]) })
                 }
+                db.setMeta(META_TOTALS_BACKFILL_V3, 1L)
                 db.setMeta(META_TOTALS_BACKFILL_V2, 1L)
                 db.setMeta(META_TOTALS_BACKFILL, 1L)
             } else {

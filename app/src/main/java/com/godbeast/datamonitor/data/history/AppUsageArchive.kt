@@ -107,6 +107,7 @@ object AppUsageArchive {
     private const val TICK_CHECK_INTERVAL_MS = 15_000L
     private const val META_APP_DAY_BACKFILL = "app_day_backfill_done"
     private const val META_APP_DAY_BACKFILL_V2 = "app_day_backfill_v2"
+    private const val META_APP_DAY_BACKFILL_V3 = "app_day_backfill_v3"
     private const val META_LAST_ROLLUP_DAY = "last_rollup_day"
 
     private val recorderMutex = Mutex()
@@ -246,7 +247,7 @@ object AppUsageArchive {
         withContext(Dispatchers.IO) {
             if (!PermissionHelper.hasUsageAccess(context)) return@withContext true
             val db = UsageHistoryDb.get(context)
-            if (db.meta(META_APP_DAY_BACKFILL_V2) == 1L) return@withContext true
+            if (db.meta(META_APP_DAY_BACKFILL_V3) == 1L) return@withContext true
 
             val repository = UserPreferencesRepository(context)
             val resetHour = repository.resetTimeHour.first()
@@ -264,46 +265,70 @@ object AppUsageArchive {
 
             val days = HashMap<Long, HashMap<Int, LongArray>>()
             var succeeded = true
+            val seenUids = HashSet<Int>()
 
-            fun collect(transport: Int, slot: Int) {
-                var stats: NetworkStats? = null
-                try {
-                    stats = manager.querySummary(transport, null, 0L, now)
-                    val bucket = NetworkStats.Bucket()
-                    while (stats.hasNextBucket()) {
-                        stats.getNextBucket(bucket)
-                        if (bucket.uid == UID_ALL) continue
-                        if (bucket.endTimeStamp - bucket.startTimeStamp <= 0L) continue
-                        UsageArchive.walkOverlap(
-                            bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpoch
-                        ).forEach { (day, fraction) ->
-                            val entry = days.getOrPut(day) { HashMap() }
-                                .getOrPut(bucket.uid) { LongArray(4) }
-                            entry[slot * 2] += (bucket.rxBytes * fraction).toLong()
-                            entry[slot * 2 + 1] += (bucket.txBytes * fraction).toLong()
+            val backfillDays = 150L
+            val transports = arrayOf(
+                NetworkCapabilities.TRANSPORT_CELLULAR to 0,
+                NetworkCapabilities.TRANSPORT_WIFI to 1
+            )
+
+            for (back in 1L..backfillDays) {
+                val day = today.minusDays(back)
+                val epochDay = day.toEpochDay()
+                if (db.hasAppDaysFor(epochDay)) continue
+
+                val d0 = UsageArchive.dayStart(day, resetHour, resetMinute)
+                val d1 = UsageArchive.dayStart(day.plusDays(1), resetHour, resetMinute)
+
+                for ((transport, slot) in transports) {
+                    var stats: NetworkStats? = null
+                    try {
+                        stats = manager.querySummary(transport, null, d0, d1)
+                        val bucket = NetworkStats.Bucket()
+                        while (stats.hasNextBucket()) {
+                            stats.getNextBucket(bucket)
+                            if (bucket.uid == UID_ALL) continue
+                            if (bucket.endTimeStamp - bucket.startTimeStamp <= 0L) continue
+                            UsageArchive.walkOverlap(
+                                bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpoch
+                            ).forEach { (d, fraction) ->
+                                val entry = days.getOrPut(d) { HashMap() }
+                                    .getOrPut(bucket.uid) { LongArray(4) }
+                                entry[slot * 2] += (bucket.rxBytes * fraction).toLong()
+                                entry[slot * 2 + 1] += (bucket.txBytes * fraction).toLong()
+                            }
+                        }
+                    } catch (_: Exception) {
+                        succeeded = false
+                    } finally {
+                        try { stats?.close() } catch (_: Exception) {}
+                    }
+                }
+
+                if (days.size >= 10) {
+                    days.forEach { (ep, perUid) ->
+                        if (!db.hasAppDaysFor(ep)) {
+                            db.upsertAppDays(perUid.map { (uid, v) -> AppDayRow(ep, uid, v[0], v[1], v[2], v[3]) })
+                            seenUids.addAll(perUid.keys)
                         }
                     }
-                } catch (_: Exception) {
-                    succeeded = false
-                } finally {
-                    try { stats?.close() } catch (_: Exception) {}
+                    days.clear()
                 }
             }
 
-            collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
-            collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
-            if (!succeeded) return@withContext false
-
-            val seenUids = HashSet<Int>()
-            days.forEach { (epochDay, perUid) ->
-                if (db.hasAppDaysFor(epochDay) || db.hourMask(epochDay) == FULL_DAY_MASK) return@forEach
-                db.upsertAppDays(perUid.map { (uid, v) -> AppDayRow(epochDay, uid, v[0], v[1], v[2], v[3]) })
-                seenUids.addAll(perUid.keys)
+            days.forEach { (ep, perUid) ->
+                if (!db.hasAppDaysFor(ep)) {
+                    db.upsertAppDays(perUid.map { (uid, v) -> AppDayRow(ep, uid, v[0], v[1], v[2], v[3]) })
+                    seenUids.addAll(perUid.keys)
+                }
             }
+
             seenUids.forEach { rememberUid(context, db, it) }
+            db.setMeta(META_APP_DAY_BACKFILL_V3, 1L)
             db.setMeta(META_APP_DAY_BACKFILL_V2, 1L)
             db.setMeta(META_APP_DAY_BACKFILL, 1L)
-            true
+            succeeded
         }
     }
 

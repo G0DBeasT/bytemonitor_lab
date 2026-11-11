@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.AppIdentity
 import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.DayUsage
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.R
@@ -1039,10 +1040,19 @@ class HomeViewModel(
             bucketCache[key]?.let { return it }
         }
         val archived = archiveBucketSplit(start, end, unit, resetHour, resetMinute)
-        val value = archived ?: LongArray(4)
-        if (archived != null) {
-            synchronized(bucketCache) { bucketCache[key] = value }
+        val value = if (archived != null && (archived[0] + archived[1] + archived[2] + archived[3] > 0L)) {
+            archived
+        } else {
+            val cellular = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
+            val wifi = getUsageSplit(manager, NetworkCapabilities.TRANSPORT_WIFI, start, end)
+            val split = longArrayOf(cellular[0], cellular[1], wifi[0], wifi[1])
+            if (split[0] + split[1] + split[2] + split[3] > 0L && unit == BucketUnit.DAILY) {
+                val epochDay = UsageArchive.usageDayOf(start, resetHour, resetMinute).toEpochDay()
+                UsageHistoryDb.get(applicationContext).upsert(DayUsage(epochDay, split[0], split[1], split[2], split[3]))
+            }
+            split
         }
+        synchronized(bucketCache) { bucketCache[key] = value }
         return value
     }
 

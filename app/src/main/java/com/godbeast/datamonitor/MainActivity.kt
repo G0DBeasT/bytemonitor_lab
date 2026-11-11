@@ -21,6 +21,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.receiver.UsageHistoryScheduler
 import com.godbeast.datamonitor.receiver.WidgetUpdateScheduler
 import com.godbeast.datamonitor.utils.NotificationCleanup
@@ -268,6 +270,12 @@ class MainActivity : ComponentActivity() {
                                 WidgetUpdateScheduler.schedule(applicationContext, widgetUpdateInterval)
                                 UsageHistoryScheduler.schedule(applicationContext)
                                 UsageHistoryScheduler.bootstrap(applicationContext)
+                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                    val resetHour = repository.resetTimeHour.first()
+                                    val resetMinute = repository.resetTimeMinute.first()
+                                    UsageArchive.backfillTotals(applicationContext, resetHour, resetMinute)
+                                    AppUsageArchive.backfillAppDays(applicationContext)
+                                }
                             }
                         }
 
