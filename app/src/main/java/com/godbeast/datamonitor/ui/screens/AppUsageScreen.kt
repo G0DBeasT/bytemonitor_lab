@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -1043,6 +1046,57 @@ fun AppUsageItem(
                             .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                     )
+                } else if (appUsage.packageName == "tethering" || appUsage.packageName.startsWith("tethering") ||
+                    appUsage.appName.lowercase().contains("tethering") || appUsage.appName.lowercase().contains("hotspot")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF00897B)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WifiTethering,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else if (appUsage.packageName == "removed_apps" || appUsage.packageName.startsWith("removed") ||
+                    appUsage.appName.lowercase().contains("removed")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF78909C)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else if (appUsage.isSystemGroup || appUsage.packageName == "system_group" ||
+                    appUsage.packageName.startsWith("android.system") || appUsage.packageName.startsWith("sys_")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF43A047)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 } else {
                     val badgeColor = getAppBadgeColor(appUsage.appName)
                     Box(

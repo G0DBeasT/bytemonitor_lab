@@ -128,18 +128,24 @@ const APPS = [
     total: 22.3 * MB, down: 18.4 * MB, up: 3.9 * MB, wifi: 18.1 * MB, mobile: 4.2 * MB,
   },
   {
-    name: "System apps", initial: "S", color: "#5F6368",
-    total: 61.2 * MB, down: 48.7 * MB, up: 12.5 * MB, wifi: 44.6 * MB, mobile: 16.6 * MB,
+    name: "Tethering & Hotspot", initial: "T", color: "#00897B",
+    total: 14.2 * MB, down: 12.1 * MB, up: 2.1 * MB, wifi: 0, mobile: 14.2 * MB,
+  },
+  {
+    name: "Removed apps", initial: "R", color: "#78909C",
+    total: 3.1 * MB, down: 2.4 * MB, up: 0.7 * MB, wifi: 2.8 * MB, mobile: 0.3 * MB,
+  },
+  {
+    name: "System apps", initial: "S", color: "#43A047",
+    total: 38.9 * MB, down: 30.0 * MB, up: 8.9 * MB, wifi: 30.6 * MB, mobile: 8.3 * MB,
     isSystemGroup: true,
   },
 ];
 
 const SYSTEM_APPS = [
   { name: "Android System", initial: "A", color: "#3DDC84", total: 24.6 * MB, down: 19.8 * MB, up: 4.8 * MB, wifi: 18.1 * MB, mobile: 6.5 * MB },
-  { name: "Tethering & Hotspot", initial: "T", color: "#8AB4F8", total: 14.2 * MB, down: 12.1 * MB, up: 2.1 * MB, wifi: 0, mobile: 14.2 * MB },
   { name: "Media Service", initial: "M", color: "#C58AF9", total: 8.9 * MB, down: 7.4 * MB, up: 1.5 * MB, wifi: 7.6 * MB, mobile: 1.3 * MB },
   { name: "DNS Resolver", initial: "D", color: "#FDD663", total: 5.4 * MB, down: 2.8 * MB, up: 2.6 * MB, wifi: 4.9 * MB, mobile: 0.5 * MB },
-  { name: "Removed apps", initial: "R", color: "#9AA0A6", total: 3.1 * MB, down: 2.4 * MB, up: 0.7 * MB, wifi: 2.8 * MB, mobile: 0.3 * MB },
 ];
 
 /* ---------- Widget gallery ---------- */
