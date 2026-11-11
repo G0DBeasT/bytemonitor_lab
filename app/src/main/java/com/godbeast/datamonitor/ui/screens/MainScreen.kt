@@ -469,6 +469,11 @@ fun MainScreen(
                                         appUsageViewModel.loadAppUsageForDate(date.timeInMillis)
                                     }
                                 },
+                                onViewSystemApps = {
+                                    navigateTo(Destination.Usage) {
+                                        appUsageViewModel.isViewingSystemApps = true
+                                    }
+                                },
                                 modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(homeScrollBehavior.nestedScrollConnection)
                             )
                         }

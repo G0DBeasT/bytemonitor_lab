@@ -131,8 +131,8 @@ does; it is not a bug in the preview.
   - **App breakdown**: follows the chart — the whole period by default, or
     the exact bucket you tap on a bar (tap again to clear).
 - **Usage** — the summary card is titled **Total Usage** and carries the
-  **period** (Daily / Monthly / Custom) and **network** (Both / Mobile Only /
-  Wi-Fi Only) chips permanently at its top, with the date navigation right
+  **period** (Daily / Monthly / Custom) and **network** (Both / Mobile /
+  Wi-Fi) chips permanently at its top, with the date navigation right
   below. Step through dates, expand an app row, or open *System apps*. When a
   window has no usage, the screen shows *No usage data found for the selected
   filter.* exactly like the app.

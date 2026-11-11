@@ -168,10 +168,10 @@ const ACCENTS = [
 /* ---------- Chart periods (mirrors ui/components/WeekChart.kt -> ChartRange) ---------- */
 
 const CHART_RANGES = [
-  { id: "TODAY", label: "Today" },
-  { id: "WEEK", label: "Week" },
-  { id: "MONTH", label: "Month" },
-  { id: "YEAR", label: "Year" },
+  { id: "TODAY", label: "Daily" },
+  { id: "WEEK", label: "Weekly" },
+  { id: "MONTH", label: "Monthly" },
+  { id: "YEAR", label: "Yearly" },
   { id: "CUSTOM", label: "Custom" },
 ];
 
@@ -194,8 +194,8 @@ const USAGE_TIME_FILTERS = [
 
 const USAGE_NETWORK_FILTERS = [
   { id: "all", label: "Both" },
-  { id: "mobile", label: "Mobile Only" },
-  { id: "wifi", label: "Wi-Fi Only" },
+  { id: "mobile", label: "Mobile" },
+  { id: "wifi", label: "Wi-Fi" },
 ];
 
 function dayStart(date) {

@@ -31,10 +31,10 @@
 
     <!-- Home chart period selector -->
     <string name="label_chart_activity">Network Activity</string>
-    <string name="chart_range_today">Today</string>
-    <string name="chart_range_week">Week</string>
-    <string name="chart_range_month">Month</string>
-    <string name="chart_range_year">Year</string>
+    <string name="chart_range_today">Daily</string>
+    <string name="chart_range_week">Weekly</string>
+    <string name="chart_range_month">Monthly</string>
+    <string name="chart_range_year">Yearly</string>
     <string name="chart_range_custom">Custom</string>
     <string name="chart_custom_range">Custom Date Range</string>
     <string name="cd_chart_range">Change chart period</string>
@@ -50,8 +50,8 @@
     <string name="filter_monthly">Monthly</string>
     <string name="filter_custom">Custom</string>
     <string name="filter_both">Both</string>
-    <string name="filter_mobile_only">Mobile Only</string>
-    <string name="filter_wifi_only">Wi-Fi Only</string>
+    <string name="filter_mobile_only">Mobile</string>
+    <string name="filter_wifi_only">Wi-Fi</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Cancel</string>
     <string name="btn_delete">Delete</string>

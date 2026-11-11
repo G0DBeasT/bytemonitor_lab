@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,12 +31,13 @@ import com.godbeast.datamonitor.ui.components.AppIcons
 import com.godbeast.datamonitor.ui.components.ChartNetworkSelector
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartRangeSelector
+import com.godbeast.datamonitor.ui.components.ChartType
 import com.godbeast.datamonitor.ui.components.UsageBarChart
 import com.godbeast.datamonitor.ui.components.UsageSemiGauge
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.shimmer
-import com.godbeast.datamonitor.ui.viewmodels.HomeAppUsage
+import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.utils.SizeFormatter
 import java.util.Calendar
@@ -56,6 +58,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
     onNavigateToUsage: (Calendar, Offset?) -> Unit = { _, _ -> },
+    onViewSystemApps: () -> Unit = {},
 ) {
     val selectedChartType by viewModel.selectedChartType
 
@@ -99,6 +102,32 @@ fun HomeScreen(
         if (currentHasAccess) {
             viewModel.updateTotalUsage()
         }
+    }
+
+    val displayApps = remember(viewModel.homeApps, selectedChartType) {
+        viewModel.homeApps.asSequence().filter { app ->
+            when (selectedChartType) {
+                ChartType.MOBILE -> app.cellUsage > 0
+                ChartType.WIFI -> app.wifiUsage > 0
+                else -> app.totalUsage > 0
+            }
+        }.sortedByDescending { app ->
+            when (selectedChartType) {
+                ChartType.MOBILE -> app.cellUsage
+                ChartType.WIFI -> app.wifiUsage
+                else -> app.totalUsage
+            }
+        }.toList()
+    }
+
+    val maxUsageBytes = remember(displayApps, selectedChartType) {
+        displayApps.firstOrNull()?.let { app ->
+            when (selectedChartType) {
+                ChartType.MOBILE -> app.cellUsage
+                ChartType.WIFI -> app.wifiUsage
+                else -> app.totalUsage
+            }
+        }?.coerceAtLeast(1L) ?: 1L
     }
 
     LazyColumn(
@@ -331,54 +360,70 @@ fun HomeScreen(
 
         /* ---- app breakdown for the selected period or bar ---- */
         if (viewModel.homeApps.isNotEmpty()) {
-            item {
-                StaggeredEntrance(index = 2) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.chart_apps_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = viewModel.homeAppsScope,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+            item(key = "apps_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.chart_apps_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = viewModel.homeAppsScope,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
 
-                            val maxApp = viewModel.homeApps.maxOf { it.totalBytes }.coerceAtLeast(1L)
-                            viewModel.homeApps.forEachIndexed { index, app ->
-                                HomeAppRow(app = app, maxBytes = maxApp)
-                                if (index < viewModel.homeApps.lastIndex) {
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                                        modifier = Modifier.padding(vertical = 1.dp)
-                                    )
+            if (displayApps.isEmpty()) {
+                item(key = "no_apps_data") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.msg_no_usage_data),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = displayApps,
+                    key = { _, it -> it.packageName }
+                ) { index, appUsage ->
+                    val displayUsage = when (selectedChartType) {
+                        ChartType.MOBILE -> appUsage.cellUsage
+                        ChartType.WIFI -> appUsage.wifiUsage
+                        else -> appUsage.totalUsage
+                    }
+
+                    StaggeredEntrance(index = index + 2) {
+                        AppUsageItem(
+                            appUsage = appUsage,
+                            displayUsage = displayUsage,
+                            maxUsageBytes = maxUsageBytes,
+                            onClick = {
+                                if (appUsage.isSystemGroup) {
+                                    onViewSystemApps()
                                 }
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -576,111 +621,6 @@ fun getAppBadgeColor(appName: String): Color {
                 Color(0xFF009688)
             )
             palette[kotlin.math.abs(appName.hashCode()) % palette.size]
-        }
-    }
-}
-
-/** Compact app row used by the Home breakdown card. */
-@Composable
-private fun HomeAppRow(app: HomeAppUsage, maxBytes: Long) {
-    val share = (app.totalBytes.toFloat() / maxBytes.toFloat()).coerceIn(0.04f, 1f)
-    val mobileFraction = if (app.totalBytes > 0) {
-        app.mobileBytes.toFloat() / app.totalBytes.toFloat()
-    } else 0f
-    val wifiFraction = (1f - mobileFraction).coerceAtLeast(0f)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (app.icon != null) {
-            Image(
-                bitmap = app.icon,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(8.dp))
-            )
-        } else {
-            val badgeColor = getAppBadgeColor(app.appName)
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(badgeColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = app.appName.take(1).uppercase(),
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                    fontWeight = FontWeight.Black,
-                    color = badgeColor
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(9.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = app.appName,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Text(
-                    text = SizeFormatter.format(app.totalBytes),
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(share)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    val wifiWeight = wifiFraction.coerceIn(0.01f, 1f)
-                    val mobileWeight = mobileFraction.coerceIn(0.01f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .weight(wifiWeight)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(MaterialTheme.colorScheme.secondary)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(mobileWeight)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
-            }
         }
     }
 }

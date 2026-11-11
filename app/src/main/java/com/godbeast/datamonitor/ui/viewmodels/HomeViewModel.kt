@@ -19,12 +19,14 @@ import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.AppIdentity
 import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.AppUsageResolver
 import com.godbeast.datamonitor.data.history.DayUsage
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
+import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
@@ -130,7 +132,7 @@ class HomeViewModel(
         private set
 
     // App breakdown that follows the selected period / bar.
-    var homeApps by mutableStateOf<List<HomeAppUsage>>(emptyList())
+    var homeApps by mutableStateOf<List<AppUsageInfo>>(emptyList())
         private set
     var homeAppsScope by mutableStateOf("")
         private set
@@ -256,8 +258,6 @@ class HomeViewModel(
     // live bucket on each refresh. This keeps a multi-second cadence cheap.
     private val bucketCache = HashMap<String, LongArray>()
     private var bucketCachePeriodKey = ""
-    // App icons are expensive to rasterize; cache them across refreshes.
-    private val homeIconCache = HashMap<String, ImageBitmap?>()
 
     // Refresh all usage statistics for the UI (full update, shows loading state).
     fun updateTotalUsage() {
@@ -375,17 +375,18 @@ class HomeViewModel(
             val appEnd = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd
             // A window that ends before "now" is historical and never changes, so a
             // live tick keeps the already-loaded list instead of re-querying it.
-            val apps = if (isLive && appEnd < currentTime) {
+            // UsageArchive.appSlicesForWindow queries historical archives merged with live stats.
+            val apps = if (isLive && appEnd < currentTime && homeApps.isNotEmpty()) {
                 homeApps
             } else {
-                loadHomeApps(
-                    manager = networkStatsManager,
-                    start = appStart,
-                    end = appEnd,
-                    metric = metric,
+                val result = AppUsageResolver.resolveAppUsageList(
+                    context = applicationContext,
+                    startTime = appStart,
+                    endTime = appEnd,
                     resetHour = resetHour,
                     resetMinute = resetMinute
                 )
+                result.userList
             }
 
             withContext(Dispatchers.Main) {
@@ -892,127 +893,6 @@ class HomeViewModel(
             downBytes = downBytes,
             upBytes = upBytes
         )
-    }
-
-    // --- App breakdown for the selected period / bar ---
-
-    private fun loadHomeApps(
-        manager: NetworkStatsManager,
-        start: Long,
-        end: Long,
-        metric: ChartType,
-        resetHour: Int,
-        resetMinute: Int
-    ): List<HomeAppUsage> {
-        if (end <= start || end <= 0L) return emptyList()
-
-        val slices = UsageArchive.appSlicesForWindow(
-            applicationContext, start, end, resetHour, resetMinute
-        ) { liveStart, liveEnd -> collectLivePerUid(manager, liveStart, liveEnd) }
-        if (slices.isEmpty()) return emptyList()
-
-        val packageManager = applicationContext.packageManager
-        val knownApps = UsageHistoryDb.get(applicationContext).knownApps()
-        val rows = mutableListOf<HomeAppUsage>()
-
-        slices.forEach { slice ->
-            val wifiTotal = slice.wifi
-            val mobileTotal = slice.cellular
-            val total = when (metric) {
-                ChartType.COMBINED -> wifiTotal + mobileTotal
-                ChartType.WIFI -> wifiTotal
-                ChartType.MOBILE -> mobileTotal
-            }
-            if (total <= 0L) return@forEach
-
-            val resolved = resolveAppInfo(slice.uid, packageManager, knownApps)
-            rows.add(
-                HomeAppUsage(
-                    packageName = resolved.first,
-                    appName = resolved.second,
-                    icon = resolved.third,
-                    totalBytes = total,
-                    downBytes = if (metric == ChartType.MOBILE) slice.cellularRx else if (metric == ChartType.WIFI) slice.wifiRx else slice.cellularRx + slice.wifiRx,
-                    upBytes = if (metric == ChartType.MOBILE) slice.cellularTx else if (metric == ChartType.WIFI) slice.wifiTx else slice.cellularTx + slice.wifiTx,
-                    wifiBytes = if (metric == ChartType.MOBILE) 0L else wifiTotal,
-                    mobileBytes = if (metric == ChartType.WIFI) 0L else mobileTotal
-                )
-            )
-        }
-
-        return rows.sortedByDescending { it.totalBytes }.take(10)
-    }
-
-    /** Live OS fallback is restricted by UsageArchive to the still-open hour. */
-    private fun collectLivePerUid(
-        manager: NetworkStatsManager,
-        start: Long,
-        end: Long
-    ): Map<Int, LongArray> {
-        val result = HashMap<Int, LongArray>()
-
-        fun collect(transportType: Int, slot: Int) {
-            var stats: NetworkStats? = null
-            try {
-                stats = manager.querySummary(transportType, null, start, end)
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    if (bucket.uid == -1) continue
-                    val entry = result.getOrPut(bucket.uid) { LongArray(4) }
-                    entry[slot * 2] += bucket.rxBytes
-                    entry[slot * 2 + 1] += bucket.txBytes
-                }
-            } catch (_: Exception) {
-            } finally {
-                try { stats?.close() } catch (_: Exception) {}
-            }
-        }
-
-        collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
-        collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
-        return result
-    }
-
-    private fun resolveAppInfo(
-        uid: Int,
-        packageManager: PackageManager,
-        knownApps: Map<Int, AppIdentity>
-    ): Triple<String, String, ImageBitmap?> {
-        if (uid <= 0) {
-            val label = applicationContext.getString(R.string.label_system_processes)
-            return Triple("system_$uid", label, null)
-        }
-        return try {
-            val pkg = packageManager.getPackagesForUid(uid)?.firstOrNull()
-            if (pkg == null) {
-                val remembered = knownApps[uid]
-                if (remembered != null) {
-                    Triple(remembered.packageName, remembered.label ?: remembered.packageName, null)
-                } else {
-                    Triple("uid_$uid", "UID $uid", null)
-                }
-            } else {
-                val info = packageManager.getApplicationInfo(pkg, 0)
-                val name = packageManager.getApplicationLabel(info).toString()
-                val icon = synchronized(homeIconCache) {
-                    homeIconCache.getOrPut(pkg) {
-                        try {
-                            packageManager.getApplicationIcon(info)
-                                .toBitmap(width = 72, height = 72)
-                                .asImageBitmap()
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                }
-                Triple(pkg, name, icon)
-            }
-        } catch (_: Exception) {
-            val remembered = knownApps[uid]
-            if (remembered != null) Triple(remembered.packageName, remembered.label ?: remembered.packageName, null)
-            else Triple("uid_$uid", "UID $uid", null)
-        }
     }
 
     /**
