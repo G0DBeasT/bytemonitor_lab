@@ -43,10 +43,10 @@
 
   --scrim: rgba(12, 13, 15, .44);
   --shadow-card: 0 1px 2px rgba(16, 24, 40, .04);
-  --chart-track: rgba(26, 27, 30, .05);
-  --gauge-light: #7fb0ff;
-  --gauge-dark: #0056d2;
-  --gauge-track: rgba(26, 27, 30, .07);
+  /* UsageSemiGauge: down = 38% toward White from primary; up = primary. */
+  --gauge-down: color-mix(in srgb, var(--primary) 62%, #ffffff);
+  --gauge-up: var(--primary);
+  --gauge-track: color-mix(in srgb, var(--on-surface) 7%, transparent);
 
   --check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
 
@@ -66,7 +66,6 @@
   --hm-l2: #7aa7ec;
   --hm-l3: #3b78d8;
   --hm-l4: #0b4fc0;
-  --wallpaper: linear-gradient(160deg, #dbe7f5, #b9cde6);
 }
 
 html[data-theme="dark"] {
@@ -106,10 +105,10 @@ html[data-theme="dark"] {
 
   --scrim: rgba(0, 0, 0, .6);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .25);
-  --chart-track: rgba(227, 226, 230, .05);
-  --gauge-light: #afc6ff;
-  --gauge-dark: #4d7fe6;
-  --gauge-track: rgba(255, 255, 255, .09);
+  /* UsageSemiGauge (dark): down = primary; up = 30% toward Black from primary. */
+  --gauge-down: var(--primary);
+  --gauge-up: color-mix(in srgb, var(--primary) 70%, #000000);
+  --gauge-track: color-mix(in srgb, var(--on-surface) 7%, transparent);
 
   /* Dark theme: GitHub-dark convention — more usage = brighter blue. */
   --w-card: #0d1117;
@@ -121,7 +120,6 @@ html[data-theme="dark"] {
   --hm-l2: #155fa8;
   --hm-l3: #2f8ae0;
   --hm-l4: #6cb6ff;
-  --wallpaper: linear-gradient(160deg, #1c2b4a, #0f1830);
 }
 
 html[data-amoled="true"] {
@@ -139,7 +137,6 @@ html[data-amoled="true"] {
   --w-card: #000000;
   --w-border: #1c2128;
   --hm-empty: #10141a;
-  --wallpaper: linear-gradient(160deg, #0a0f1c, #000000);
 }
 
 * { box-sizing: border-box; }
@@ -155,6 +152,9 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
+  /* The user's screenshots showed the whole page shifted ~15px off-screen
+     left (page wider than the window). Nothing may ever overflow sideways. */
+  overflow-x: hidden;
 }
 
 body {
@@ -172,76 +172,19 @@ body.standalone { background: #000; }
 
 button { font-family: inherit; }
 
-/* ---------------- stage + preview chrome ---------------- */
+/* ---------------- stage + device frame ---------------- */
 
 .stage {
   min-height: 100%;
   height: 100%;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 18px;
   padding: 18px 20px 14px;
 }
-
-.preview-chrome {
-  width: min(980px, 100%);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  color: #eef1f7;
-  flex: 0 0 auto;
-}
-
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-
-.brand-mark {
-  width: 42px;
-  height: 42px;
-  flex: 0 0 auto;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: #0b0f14;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .45);
-}
-.brand-mark img { width: 100%; height: 100%; object-fit: cover; border-radius: 13px; }
-
-.brand-text { display: flex; flex-direction: column; min-width: 0; }
-.brand-text strong { font-size: 15px; font-weight: 900; letter-spacing: -.2px; }
-.brand-text span {
-  font-size: 11.5px;
-  color: rgba(235, 240, 250, .56);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chrome-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-
-.chrome-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .13);
-  background: rgba(255, 255, 255, .06);
-  color: rgba(238, 242, 250, .88);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background .18s ease, border-color .18s ease, transform .18s ease;
-  backdrop-filter: blur(8px);
-}
-.chrome-btn:hover { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .22); }
-.chrome-btn:active { transform: scale(.97); }
-.chrome-ico { display: inline-grid; place-items: center; }
-.chrome-ico svg { width: 15px; height: 15px; }
 
 /* ---------------- device frame ---------------- */
 
@@ -345,51 +288,6 @@ button { font-family: inherit; }
   box-shadow: 0 0 0 3px rgba(70, 211, 105, .16);
 }
 
-/* ---------------- top app bar ---------------- */
-
-.topbar {
-  flex: 0 0 auto;
-  height: calc(var(--top-h) + 8px);
-  padding: 8px 8px 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface);
-  transition: background .25s ease;
-  z-index: 20;
-}
-
-.topbar-title {
-  flex: 1;
-  min-width: 0;
-  font-size: 21px;
-  font-weight: 900;
-  letter-spacing: -.4px;
-  color: var(--on-surface);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.topbar-actions { display: flex; align-items: center; gap: 2px; }
-
-.icon-btn {
-  width: 36px; height: 36px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--on-surface-variant);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background .16s ease, color .16s ease, transform .16s ease;
-}
-.icon-btn:hover { background: color-mix(in srgb, var(--on-surface) 7%, transparent); }
-.icon-btn:active { transform: scale(.92); }
-.icon-btn.is-on { background: var(--primary-container); color: var(--on-primary-container); }
-.icon-btn svg { width: 20px; height: 20px; }
-.icon-btn.is-danger { color: var(--error); }
-
 /* ---------------- screen ---------------- */
 
 .screen {
@@ -432,7 +330,7 @@ button { font-family: inherit; }
   flex: 1;
   border: 0;
   background: transparent;
-  color: var(--on-surface-variant);
+  color: color-mix(in srgb, var(--on-surface-variant) 65%, transparent);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -474,7 +372,7 @@ button { font-family: inherit; }
 
 .card {
   background: var(--sc-low);
-  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
   border-radius: 24px;
   box-shadow: var(--shadow-card);
   transition: background .25s ease, border-color .25s ease, transform .18s ease;
@@ -487,14 +385,13 @@ button { font-family: inherit; }
 .pressable:active { transform: scale(.985); }
 
 .section-label {
-  font-size: 10.5px;
-  font-weight: 900;
-  letter-spacing: 1px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
   text-transform: uppercase;
   color: var(--primary);
 }
 .muted { color: var(--on-surface-variant); }
-.dim { color: color-mix(in srgb, var(--on-surface-variant) 62%, transparent); }
 
 /* ---------------- warnings ---------------- */
 
@@ -560,7 +457,7 @@ button { font-family: inherit; }
 
 /* ---------------- home chart (thin bars, gauge, app list) ---------------- */
 
-.chart-card { padding: 10px 12px 8px; }
+.chart-card { padding: 10px 12px; }
 
 /* Period chip on the left, network chip on the right edge of the graph. */
 .home-filters {
@@ -660,13 +557,13 @@ button { font-family: inherit; }
 .chart-max {
   font-size: 9px;
   font-weight: 800;
-  color: color-mix(in srgb, var(--on-surface-variant) 55%, transparent);
+  color: color-mix(in srgb, var(--on-surface-variant) 50%, transparent);
   margin-top: 6px;
 }
 
 .chart-plot {
   position: relative;
-  height: 138px;
+  height: 112px;
   margin-top: 2px;
   padding-bottom: 16px;
 }
@@ -689,16 +586,31 @@ button { font-family: inherit; }
   justify-content: center;
   cursor: pointer;
   border-radius: 8px;
-  transition: opacity .18s ease;
 }
-.chart-col.dim { opacity: .38; }
 
 .bar-area {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+}
+
+/* Full-height pill track behind each bar (app: onSurface @ 4%, RoundedCornerShape(50%)). */
+.bar-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  pointer-events: none;
+}
+.bar-track-pill {
+  width: 6px;
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on-surface) 4%, transparent);
 }
 
 .bar {
@@ -716,9 +628,13 @@ button { font-family: inherit; }
   to { transform: scaleY(1); }
 }
 .chart-bars.thin .bar { width: 6px; }
+.chart-bars.thin .bar-track-pill { width: 6px; }
 .chart-bars.slim .bar { width: 9px; }
+.chart-bars.slim .bar-track-pill { width: 9px; }
 .chart-bars.mid .bar { width: 13px; }
+.chart-bars.mid .bar-track-pill { width: 13px; }
 .chart-bars.wide .bar { width: 18px; }
+.chart-bars.wide .bar-track-pill { width: 18px; }
 
 /* Custom: one slot per day, bar thickness and gap scale with the range so
    four months (123 days) fit the plot; longer ranges keep this density and
@@ -726,12 +642,9 @@ button { font-family: inherit; }
 .chart-bars.custom { gap: 0; }
 .chart-bars.custom .chart-col { flex: 0 0 var(--col-w); }
 .chart-bars.custom .bar { width: 62%; min-width: 1.5px; max-width: 18px; }
+.chart-bars.custom .bar-track-pill { width: 62%; min-width: 1.5px; max-width: 18px; }
 .chart-axis.custom .axis-slot { flex: 0 0 var(--col-w); overflow: visible; }
-.chart-col.current .bar { filter: brightness(1.15); }
-.chart-col.selected .bar {
-  background: var(--secondary);
-  filter: brightness(1.2);
-}
+.chart-col.selected .bar { background: var(--secondary); }
 .chart-col:active .bar { transform: scaleX(1.18); }
 
 .chart-baseline {
@@ -761,12 +674,14 @@ button { font-family: inherit; }
   min-width: 0;
   display: flex;
   justify-content: center;
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 800;
-  color: color-mix(in srgb, var(--on-surface-variant) 58%, transparent);
+  color: color-mix(in srgb, var(--on-surface-variant) 60%, transparent);
   white-space: nowrap;
   letter-spacing: -.2px;
 }
+.axis-slot.selected { color: var(--secondary); }
+.axis-slot.current { color: var(--on-surface); }
 .axis-slot:first-child { justify-content: flex-start; }
 .chart-axis.custom .axis-slot { font-weight: 700; }
 
@@ -778,11 +693,22 @@ button { font-family: inherit; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--on-surface-variant) 38%, transparent);
+  color: color-mix(in srgb, var(--on-surface-variant) 40%, transparent);
   font-size: 11px;
   pointer-events: none;
 }
-.chart-empty svg { width: 30px; height: 30px; opacity: .45; }
+.chart-empty svg { width: 28px; height: 28px; opacity: .15; }
+
+.usage-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  color: var(--on-surface-variant);
+  font-size: 15.5px;
+  line-height: 22px;
+  text-align: center;
+}
 
 /* ---- summary row, five cells on one line:
    download · upload · gauge · mobile · wi-fi ---- */
@@ -792,7 +718,7 @@ button { font-family: inherit; }
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  padding: 8px 0;
+  padding: 2px 0;
 }
 
 .stat-item {
@@ -810,14 +736,12 @@ button { font-family: inherit; }
   height: 12px;
   display: grid;
   place-items: center;
-  color: color-mix(in srgb, var(--on-surface-variant) 70%, transparent);
+  color: var(--on-surface-variant);
   flex: 0 0 auto;
 }
 .stat-ico svg { width: 12px; height: 12px; }
-.stat-ico.down { color: var(--gauge-light); }
-.stat-ico.up { color: var(--gauge-dark); }
-html[data-theme="dark"] .stat-ico.down { color: var(--gauge-light); }
-html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
+.stat-ico.down { color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.stat-ico.up { color: var(--primary); }
 
 .stat-item > div {
   min-width: 0;
@@ -869,8 +793,8 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   stroke-linecap: round;
   transition: stroke-dasharray .5s var(--ease-spring), stroke-dashoffset .5s var(--ease-spring);
 }
-.gauge-down { stroke: var(--gauge-light); }
-.gauge-up { stroke: var(--gauge-dark); }
+.gauge-down { stroke: var(--gauge-down); }
+.gauge-up { stroke: var(--gauge-up); }
 
 /* Inside the arc: value with the unit on the line below, both sitting just
    above the base line. The overlay is exactly the inner half-disc of the 68x38
@@ -916,7 +840,7 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 
 /* ---- app breakdown that follows the chart ---- */
 
-.home-apps-card { padding: 10px 12px 6px; }
+.home-apps-card { padding: 8px 12px; border-radius: 20px; }
 
 .home-apps-head {
   display: flex;
@@ -928,7 +852,7 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 
 .home-apps-title {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   flex: 0 0 auto;
 }
 .home-apps-scope {
@@ -974,7 +898,7 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 }
 .home-app-name {
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--on-surface);
   white-space: nowrap;
   overflow: hidden;
@@ -994,7 +918,7 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
   margin-top: 4px;
   border-radius: 999px;
   overflow: hidden;
-  background: var(--chart-track);
+  background: color-mix(in srgb, var(--on-surface) 6%, transparent);
 }
 .home-app-track i { display: block; height: 100%; border-radius: 999px; }
 
@@ -1099,9 +1023,9 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 /* Same shell as the Home graph card: the chip row + date navigation sit in a
    10px 12px head, the totals below keep the summary's own centred layout. */
 .usage-summary { padding: 0; display: flex; flex-direction: column; align-items: stretch; }
-.usage-summary-head { padding: 10px 12px 8px; }
+.usage-summary-head { padding: 10px 12px; }
 .usage-summary-body {
-  padding: 4px 18px 16px;
+  padding: 2px 12px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1272,9 +1196,10 @@ html[data-theme="dark"] .stat-ico.up { color: var(--gauge-dark); }
 /* ---------------- settings ---------------- */
 
 .settings-group { padding-top: 4px; }
-.settings-group > .section-label { padding: 4px 8px; }
+.settings-group > .section-label { padding: 4px 6px; }
 
-.settings-card { padding: 4px 0; }
+.settings-card { padding: 4px 0; margin: 3px 0; }
+.widget-settings-card { border-color: color-mix(in srgb, var(--outline-variant) 30%, transparent); margin: 3px 0; }
 
 .settings-row,
 a.settings-row {
@@ -1302,6 +1227,7 @@ a.settings-row:visited { color: inherit; }
 .settings-row .row-title { font-size: 13.5px; font-weight: 600; letter-spacing: .1px; }
 .settings-row .row-sub { font-size: 11px; color: var(--on-surface-variant); margin-top: 2px; line-height: 1.35; }
 .settings-row .row-chev { color: color-mix(in srgb, var(--on-surface-variant) 35%, transparent); display: grid; place-items: center; }
+.accent-dot { width: 24px; height: 24px; border-radius: 50%; flex: 0 0 auto; }
 .settings-row .row-chev svg { width: 18px; height: 18px; }
 .settings-row .switch { margin-right: 2px; }
 
@@ -1335,87 +1261,42 @@ a.settings-row:visited { color: inherit; }
 }
 .route-topbar .title { font-size: 18px; font-weight: 900; letter-spacing: -.3px; }
 
-.widget-card { border-radius: 20px; padding: 12px; background: var(--sc-low); border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent); }
+.widget-card { border-radius: 24px; padding: 16px; background: var(--sc-low); border: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent); }
 .widget-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .widget-card-head .wname { font-size: 12.5px; font-weight: 800; }
 .widget-card-head .wsize { font-size: 10.5px; color: var(--on-surface-variant); margin-top: 2px; }
 .add-widget-btn {
   border: none;
-  border-radius: 999px;
-  height: 28px;
-  padding: 0 14px;
-  font-size: 11.5px;
+  border-radius: 12px;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
   font-weight: 800;
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
   cursor: pointer;
   transition: transform .16s ease;
 }
+.add-widget-btn svg { width: 16px; height: 16px; }
 .add-widget-btn:active { transform: scale(.94); }
 
+.resize-note { font-size: 10.5px; color: var(--on-surface-variant); padding: 0 2px 2px; line-height: 1.5; }
+
+/* ---- Widget gallery cards (ui/components/WidgetPreviewWidgets.kt) ----
+   Theme-aware, bordered like WidgetPreviewShell: GitHub-style card, 22px
+   radius, 1px border, no shadow. */
 .widget-preview {
-  border-radius: 15px;
-  padding: 12px;
-  color: #fff;
-  background: linear-gradient(120deg, #1c2b4a, #0056d2);
-  min-height: 84px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  overflow: hidden;
-  position: relative;
-}
-.widget-preview::after {
-  content: "";
-  position: absolute;
-  width: 120px; height: 120px;
-  border-radius: 50%;
-  right: -30px; top: -50px;
-  background: rgba(255,255,255,.08);
-}
-.widget-preview .wp-label { font-size: 9.5px; font-weight: 900; letter-spacing: .8px; color: rgba(255,255,255,.62); }
-.widget-preview .wp-value { font-size: 18px; font-weight: 800; letter-spacing: -.4px; }
-.widget-preview .wp-line { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; opacity: .9; }
-
-.resize-note { font-size: 10.5px; color: var(--on-surface-variant); padding: 0 2px 2px; line-height: 1.4; }
-
-.sparkline { width: 100%; height: 30px; opacity: .95; }
-.widget-preview .wp-line svg { width: 13px; height: 13px; }
-
-/* ---- Home-screen widgets: theme-aware + resizable ----
-   Both previews are drag-resizable (bottom-right handle) like launcher
-   widgets; content reflows to fit. Colors follow the app theme. */
-/* Shared widget card look (gallery preview + home-screen instance). */
-.widget-fixed, .widget-resizable {
   overflow: hidden;
   background: var(--w-card);
   color: var(--w-text);
   border: 1px solid var(--w-border);
   border-radius: 22px;
-  box-shadow: var(--shadow-card);
-}
-.widget-fixed::after, .widget-resizable::after { display: none; }
-/* Gallery: fixed at the default size, not resizable. */
-.widget-fixed { width: 100%; }
-/* Home screen: drag-resizable like a launcher widget. */
-.widget-resizable {
-  resize: both;
-  min-width: 170px;
-  min-height: 96px;
-  max-width: 100%;
-  max-height: 460px;
-}
-/* Subtle resize grip hint in the corner (home screen only). */
-.widget-resizable::before {
-  content: "";
-  position: absolute;
-  right: 5px; bottom: 5px;
-  width: 9px; height: 9px;
-  border-right: 2px solid var(--w-muted);
-  border-bottom: 2px solid var(--w-muted);
-  border-bottom-right-radius: 3px;
-  opacity: .55;
-  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
 }
 
 /* ---- Daily usage widget: hour-by-hour graph of today ---- */
@@ -1465,62 +1346,35 @@ a.settings-row:visited { color: inherit; }
   width: 100%;
   height: 100%;
 }
-.hm-cell { width: var(--hm-cell, 14px); height: var(--hm-cell, 14px); border-radius: 4px; background: var(--hm-empty); }
+.hm-cell { width: var(--hm-cell, 14px); height: var(--hm-cell, 14px); border-radius: 22%; background: var(--hm-empty); }
 .hm-l0 { background: var(--hm-empty); }
 .hm-l1 { background: var(--hm-l1); }
 .hm-l2 { background: var(--hm-l2); }
 .hm-l3 { background: var(--hm-l3); }
 .hm-l4 { background: var(--hm-l4); }
 
-.add-widget-btn.added { background: var(--secondary-container); color: var(--on-secondary-container); }
+/* Today's Data widget (2x2): hardcoded dark ring card, as in the app gallery. */
+.td-preview {
+  background: linear-gradient(180deg, #1E232B, #101317);
+  border: 1px solid rgba(255, 255, 255, .13);
+  color: #fff;
+  height: 150px;
+  padding: 12px;
+  justify-content: center;
+}
+.td-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .5px;
+  color: rgba(255, 255, 255, .6);
+  padding-bottom: 8px;
+}
+.td-ring { position: relative; width: 100%; height: 100px; display: grid; place-items: center; }
+.td-ring svg { width: 90px; height: 90px; display: block; }
+.td-center { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.td-value { font-size: 22px; font-weight: 700; color: #00DAF3; }
+.td-unit { font-size: 10px; font-weight: 800; color: rgba(255, 255, 255, .6); letter-spacing: .3px; padding-top: 2px; }
 
-/* ---- Simulated home screen (launcher) ----
-   Widgets placed here are resizable; the gallery previews are not. */
-.hs-screen { background: var(--wallpaper); }
-.hs-hint {
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--on-surface);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
-  padding: 8px 11px;
-  border-radius: 12px;
-  margin-top: 4px;
-}
-.hs-list { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 20px 0 34px; }
-.hs-item { display: flex; flex-direction: column; align-items: center; gap: 7px; max-width: 100%; }
-.hs-name {
-  font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
-}
-.hs-remove {
-  position: absolute;
-  top: 6px; right: 6px;
-  width: 22px; height: 22px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(0, 0, 0, .45);
-  color: #fff;
-  font-size: 15px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  z-index: 2;
-  transition: background .15s ease, transform .15s ease;
-}
-.hs-remove:hover { background: rgba(0, 0, 0, .65); }
-.hs-remove:active { transform: scale(.9); }
-.hs-empty {
-  color: #fff;
-  text-align: center;
-  font-size: 12.5px;
-  line-height: 1.7;
-  padding: 44px 18px;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
-}
 
 /* ---------------- onboarding ---------------- */
 
@@ -1806,7 +1660,7 @@ html[data-theme="light"] .date-inputs input { color-scheme: light; }
 @media (max-width: 640px) {
   body { overflow: auto; }
   .stage { padding: 0; gap: 0; height: 100dvh; }
-  .preview-chrome, .device-caption { display: none; }
+  .device-caption { display: none; }
   .device-shell { width: 100%; height: 100%; gap: 0; }
   .device {
     width: 100%;
@@ -1830,11 +1684,6 @@ html[data-theme="light"] .date-inputs input { color-scheme: light; }
   .device { height: calc(100vh - 116px); }
   .device-caption { display: none; }
   .stage { gap: 10px; padding-top: 12px; }
-}
-
-@media (max-width: 900px) and (min-width: 641px) {
-  .preview-chrome { width: 100%; }
-  .brand-text span { display: none; }
 }
 
 /* reduced motion */

@@ -181,13 +181,11 @@ fun HomeScreen(
                                         viewModel.setChartRange(range)
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.weight(1f))
                             ChartNetworkSelector(
                                 selected = selectedChartType,
-                                onSelect = { type -> viewModel.updateChartType(type) },
-                                modifier = Modifier.weight(1f)
+                                onSelect = { type -> viewModel.updateChartType(type) }
                             )
                         }
 

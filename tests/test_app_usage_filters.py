@@ -60,14 +60,27 @@ class SharedChipTest(unittest.TestCase):
             "RoundedCornerShape(9.dp)",
             "MaterialTheme.colorScheme.surfaceContainerHigh",
             "outlineVariant.copy(alpha = 0.65f)",
-            ".padding(start = 11.dp, end = 7.dp)",
-            "fontSize = 12.sp, lineHeight = 13.sp",
-            "Spacer(modifier = Modifier.width(6.dp))",
-            "Icons.Rounded.ArrowDropDown",
-            ".size(15.dp)",
+            ".padding(horizontal = 12.dp)",
+            "IntrinsicSize.Max",
+            "letterSpacing = 0.1.sp",
             "Modifier.heightIn(min = 36.dp)",
         ):
             self.assertIn(token, chip, token)
+
+    def test_shared_chip_is_fitted_and_has_no_arrow(self):
+        # The fitted browser-preview chip: sized exactly to the widest option,
+        # no trailing chevron/arrow, stable width across selections.
+        chip = CHIP.read_text()
+        self.assertNotIn("ArrowDropDown", chip)
+        self.assertNotIn("fillMaxWidth()", chip.split("DropdownMenu(")[0])
+        self.assertIn(".width(IntrinsicSize.Max)", chip)
+        self.assertIn("Color.Transparent", chip)
+        self.assertIn("clearAndSetSemantics", chip)
+
+    def test_chip_open_state_matches_the_preview_glow(self):
+        chip = CHIP.read_text()
+        self.assertIn("primary.copy(alpha = 0.6f)", chip)
+        self.assertIn("primary.copy(alpha = 0.10f)", chip)
 
     def test_home_graph_selectors_delegate_to_the_shared_chip(self):
         chart = CHART.read_text()
@@ -85,8 +98,10 @@ class SharedChipTest(unittest.TestCase):
         first_row = header.index("        Row(")
         chips_row = header[first_row:header.index("        Row(", first_row + 1)]
         self.assertEqual(chips_row.count("GraphFilterChip("), 2)
-        self.assertEqual(chips_row.count("modifier = Modifier.weight(1f)"), 2)
-        self.assertIn("Spacer(modifier = Modifier.width(8.dp))", chips_row)
+        for i, marker in enumerate(("selectedText = timeFilter", "selectedText = networkFilter")):
+            block = chips_row[chips_row.index(marker): chips_row.index(marker) + 300]
+            self.assertNotIn("weight(1f)", block)
+        self.assertEqual(chips_row.count("Spacer(modifier = Modifier.weight(1f))"), 1)
         self.assertIn("options = timeOptions", chips_row)
         self.assertIn("options = networkOptions", chips_row)
         self.assertIn("cd_usage_time_filter", chips_row)
@@ -97,11 +112,11 @@ class SharedChipTest(unittest.TestCase):
         self.assertEqual(header.count("Modifier.size(26.dp)"), 4)  # 2 buttons + 2 custom spacers
         self.assertEqual(header.count("Modifier.size(16.dp)"), 2)
 
-    def test_home_row_and_usage_row_use_the_same_split(self):
+    def test_home_row_pins_the_chips_to_the_edges(self):
         home = HOME.read_text()
         row = home[home.index("ChartRangeSelector("):home.index("ChartNetworkSelector(")]
-        self.assertIn("modifier = Modifier.weight(1f)", row)
-        self.assertIn("Spacer(modifier = Modifier.width(8.dp))", row)
+        self.assertIn("Spacer(modifier = Modifier.weight(1f))", row)
+        self.assertNotIn("Modifier.weight(1f)\n                            )", row)
 
 
 class TotalUsageCardTest(unittest.TestCase):

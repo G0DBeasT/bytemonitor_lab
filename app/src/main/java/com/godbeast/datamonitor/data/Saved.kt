@@ -77,7 +77,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     val useMaterialYou: Flow<Boolean> = preferencesFlow
         .map { preferences ->
-            preferences[PreferencesKeys.USE_MATERIAL_YOU] ?: true
+            preferences[PreferencesKeys.USE_MATERIAL_YOU] ?: false
         }.distinctUntilChanged()
 
     val useAmoled: Flow<Boolean> = preferencesFlow

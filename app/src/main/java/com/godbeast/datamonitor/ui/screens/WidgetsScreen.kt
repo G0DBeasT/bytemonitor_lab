@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +40,8 @@ import com.godbeast.datamonitor.receiver.TodayDataWidget
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Update
 import com.godbeast.datamonitor.ui.components.SettingsItem
+import com.godbeast.datamonitor.ui.components.DayGraphWidgetPreview
+import com.godbeast.datamonitor.ui.components.MonthHeatmapWidgetPreview
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 
@@ -101,51 +102,19 @@ fun WidgetsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // Description card
-            StaggeredEntrance(index = 0) {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.title_customize_add_widgets),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.desc_widgets_instruction),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
             // Widget Settings Section
-            StaggeredEntrance(index = 1) {
+            StaggeredEntrance(index = 0) {
                 Text(
                     text = stringResource(R.string.label_widget_settings_caps),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 1.sp,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
 
-            StaggeredEntrance(index = 2) {
+            StaggeredEntrance(index = 1) {
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(
@@ -183,7 +152,7 @@ fun WidgetsScreen(
             }
 
             // Widget Previews Section
-            StaggeredEntrance(index = 3) {
+            StaggeredEntrance(index = 2) {
                 Text(
                     text = stringResource(R.string.label_available_widgets),
                     style = MaterialTheme.typography.labelSmall,
@@ -194,6 +163,15 @@ fun WidgetsScreen(
                 )
             }
 
+            StaggeredEntrance(index = 3) {
+                Text(
+                    text = stringResource(R.string.desc_widget_preview_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+            }
+
             // 1. Daily Usage Widget Preview
             StaggeredEntrance(index = 4) {
                 WidgetPreviewCard(
@@ -201,29 +179,7 @@ fun WidgetsScreen(
                     sizeInfo = stringResource(R.string.desc_daily_usage_widget_size),
                     onAddClick = { pinWidget(context, DailyUsageWidget::class.java) }
                 ) {
-                    WidgetBackgroundPreview {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-
-                            Text(
-                                text = stringResource(R.string.label_todays_usage_caps),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White.copy(alpha = 0.6f),
-                                letterSpacing = 0.5.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "2.4 GB",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
+                    DayGraphWidgetPreview()
                 }
             }
 
@@ -234,29 +190,7 @@ fun WidgetsScreen(
                     sizeInfo = stringResource(R.string.desc_monthly_usage_widget_size),
                     onAddClick = { pinWidget(context, MonthlyUsageWidget::class.java) }
                 ) {
-                    WidgetBackgroundPreview {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-
-                            Text(
-                                text = stringResource(R.string.label_this_month).uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White.copy(alpha = 0.6f),
-                                letterSpacing = 0.5.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "48.7 GB",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
+                    MonthHeatmapWidgetPreview()
                 }
             }
 
@@ -267,7 +201,24 @@ fun WidgetsScreen(
                     sizeInfo = stringResource(R.string.desc_todays_data_size),
                     onAddClick = { pinWidget(context, TodayDataWidget::class.java) }
                 ) {
-                    WidgetBackgroundPreview {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color(0xFF1E232B), Color(0xFF101317))
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.13f),
+                                shape = RoundedCornerShape(22.dp)
+                            )
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.Start,
@@ -407,75 +358,6 @@ fun WidgetPreviewCard(
     }
 }
 
-@Composable
-fun WidgetBackgroundPreview(
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF1E232B), Color(0xFF101317))
-                )
-            )
-            .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = 0.13f),
-                shape = RoundedCornerShape(28.dp)
-            )
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        content()
-    }
-}
-
-@Composable
-fun BadgePreview(
-    text: String,
-    icon: ImageVector,
-    tintColor: Color
-) {
-    Row(
-        modifier = Modifier
-            .background(
-                color = tintColor.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(12.dp)
-            )
-            .border(
-                width = 1.dp,
-                color = tintColor.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(12.dp)
-            )
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tintColor,
-            modifier = Modifier.size(12.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = tintColor
-        )
-    }
-}
-
-private fun triggerWidgetUpdate(context: Context) {
-    val intent = Intent(DailyUsageWidget.ACTION_UPDATE_WIDGET).apply {
-        setPackage(context.packageName)
-    }
-    context.sendBroadcast(intent)
-}
-
 private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvider>) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
@@ -490,7 +372,6 @@ private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvid
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetUpdateIntervalDialog(
     currentInterval: Int,

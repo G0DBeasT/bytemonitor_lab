@@ -40,9 +40,6 @@
             </intent-filter>
         </activity>
 
-        <receiver
-            android:name=".receiver.NetworkWakeupReceiver"
-            android:exported="false" />
         <!-- Both actions are protected system broadcasts. Package replacement
              removes an upgraded installation's old usage card even if the user
              does not launch the activity; boot covers persisted/sticky state. -->

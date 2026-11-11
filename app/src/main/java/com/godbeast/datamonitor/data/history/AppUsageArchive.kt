@@ -106,6 +106,7 @@ object AppUsageArchive {
 
     private const val TICK_CHECK_INTERVAL_MS = 15_000L
     private const val META_APP_DAY_BACKFILL = "app_day_backfill_done"
+    private const val META_APP_DAY_BACKFILL_V2 = "app_day_backfill_v2"
     private const val META_LAST_ROLLUP_DAY = "last_rollup_day"
 
     private val recorderMutex = Mutex()
@@ -245,15 +246,22 @@ object AppUsageArchive {
         withContext(Dispatchers.IO) {
             if (!PermissionHelper.hasUsageAccess(context)) return@withContext true
             val db = UsageHistoryDb.get(context)
-            if (db.meta(META_APP_DAY_BACKFILL) == 1L) return@withContext true
+            if (db.meta(META_APP_DAY_BACKFILL_V2) == 1L) return@withContext true
 
             val repository = UserPreferencesRepository(context)
             val resetHour = repository.resetTimeHour.first()
             val resetMinute = repository.resetTimeMinute.first()
             val now = System.currentTimeMillis()
             val today = UsageArchive.usageDayOf(now, resetHour, resetMinute)
+            val todayEpoch = today.toEpochDay()
             val manager = context.getSystemService(NetworkStatsManager::class.java)
                 ?: return@withContext false
+
+            // One-time repair: the first cut attributed whole spanning buckets to
+            // their start day, filing all-time aggregates as a 1970 row. Drop
+            // anything pre-2021 and re-backfill with overlap-accurate attribution.
+            db.deleteAppDaysBefore(UsageArchive.minimumValidDay())
+
             val days = HashMap<Long, HashMap<Int, LongArray>>()
             var succeeded = true
 
@@ -265,12 +273,15 @@ object AppUsageArchive {
                     while (stats.hasNextBucket()) {
                         stats.getNextBucket(bucket)
                         if (bucket.uid == UID_ALL) continue
-                        val day = UsageArchive.usageDayOf(bucket.startTimeStamp, resetHour, resetMinute)
-                        if (!day.isBefore(today)) continue
-                        val entry = days.getOrPut(day.toEpochDay()) { HashMap() }
-                            .getOrPut(bucket.uid) { LongArray(4) }
-                        entry[slot * 2] += bucket.rxBytes
-                        entry[slot * 2 + 1] += bucket.txBytes
+                        if (bucket.endTimeStamp - bucket.startTimeStamp <= 0L) continue
+                        UsageArchive.walkOverlap(
+                            bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpoch
+                        ).forEach { (day, fraction) ->
+                            val entry = days.getOrPut(day) { HashMap() }
+                                .getOrPut(bucket.uid) { LongArray(4) }
+                            entry[slot * 2] += (bucket.rxBytes * fraction).toLong()
+                            entry[slot * 2 + 1] += (bucket.txBytes * fraction).toLong()
+                        }
                     }
                 } catch (_: Exception) {
                     succeeded = false
@@ -290,6 +301,7 @@ object AppUsageArchive {
                 seenUids.addAll(perUid.keys)
             }
             seenUids.forEach { rememberUid(context, db, it) }
+            db.setMeta(META_APP_DAY_BACKFILL_V2, 1L)
             db.setMeta(META_APP_DAY_BACKFILL, 1L)
             true
         }
