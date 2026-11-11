@@ -372,6 +372,7 @@ private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvid
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetUpdateIntervalDialog(
     currentInterval: Int,
