@@ -118,13 +118,18 @@ fun ChartRangeSelector(
     selected: ChartRange,
     onSelect: (ChartRange) -> Unit,
     modifier: Modifier = Modifier,
+    isDailyEnabled: Boolean = true,
 ) {
     val options = ChartRange.entries.map { it.getLabel() }
+    val todayLabel = ChartRange.TODAY.getLabel()
     GraphFilterChip(
         selectedText = selected.getLabel(),
         options = options,
         contentDescription = stringResource(R.string.cd_chart_range),
         modifier = modifier,
+        isOptionEnabled = { option ->
+            if (option == todayLabel) isDailyEnabled else true
+        },
         onSelect = { label ->
             val index = options.indexOf(label)
             if (index >= 0) onSelect(ChartRange.entries[index])

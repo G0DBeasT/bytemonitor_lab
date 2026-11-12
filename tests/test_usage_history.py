@@ -254,6 +254,47 @@ class UsageHistoryWiringTest(unittest.TestCase):
         self.assertIn("META_APP_DAY_BACKFILL", recorder)
         self.assertIn("META_LAST_ROLLUP_DAY", recorder)
 
+    def test_multitier_schema_and_5_year_retention_tables(self):
+        db = read(JAVA / "data/history/UsageHistoryDb.kt")
+        for table in ("tier_hour", "tier_day", "tier_week", "tier_month", "tier_year", "archive_meta"):
+            self.assertIn(table, db)
+        self.assertIn("schema_version", db)
+        self.assertIn("first_day", db)
+        self.assertIn("last_rollup", db)
+        self.assertIn("horizon_day", db)
+
+    def test_retention_horizon_binary_probe_exists(self):
+        recorder = read(JAVA / "data/history/AppUsageArchive.kt")
+        self.assertIn("fun probeRetentionHorizon", recorder)
+        self.assertIn("maxDaysBack", recorder)
+
+    def test_daily_granularity_disabled_for_ranges_older_than_5_years(self):
+        home_vm = read(JAVA / "ui/viewmodels/HomeViewModel.kt")
+        app_vm = read(JAVA / "ui/viewmodels/AppUsageViewModel.kt")
+        chip = read(JAVA / "ui/components/GraphFilterChip.kt")
+        chart = read(JAVA / "ui/components/WeekChart.kt")
+        self.assertIn("fun isDailyEnabled()", home_vm)
+        self.assertIn("fun isDailyEnabled()", app_vm)
+        self.assertIn("isOptionEnabled", chip)
+        self.assertIn("isDailyEnabled", chart)
+
+    def test_backup_and_uninstall_survival_rules(self):
+        manifest = read(ROOT / "app/src/main/AndroidManifest.xml")
+        extraction = read(ROOT / "app/src/main/res/xml/data_extraction_rules.xml")
+        backup = read(ROOT / "app/src/main/res/xml/backup_rules.xml")
+        self.assertIn('android:allowBackup="true"', manifest)
+        self.assertIn('android:dataExtractionRules="@xml/data_extraction_rules"', manifest)
+        self.assertIn('android:fullBackupContent="@xml/backup_rules"', manifest)
+        self.assertIn('path="usage_history.db"', extraction)
+        self.assertIn('path="usage_history.db"', backup)
+
+    def test_secondary_and_tertiary_backup_helpers(self):
+        backup_src = read(JAVA / "data/history/ArchiveBackup.kt")
+        self.assertIn("object ArchiveBackup", backup_src)
+        self.assertIn("fun exportArchive", backup_src)
+        self.assertIn("fun importArchive", backup_src)
+        self.assertIn("fun createDownloadsSnapshot", backup_src)
+
 
 if __name__ == "__main__":
     unittest.main()

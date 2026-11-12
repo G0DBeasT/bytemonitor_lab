@@ -66,6 +66,7 @@ fun GraphFilterChip(
     options: List<String>,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    isOptionEnabled: (String) -> Boolean = { true },
     onSelect: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -148,27 +149,35 @@ fun GraphFilterChip(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         ) {
             options.forEach { option ->
+                val enabled = isOptionEnabled(option)
                 val isSelected = option == selectedText
                 DropdownMenuItem(
+                    enabled = enabled,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.heightIn(min = 36.dp)
                         .requiredHeight(36.dp)
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
+                        .background(if (isSelected && enabled) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
                     text = {
                         Text(
                             text = option,
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 13.sp),
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                            color = when {
+                                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
                     onClick = {
-                        expanded = false
-                        onSelect(option)
+                        if (enabled) {
+                            expanded = false
+                            onSelect(option)
+                        }
                     }
                 )
             }

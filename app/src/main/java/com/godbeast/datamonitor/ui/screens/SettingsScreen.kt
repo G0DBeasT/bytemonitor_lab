@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,12 +26,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.data.history.ArchiveBackup
+import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.ui.components.SettingsGroup
 import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.dialogs.*
 import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
+import kotlinx.coroutines.launch
 
 private const val REPO_URL = "https://github.com/G0DBeasT/bytemonitor"
 
@@ -94,6 +100,49 @@ fun SettingsScreen(
     var showLiveRefreshDialog by remember { mutableStateOf(value = false) }
 
     val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val ok = ArchiveBackup.exportArchive(context, uri)
+                Toast.makeText(
+                    context,
+                    if (ok) R.string.toast_export_success else R.string.toast_export_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val ok = ArchiveBackup.importArchive(context, uri)
+                Toast.makeText(
+                    context,
+                    if (ok) R.string.toast_import_success else R.string.toast_import_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val horizonDay = remember {
+        UsageHistoryDb.get(context).meta("horizon_day")
+    }
+    val horizonString = remember(horizonDay) {
+        if (horizonDay != null) {
+            val date = java.time.LocalDate.ofEpochDay(horizonDay)
+            date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
+        } else {
+            null
+        }
+    }
 
     Column(
         modifier = modifier
@@ -193,7 +242,39 @@ fun SettingsScreen(
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 3) {
+        SettingsGroup(title = stringResource(R.string.settings_section_history_backup), staggerIndex = 3) {
+            SettingsItem(
+                icon = Icons.Rounded.History,
+                title = stringResource(R.string.settings_retention_policy_title),
+                subtitle = stringResource(R.string.settings_retention_policy_desc)
+            )
+            if (horizonString != null) {
+                SettingsItem(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = stringResource(R.string.settings_history_horizon_title),
+                    subtitle = horizonString
+                )
+            }
+            SettingsItem(
+                icon = Icons.Rounded.Upload,
+                title = stringResource(R.string.settings_backup_export),
+                subtitle = stringResource(R.string.settings_backup_export_desc),
+                onClick = {
+                    val dateStr = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"))
+                    exportLauncher.launch("bytemonitor-history-$dateStr.bmarchive")
+                }
+            )
+            SettingsItem(
+                icon = Icons.Rounded.Download,
+                title = stringResource(R.string.settings_backup_import),
+                subtitle = stringResource(R.string.settings_backup_import_desc),
+                onClick = {
+                    importLauncher.launch(arrayOf("*/*"))
+                }
+            )
+        }
+
+        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 4) {
             SettingsItem(
                 icon = painterResource(id = R.drawable.ic_github),
                 title = stringResource(R.string.settings_repo_link),

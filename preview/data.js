@@ -160,7 +160,6 @@ const SYSTEM_APPS = [
 const WIDGETS = [
   { id: "daily_usage", title: "Daily Usage Widget", size: "4x1 Compact / 4x2 Daily", kind: "daygraph" },
   { id: "monthly_usage", title: "Monthly Usage Widget", size: "4x1 Compact / 4x2 Monthly", kind: "heatmap" },
-  { id: "todays_data", title: "Today's Data Widget", size: "2x2 Circular Progress", kind: "todaydata" },
 ];
 
 /* ---------- Accent palette ---------- */

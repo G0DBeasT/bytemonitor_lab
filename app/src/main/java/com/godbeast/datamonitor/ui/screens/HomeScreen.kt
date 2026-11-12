@@ -210,6 +210,7 @@ fun HomeScreen(
                                         viewModel.setChartRange(range)
                                     }
                                 },
+                                isDailyEnabled = viewModel.isDailyEnabled()
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             ChartNetworkSelector(

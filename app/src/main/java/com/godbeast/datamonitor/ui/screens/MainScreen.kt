@@ -185,19 +185,6 @@ fun MainScreen(
                         selected = activeLayoutDestination == Destination.Home,
                         onClick = { navigateTo(Destination.Home, railHomeCenter) }
                     )
-                    var railUsageCenter by remember { mutableStateOf(Offset.Zero) }
-                    NavigationRailItem(
-                        modifier = Modifier.onGloballyPositioned { railUsageCenter = it.boundsInRoot().center },
-                        icon = {
-                            Icon(
-                                imageVector = if (activeLayoutDestination == Destination.Usage) Icons.Filled.Assessment else Icons.Outlined.Assessment,
-                                contentDescription = stringResource(R.string.title_app_usage)
-                            )
-                        },
-                        label = { Text(stringResource(R.string.label_usage), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        selected = activeLayoutDestination == Destination.Usage,
-                        onClick = { navigateTo(Destination.Usage, railUsageCenter) }
-                    )
                     var railSettingsCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationRailItem(
                         modifier = Modifier.onGloballyPositioned { railSettingsCenter = it.boundsInRoot().center },
@@ -332,31 +319,6 @@ fun MainScreen(
                         selected = activeLayoutDestination == Destination.Home,
                         onClick = { navigateTo(Destination.Home, navHomeCenter) }
                     )
-                    var navUsageCenter by remember { mutableStateOf(Offset.Zero) }
-                    NavigationBarItem(
-                        modifier = Modifier.onGloballyPositioned { navUsageCenter = it.boundsInRoot().center },
-                        colors = navItemColors,
-                        icon = {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_assessment_bars),
-                                contentDescription = stringResource(R.string.title_app_usage),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                stringResource(R.string.label_usage),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (activeLayoutDestination == Destination.Usage) FontWeight.ExtraBold else FontWeight.SemiBold
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        selected = activeLayoutDestination == Destination.Usage,
-                        onClick = { navigateTo(Destination.Usage, navUsageCenter) }
-                    )
                     var navSettingsCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationBarItem(
                         modifier = Modifier.onGloballyPositioned { navSettingsCenter = it.boundsInRoot().center },
@@ -430,14 +392,12 @@ fun MainScreen(
                         else -> {
                             val initIdx = when (initialDest) {
                                 Destination.Home -> 0
-                                Destination.Usage -> 1
-                                Destination.Settings -> 2
+                                Destination.Settings -> 1
                                 else -> 0
                             }
                             val targetIdx = when (targetDest) {
                                 Destination.Home -> 0
-                                Destination.Usage -> 1
-                                Destination.Settings -> 2
+                                Destination.Settings -> 1
                                 else -> 0
                             }
                             val isForward = targetIdx >= initIdx
@@ -463,25 +423,9 @@ fun MainScreen(
                         Destination.Home -> NavEntry(key) {
                             HomeScreen(
                                 viewModel = homeViewModel,
-                                onNavigateToUsage = { date, origin ->
-                                    navigateTo(Destination.Usage, origin) {
-                                        appUsageViewModel.isViewingSystemApps = false
-                                        appUsageViewModel.loadAppUsageForDate(date.timeInMillis)
-                                    }
-                                },
-                                onViewSystemApps = {
-                                    navigateTo(Destination.Usage) {
-                                        appUsageViewModel.isViewingSystemApps = true
-                                    }
-                                },
+                                onNavigateToUsage = { _, _ -> },
+                                onViewSystemApps = {},
                                 modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(homeScrollBehavior.nestedScrollConnection)
-                            )
-                        }
-
-                        Destination.Usage -> NavEntry(key) {
-                            AppUsageScreen(
-                                viewModel = appUsageViewModel,
-                                modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(usageScrollBehavior.nestedScrollConnection)
                             )
                         }
 
@@ -491,6 +435,14 @@ fun MainScreen(
                                 onOpenWidgets = { widgetsOpen = true },
                                 onCheckForUpdates = onCheckForUpdates,
                                 modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(settingsScrollBehavior.nestedScrollConnection)
+                            )
+                        }
+
+                        Destination.Usage -> NavEntry(key) {
+                            // Fallback if navigated externally; usage page is decommissioned in favor of Home's complete app breakdown
+                            HomeScreen(
+                                viewModel = homeViewModel,
+                                modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(homeScrollBehavior.nestedScrollConnection)
                             )
                         }
 

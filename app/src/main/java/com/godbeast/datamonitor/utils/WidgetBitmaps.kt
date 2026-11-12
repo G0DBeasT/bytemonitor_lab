@@ -14,26 +14,28 @@ import kotlin.math.min
 
 object WidgetBitmaps {
 
-    // Dark-widget palette (the launcher widgets keep the same dark gradient the
-    // shipped layouts use; the in-app gallery renders theme-aware instead).
-    private const val BAR_IDLE = 0xC8AFC6FF.toInt()
-    private const val BAR_ACTIVE = 0xFFAFC6FF.toInt()
-    private const val EMPTY_CELL = 0xFF161B22.toInt()
+    // Dark-widget palette matching the app's dark design system.
+    private const val BAR_TRACK = 0x1AFFFFFF
+    private const val BAR_IDLE = 0xFF4C8DF5.toInt()
+    private const val BAR_ACTIVE = 0xFF79B0FF.toInt()
+    private const val EMPTY_CELL = 0xFF1C2432.toInt()
     private val HEATMAP_LEVELS = intArrayOf(
         EMPTY_CELL,
         0xFF0E3A6B.toInt(),
-        0xFF155FA8.toInt(),
-        0xFF2F8AE0.toInt(),
-        0xFF6CB6FF.toInt(),
+        0xFF165BA8.toInt(),
+        0xFF2A82DE.toInt(),
+        0xFF70B8FF.toInt(),
     )
 
     /**
-     * Quantile-based heatmap levels, identical to the preview's heatmapLevels():
-     * quartiles of the positive elapsed days; future/zero days render as empty.
+     * Quantile- and ratio-based heatmap levels:
+     * Activity scales from subtle blue (level 1) to radiant cyan-blue (level 4).
+     * Future/zero days render as clean empty tiles (level 0).
      */
     fun heatmapLevels(values: LongArray, elapsedCount: Int): IntArray {
         val sample = values.take(elapsedCount).filter { it > 0L }.sorted()
         if (sample.isEmpty()) return IntArray(values.size) { 0 }
+        val maxVal = sample.last()
         fun at(p: Double): Long = sample[min(sample.size - 1, (p * (sample.size - 1)).toInt())]
         val q1 = at(0.25)
         val q2 = at(0.50)
@@ -42,18 +44,29 @@ object WidgetBitmaps {
             if (i >= elapsedCount || values[i] <= 0L) {
                 0
             } else {
-                when {
-                    values[i] <= q1 -> 1
-                    values[i] <= q2 -> 2
-                    values[i] <= q3 -> 3
-                    else -> 4
+                val v = values[i]
+                if (sample.size >= 4 && q1 < q2 && q2 < q3) {
+                    when {
+                        v <= q1 -> 1
+                        v <= q2 -> 2
+                        v <= q3 -> 3
+                        else -> 4
+                    }
+                } else {
+                    val ratio = v.toDouble() / maxVal.toDouble().coerceAtLeast(1.0)
+                    when {
+                        ratio <= 0.25 -> 1
+                        ratio <= 0.50 -> 2
+                        ratio <= 0.75 -> 3
+                        else -> 4
+                    }
                 }
             }
         }
     }
 
-    /** Hour-by-hour bar chart for the daily widget: 24 pill bars on a dashed
-     * baseline with a sparse hour axis (1, 5, 9, 13, 17, 21). */
+    /** Hour-by-hour bar chart for the daily widget: 24 rounded pill bars on pill
+     * background tracks, dashed baseline, and hour axis labels (1, 5, 9, 13, 17, 21). */
     fun hourlyBars(values: LongArray, currentHour: Int, widthPx: Int, heightPx: Int): Bitmap {
         val width = max(1, widthPx)
         val height = max(1, heightPx)
@@ -73,23 +86,34 @@ object WidgetBitmaps {
 
         // Dotted baseline
         val baseline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x66FFFFFF
+            color = 0x4DFFFFFF
             strokeWidth = max(1.5f, h * 0.008f)
             pathEffect = DashPathEffect(floatArrayOf(6f, 6f), 0f)
             style = Paint.Style.STROKE
         }
-        canvas.drawLine(0f, plotH - baseline.strokeWidth, w, plotH - baseline.strokeWidth, baseline)
+        val baseY = plotH - baseline.strokeWidth
+        canvas.drawLine(0f, baseY, w, baseY, baseline)
 
-        // Bars
+        // Pill background tracks (matching in-app bar chart structure)
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = BAR_TRACK
+            style = Paint.Style.FILL
+        }
+        for (i in 0 until count) {
+            val left = i * cellW + (cellW - barW) / 2f
+            canvas.drawRoundRect(left, 0f, left + barW, baseY, radius, radius, trackPaint)
+        }
+
+        // Active bars filled from baseline upwards
         val bar = Paint(Paint.ANTI_ALIAS_FLAG)
         for (i in values.indices) {
             val v = values[i]
             if (v <= 0L) continue
-            val barH = max(minBar, plotH * (v.toFloat() / maxValue))
+            val barH = max(minBar, baseY * (v.toFloat() / maxValue))
             val left = i * cellW + (cellW - barW) / 2f
-            val top = plotH - barH - baseline.strokeWidth
+            val top = baseY - barH
             bar.color = if (i == currentHour) BAR_ACTIVE else BAR_IDLE
-            canvas.drawRoundRect(left, top, left + barW, plotH - baseline.strokeWidth, radius, radius, bar)
+            canvas.drawRoundRect(left, top, left + barW, baseY, radius, radius, bar)
         }
 
         // Sparse hour axis: 1, 5, 9, 13, 17, 21
@@ -106,8 +130,9 @@ object WidgetBitmaps {
         return bitmap
     }
 
-    /** GitHub-style heatmap for the monthly widget: one rounded square per day
-     * of the month, column-major in 7 rows, blue intensity = usage quartiles. */
+    /** GitHub/LeetCode-style activity heatmap for the monthly widget:
+     * rounded square tiles arranged in 7 rows with color density/intensity
+     * scaling as data consumption increases. */
     fun monthHeatmap(values: LongArray, daysInMonth: Int, elapsedDay: Int, widthPx: Int, heightPx: Int): Bitmap {
         val width = max(1, widthPx)
         val height = max(1, heightPx)
@@ -118,7 +143,7 @@ object WidgetBitmaps {
 
         val rows = 7
         val cols = (daysInMonth + rows - 1) / rows
-        val gap = max(2f, min(w, h) * 0.035f)
+        val gap = max(2.5f, min(w, h) * 0.035f)
         val cell = min(
             (w - gap * (cols + 1)) / cols,
             (h - gap * (rows + 1)) / rows
@@ -133,14 +158,15 @@ object WidgetBitmaps {
 
         val levels = heatmapLevels(values, elapsedDay)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (day in 1..daysInMonth) {
-            val index = day - 1
-            val col = index / rows
-            val row = index % rows
-            paint.color = HEATMAP_LEVELS[levels[index]]
-            val left = originX + col * (cell + gap)
-            val top = originY + row * (cell + gap)
-            canvas.drawRoundRect(left, top, left + cell, top + cell, radius, radius, paint)
+        for (col in 0 until cols) {
+            for (row in 0 until rows) {
+                val index = col * rows + row
+                val level = if (index < daysInMonth) levels[index] else 0
+                paint.color = HEATMAP_LEVELS[level]
+                val left = originX + col * (cell + gap)
+                val top = originY + row * (cell + gap)
+                canvas.drawRoundRect(left, top, left + cell, top + cell, radius, radius, paint)
+            }
         }
         return bitmap
     }

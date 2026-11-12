@@ -164,13 +164,24 @@ fun DayGraphWidgetPreview() {
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)),
                 )
 
+                // Background pill tracks for all 24 hours
+                for (i in 0 until count) {
+                    val left = i * cellW + (cellW - barW) / 2f
+                    drawRoundRect(
+                        color = palette.muted.copy(alpha = 0.15f),
+                        topLeft = Offset(left, 0f),
+                        size = Size(barW, baselineY),
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+                }
+
                 for (i in 0 until count) {
                     val v = HOUR_SHAPE[i]
                     if (v <= 0f) continue
-                    val barH = max(plotH * 0.07f, plotH * (v / maxValue))
+                    val barH = max(plotH * 0.07f, baselineY * (v / maxValue))
                     val left = i * cellW + (cellW - barW) / 2f
                     drawRoundRect(
-                        color = if (i == currentHour) primary else primary.copy(alpha = 0.78f),
+                        color = if (i == currentHour) primary else primary.copy(alpha = 0.85f),
                         topLeft = Offset(left, baselineY - barH),
                         size = Size(barW, barH),
                         cornerRadius = CornerRadius(radius, radius),
@@ -217,36 +228,64 @@ fun MonthHeatmapWidgetPreview() {
     }
 
     WidgetPreviewShell(height = 168.dp) {
-        Canvas(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
         ) {
-            val rows = 7
-            val cols = (daysInMonth + rows - 1) / rows
-            val gap = 4.dp.toPx()
-            val cell = min(
-                (size.width - gap * (cols + 1)) / cols,
-                (size.height - gap * (rows + 1)) / rows,
-            )
-            if (cell <= 0f) return@Canvas
-
-            val gridW = cols * cell + (cols - 1) * gap
-            val gridH = rows * cell + (rows - 1) * gap
-            val originX = (size.width - gridW) / 2f
-            val originY = (size.height - gridH) / 2f
-            val radius = cell * 0.22f
-
-            for (day in 1..daysInMonth) {
-                val index = day - 1
-                val col = index / rows
-                val row = index % rows
-                drawRoundRect(
-                    color = palette.levels[levels[index]],
-                    topLeft = Offset(originX + col * (cell + gap), originY + row * (cell + gap)),
-                    size = Size(cell, cell),
-                    cornerRadius = CornerRadius(radius, radius),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "MONTHLY USAGE",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = palette.muted,
+                    letterSpacing = 0.8.sp,
                 )
+                Text(
+                    text = "124.1 GB",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    color = palette.text,
+                    letterSpacing = (-0.3).sp,
+                )
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                val rows = 7
+                val cols = (daysInMonth + rows - 1) / rows
+                val gap = 4.dp.toPx()
+                val cell = min(
+                    (size.width - gap * (cols + 1)) / cols,
+                    (size.height - gap * (rows + 1)) / rows,
+                )
+                if (cell <= 0f) return@Canvas
+
+                val gridW = cols * cell + (cols - 1) * gap
+                val gridH = rows * cell + (rows - 1) * gap
+                val originX = (size.width - gridW) / 2f
+                val originY = (size.height - gridH) / 2f
+                val radius = cell * 0.22f
+
+                for (col in 0 until cols) {
+                    for (row in 0 until rows) {
+                        val index = col * rows + row
+                        val level = if (index < daysInMonth) levels[index] else 0
+                        drawRoundRect(
+                            color = palette.levels[level],
+                            topLeft = Offset(originX + col * (cell + gap), originY + row * (cell + gap)),
+                            size = Size(cell, cell),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    }
+                }
             }
         }
     }

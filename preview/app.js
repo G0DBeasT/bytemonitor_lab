@@ -9,7 +9,6 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const TABS = [
   { id: "home", label: "Home", icon: "home", title: "ByteMonitor" },
-  { id: "usage", label: "Usage", icon: "assessment", title: "App Usage" },
   { id: "settings", label: "Settings", icon: "settings", title: "Settings" },
 ];
 
@@ -848,35 +847,15 @@ function heatmapWidget() {
   for (let d = 1; d <= days; d++) {
     cells += `<span class="hm-cell hm-l${levels[d - 1]}" title="${fmtDayMonth(new Date(now.getFullYear(), now.getMonth(), d))} · ${formatBytes(values[d - 1])}"></span>`;
   }
-  return widgetFrame("hm-preview", `<div class="hm-grid" data-cols="${cols}" style="--hm-cols:${cols}">${cells}</div>`);
-}
-
-/* Today's Data Widget (2x2 circular progress mock): dark gradient card, cyan
-   ring frozen at 65% sweep, hardcoded "2.4 GB" — exactly how the app's
-   WidgetsScreen renders it (the pinned widget itself draws a full cyan ring
-   with the live day total). */
-function todayDataWidget() {
-  const r = 42;
-  const c = 2 * Math.PI * r;
-  const arc = 0.65 * c;
   const inner = `
-    <span class="td-label">TODAY'S DATA</span>
-    <span class="td-ring">
-      <svg viewBox="0 0 90 90" aria-hidden="true">
-        <circle cx="45" cy="45" r="${r}" stroke="#1C2330" stroke-width="6" fill="none"/>
-        <circle cx="45" cy="45" r="${r}" stroke="#00DAF3" stroke-width="6" fill="none"
-          stroke-linecap="round" stroke-dasharray="${arc.toFixed(1)} ${c.toFixed(1)}"
-          transform="rotate(-90 45 45)"/>
-      </svg>
-      <span class="td-center"><span class="td-value">2.4</span><span class="td-unit">GB</span></span>
-    </span>`;
-  return widgetFrame("td-preview", inner);
+    <div class="wg-head"><span class="wp-label">MONTHLY USAGE</span><span class="wg-total">124.1 GB</span></div>
+    <div class="hm-grid" data-cols="${cols}" style="--hm-cols:${cols}">${cells}</div>`;
+  return widgetFrame("hm-preview", inner);
 }
 
 function widgetPreview(w) {
   if (w.kind === "daygraph") return dayGraphWidget();
   if (w.kind === "heatmap") return heatmapWidget();
-  if (w.kind === "todaydata") return todayDataWidget();
   return "";
 }
 

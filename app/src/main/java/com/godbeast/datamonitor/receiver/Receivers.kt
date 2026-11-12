@@ -153,12 +153,6 @@ internal fun refreshAllWidgets(context: Context) {
     for (id in monthlyIds) {
         MonthlyUsageWidget.updateAppWidget(context, appWidgetManager, id)
     }
-
-    // 3. TodayDataWidget
-    val todayIds = appWidgetManager.getAppWidgetIds(ComponentName(context, TodayDataWidget::class.java))
-    for (id in todayIds) {
-        TodayDataWidget.updateAppWidget(context, appWidgetManager, id)
-    }
 }
 
 // Helper to manage widget background periodic updates scheduler.

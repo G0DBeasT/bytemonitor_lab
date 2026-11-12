@@ -513,6 +513,9 @@ fun AppUsageScreen(
                 selectedText = timeFilter,
                 options = timeOptions,
                 contentDescription = stringResource(R.string.cd_usage_time_filter),
+                isOptionEnabled = { option ->
+                    if (option == dayFilterLabel) viewModel.isDailyEnabled() else true
+                },
             ) { filter ->
                 val storeValue = when (filter) {
                     monthFilterLabel -> "month"

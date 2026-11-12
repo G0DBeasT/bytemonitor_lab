@@ -253,14 +253,12 @@ class SettingsParityTest(unittest.TestCase):
 class WidgetGalleryParityTest(unittest.TestCase):
     """WidgetsScreen + WidgetPreviewWidgets: the gallery shows app mocks."""
 
-    def test_all_three_widgets_present(self):
-        for key in ("title_daily_usage_widget", "title_monthly_usage_widget",
-                    "title_todays_data_widget"):
+    def test_all_two_widgets_present(self):
+        for key in ("title_daily_usage_widget", "title_monthly_usage_widget"):
             self.assertIn(STRINGS[key], DATA, key)
 
     def test_widget_size_lines_match_resources(self):
-        for key in ("desc_daily_usage_widget_size", "desc_monthly_usage_widget_size",
-                    "desc_todays_data_size"):
+        for key in ("desc_daily_usage_widget_size", "desc_monthly_usage_widget_size"):
             self.assertIn(STRINGS[key], DATA, key)
 
     def test_update_interval_options_match_app(self):

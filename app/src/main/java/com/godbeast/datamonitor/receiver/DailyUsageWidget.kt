@@ -12,21 +12,20 @@ import android.widget.RemoteViews
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.HourBlob
+import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.utils.SizeFormatter
+import com.godbeast.datamonitor.utils.WidgetBitmaps
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.net.NetworkCapabilities
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
-import com.godbeast.datamonitor.utils.WidgetBitmaps
 import java.util.Calendar
 
 // AppWidgetProvider that handles rendering and real-time updates of the home screen widget,
-// displaying cumulative daily network data usage.
+// displaying the hour-by-hour bar graph of daily network data usage.
 class DailyUsageWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -72,18 +71,11 @@ class DailyUsageWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_UPDATE_WIDGET = "com.godbeast.datamonitor.ACTION_UPDATE_WIDGET"
-        // Select either compact or full layout depending on the widget's current vertical span.
+
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             try {
                 val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 72)
-
-                val layoutResId = if (minHeight < 100) {
-                    R.layout.widget_usage_compact
-                } else {
-                    R.layout.widget_daily
-                }
-                val views = RemoteViews(context.packageName, layoutResId)
+                val views = RemoteViews(context.packageName, R.layout.widget_daily)
                 
                 val intent = Intent(context, MainActivity::class.java)
                 val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
@@ -98,24 +90,24 @@ class DailyUsageWidget : AppWidgetProvider() {
 
                         val wifiUsage = WidgetUsageQuerier.getUsageBytes(context, NetworkCapabilities.TRANSPORT_WIFI, "daily", resetHour, resetMinute, monthlyResetDay)
                         val mobileUsage = WidgetUsageQuerier.getUsageBytes(context, NetworkCapabilities.TRANSPORT_CELLULAR, "daily", resetHour, resetMinute, monthlyResetDay)
-                        val totalUsage = wifiUsage + mobileUsage
+                        var totalUsage = wifiUsage + mobileUsage
 
                         var barsBitmap: Bitmap? = null
-                        if (layoutResId == R.layout.widget_daily) {
-                            try {
-                                val hourly = todayHourlyTotals(context)
-                                val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                                val (barWidth, barHeight) = widgetImageSizePx(context, options, 34f)
-                                barsBitmap = WidgetBitmaps.hourlyBars(hourly, currentHour, barWidth, barHeight)
-                            } catch (e: Exception) {
-                                Log.w("DailyUsageWidget", "Could not render the hourly graph", e)
-                            }
+                        try {
+                            val hourly = todayHourlyTotals(context)
+                            val hourlySum = hourly.sum()
+                            if (hourlySum > totalUsage) totalUsage = hourlySum
+                            val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                            val (barWidth, barHeight) = widgetImageSizePx(context, options, 32f)
+                            barsBitmap = WidgetBitmaps.hourlyBars(hourly, currentHour, barWidth, barHeight)
+                        } catch (e: Exception) {
+                            Log.w("DailyUsageWidget", "Could not render the hourly graph", e)
                         }
 
                         withContext(Dispatchers.Main) {
                             try {
                                 views.setTextViewText(R.id.widget_text_usage, SizeFormatter.format(totalUsage))
-                                views.setTextViewText(R.id.widget_label_usage, context.getString(R.string.label_todays_usage).uppercase())
+                                views.setTextViewText(R.id.widget_label_usage, context.getString(R.string.label_todays_usage_caps))
                                 barsBitmap?.let { views.setImageViewBitmap(R.id.widget_bars, it) }
                                 appWidgetManager.updateAppWidget(appWidgetId, views)
                             } catch (e: Exception) {
@@ -130,12 +122,11 @@ class DailyUsageWidget : AppWidgetProvider() {
                 Log.e("DailyUsageWidget", "Error in updateAppWidget", e)
             }
         }
-
     }
 }
 
 // AppWidgetProvider that handles rendering and real-time updates of the home screen widget,
-// displaying cumulative monthly network data usage.
+// displaying a LeetCode/GitHub-style activity heatmap of cumulative monthly network data usage.
 class MonthlyUsageWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -180,13 +171,10 @@ class MonthlyUsageWidget : AppWidgetProvider() {
     }
 
     companion object {
-        // The monthly widget is a full-bleed heatmap at every size.
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             try {
                 val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-
-                val layoutResId = R.layout.widget_monthly
-                val views = RemoteViews(context.packageName, layoutResId)
+                val views = RemoteViews(context.packageName, R.layout.widget_monthly)
                 
                 val intent = Intent(context, MainActivity::class.java)
                 val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
@@ -194,10 +182,21 @@ class MonthlyUsageWidget : AppWidgetProvider() {
 
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
+                        val repository = UserPreferencesRepository(context)
+                        val resetHour = repository.resetTimeHour.first()
+                        val resetMinute = repository.resetTimeMinute.first()
+                        val monthlyResetDay = repository.monthlyResetDay.first()
+
+                        val wifiMonth = WidgetUsageQuerier.getUsageBytes(context, NetworkCapabilities.TRANSPORT_WIFI, "monthly", resetHour, resetMinute, monthlyResetDay)
+                        val mobileMonth = WidgetUsageQuerier.getUsageBytes(context, NetworkCapabilities.TRANSPORT_CELLULAR, "monthly", resetHour, resetMinute, monthlyResetDay)
+                        var monthTotal = wifiMonth + mobileMonth
+
                         var heatBitmap: Bitmap? = null
                         try {
                             val (values, elapsedDay) = currentMonthDailyTotals(context)
-                            val (heatWidth, heatHeight) = widgetImageSizePx(context, options, 0f)
+                            val valuesSum = values.sum()
+                            if (valuesSum > monthTotal) monthTotal = valuesSum
+                            val (heatWidth, heatHeight) = widgetImageSizePx(context, options, 32f)
                             heatBitmap = WidgetBitmaps.monthHeatmap(values, values.size, elapsedDay, heatWidth, heatHeight)
                         } catch (e: Exception) {
                             Log.w("MonthlyUsageWidget", "Could not render the month heatmap", e)
@@ -205,6 +204,8 @@ class MonthlyUsageWidget : AppWidgetProvider() {
 
                         withContext(Dispatchers.Main) {
                             try {
+                                views.setTextViewText(R.id.widget_text_usage, SizeFormatter.format(monthTotal))
+                                views.setTextViewText(R.id.widget_label_usage, context.getString(R.string.label_monthly_usage_caps))
                                 heatBitmap?.let { views.setImageViewBitmap(R.id.widget_heatmap, it) }
                                 appWidgetManager.updateAppWidget(appWidgetId, views)
                             } catch (e: Exception) {
@@ -219,7 +220,6 @@ class MonthlyUsageWidget : AppWidgetProvider() {
                 Log.e("MonthlyUsageWidget", "Error in updateAppWidget", e)
             }
         }
-
     }
 }
 
@@ -292,167 +292,95 @@ object WidgetUsageQuerier {
     }
 }
 
-// 2x2 Today's Data Widget
-class TodayDataWidget : AppWidgetProvider() {
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        try {
-            for (appWidgetId in appWidgetIds) {
-                updateAppWidget(context, appWidgetManager, appWidgetId)
-            }
-        } catch (e: Exception) {
-            Log.e("TodayDataWidget", "Error in onUpdate", e)
-        }
-    }
-
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle
-    ) {
-        try {
-            super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-            updateAppWidget(context, appWidgetManager, appWidgetId)
-        } catch (e: Exception) {
-            Log.e("TodayDataWidget", "Error in onAppWidgetOptionsChanged", e)
-        }
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        try {
-            super.onReceive(context, intent)
-            if (intent.action == DailyUsageWidget.ACTION_UPDATE_WIDGET) {
-                val appWidgetManager = AppWidgetManager.getInstance(context)
-                val componentName = ComponentName(context, TodayDataWidget::class.java)
-                val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
-                for (appWidgetId in appWidgetIds) {
-                    updateAppWidget(context, appWidgetManager, appWidgetId)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("TodayDataWidget", "Error in onReceive", e)
-        }
-    }
-
-    companion object {
-        fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
-            try {
-                val views = RemoteViews(context.packageName, R.layout.widget_today_data)
-
-                val mainIntent = Intent(context, MainActivity::class.java)
-                val pendingIntent = PendingIntent.getActivity(context, 0, mainIntent, PendingIntent.FLAG_IMMUTABLE)
-                views.setOnClickPendingIntent(R.id.widget_container, pendingIntent)
-
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        val repository = UserPreferencesRepository(context)
-                        val resetHour = repository.resetTimeHour.first()
-                        val resetMinute = repository.resetTimeMinute.first()
-                        val monthlyResetDay = repository.monthlyResetDay.first()
-                        
-                        val wifiUsage = WidgetUsageQuerier.getUsageBytes(context, NetworkCapabilities.TRANSPORT_WIFI, "daily", resetHour, resetMinute, monthlyResetDay)
-                        val mobileUsage = WidgetUsageQuerier.getUsageBytes(context, NetworkCapabilities.TRANSPORT_CELLULAR, "daily", resetHour, resetMinute, monthlyResetDay)
-                        val totalUsage = wifiUsage + mobileUsage
-
-                        val formatted = SizeFormatter.format(totalUsage)
-                        val parts = formatted.split(" ")
-                        val valueText = parts.getOrNull(0) ?: "0"
-                        val unitText = parts.getOrNull(1) ?: "B"
-
-                        val bitmap = drawRing()
-
-                        withContext(Dispatchers.Main) {
-                            try {
-                                views.setImageViewBitmap(R.id.widget_circle_progress, bitmap)
-                                views.setTextViewText(R.id.widget_text_usage_value, valueText)
-                                views.setTextViewText(R.id.widget_text_usage_unit, unitText)
-                                appWidgetManager.updateAppWidget(appWidgetId, views)
-                            } catch (e: Exception) {
-                                Log.e("TodayDataWidget", "Error updating widget views", e)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.e("TodayDataWidget", "Error in Coroutine updateAppWidget", e)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("TodayDataWidget", "Error in updateAppWidget", e)
-            }
-        }
-
-        private fun drawRing(): Bitmap {
-            val size = 200
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            
-            val strokeWidth = 14f
-            
-            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor("#00daf3")
-                style = Paint.Style.STROKE
-                this.strokeWidth = strokeWidth
-                strokeCap = Paint.Cap.ROUND
-            }
-            
-            val padding = strokeWidth / 2f + 4f
-            val rect = RectF(padding, padding, size - padding, size - padding)
-            
-            canvas.drawArc(rect, -90f, 360f, false, ringPaint)
-            
-            return bitmap
-        }
-    }
-}
-
-
-// Combined Wi-Fi + mobile totals, split into the calendar windows the widgets draw.
-// The tracking day starts at 12:00 AM (a permanent product default), so local
-// calendar boundaries are used directly.
+// Combined Wi-Fi + mobile totals, split into the 24 hourly buckets for today.
+// Reads archived hour blobs from UsageHistoryDb and supplements missing/live hours.
 internal fun todayHourlyTotals(context: Context): LongArray {
     val values = LongArray(24)
     val nowMs = System.currentTimeMillis()
-    val today = Calendar.getInstance().apply {
+    val todayCal = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    for (hour in 0 until 24) {
-        val start = today + hour * 3_600_000L
-        if (start >= nowMs) break
+    }
+    val todayStart = todayCal.timeInMillis
+    val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+    // 1. Try reading recorded hourly buckets from UsageHistoryDb
+    try {
+        val epochDay = java.time.LocalDate.now().toEpochDay()
+        val rows = UsageHistoryDb.get(context).readAppHours(epochDay)
+        for (row in rows) {
+            val decoded = HourBlob.decode(row.hours)
+            for ((hour, bytes) in decoded) {
+                if (hour in 0 until 24) {
+                    values[hour] += bytes[0] + bytes[1] + bytes[2] + bytes[3]
+                }
+            }
+        }
+    } catch (_: Exception) {}
+
+    // 2. Supplement missing or live hour buckets via WidgetUsageQuerier
+    for (hour in 0..currentHour) {
+        val start = todayStart + hour * 3_600_000L
         val end = minOf(start + 3_600_000L, nowMs)
-        values[hour] = WidgetUsageQuerier.combinedUsageBetween(context, start, end)
+        if (end > start) {
+            val live = WidgetUsageQuerier.combinedUsageBetween(context, start, end)
+            if (live > values[hour]) {
+                values[hour] = live
+            }
+        }
     }
     return values
 }
 
 // Per-day combined totals for the current calendar month, plus how many days have elapsed.
+// Reads archived days from UsageHistoryDb and queries today live.
 internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
     val now = Calendar.getInstance()
     val daysInMonth = now.getActualMaximum(Calendar.DAY_OF_MONTH)
     val elapsedDay = now.get(Calendar.DAY_OF_MONTH)
-    val nowMs = System.currentTimeMillis()
+    val year = now.get(Calendar.YEAR)
+    val month = now.get(Calendar.MONTH) + 1
     val values = LongArray(daysInMonth)
-    for (day in 1..elapsedDay) {
-        val start = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, day)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val end = minOf(start + 86_400_000L, nowMs)
-        values[day - 1] = WidgetUsageQuerier.combinedUsageBetween(context, start, end)
+
+    // 1. Instantly read all archived days of this month from UsageHistoryDb
+    try {
+        val db = UsageHistoryDb.get(context)
+        val startEpoch = java.time.LocalDate.of(year, month, 1).toEpochDay()
+        val endEpoch = java.time.LocalDate.of(year, month, elapsedDay).toEpochDay()
+        val archived = db.read(startEpoch, endEpoch)
+        for (dayUsage in archived) {
+            val dom = java.time.LocalDate.ofEpochDay(dayUsage.day).dayOfMonth
+            if (dom in 1..daysInMonth) {
+                values[dom - 1] = dayUsage.cellularRx + dayUsage.cellularTx + dayUsage.wifiRx + dayUsage.wifiTx
+            }
+        }
+    } catch (_: Exception) {}
+
+    // 2. Query today (and any unarchived day) live
+    val todayCal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
     }
+    val nowMs = System.currentTimeMillis()
+    val todayUsage = WidgetUsageQuerier.combinedUsageBetween(context, todayCal.timeInMillis, nowMs)
+    if (todayUsage > values[elapsedDay - 1]) {
+        values[elapsedDay - 1] = todayUsage
+    }
+
     return values to elapsedDay
 }
 
 // Physical pixel size of the bitmap ImageViews, sized to the widget's current
 // span so RemoteViews never stretches the chart (re-rendered on every resize).
 internal fun widgetImageSizePx(context: Context, options: Bundle, reservedTopDp: Float): Pair<Int, Int> {
-    val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-    val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+    val rawWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+    val minWidth = if (rawWidth > 0) rawWidth else 260
+    val rawHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+    val minHeight = if (rawHeight > 0) rawHeight else 110
     val density = context.resources.displayMetrics.density
     val width = maxOf(1, (minWidth * density).toInt())
     val height = maxOf(1, ((minHeight - reservedTopDp).coerceAtLeast(24f) * density).toInt())

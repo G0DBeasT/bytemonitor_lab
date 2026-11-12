@@ -237,6 +237,37 @@ class HomeViewModel(
     fun canGoBack(): Boolean = -chartPeriodOffset < (CHART_MAX_BACK[chartRange] ?: 0)
     fun canGoForward(): Boolean = chartPeriodOffset < 0
 
+    /** Daily/Today granularity is disabled when the selected range starts >5 years ago. */
+    fun isDailyEnabled(): Boolean {
+        val fiveYearsAgoMillis = System.currentTimeMillis() - 5L * 365L * 24L * 60L * 60L * 1000L
+        val startMillis = when (chartRange) {
+            ChartRange.CUSTOM -> chartCustomStartMillis
+            ChartRange.YEAR -> {
+                val cal = Calendar.getInstance()
+                cal.add(Calendar.YEAR, chartPeriodOffset)
+                cal.set(Calendar.DAY_OF_YEAR, 1)
+                cal.timeInMillis
+            }
+            ChartRange.MONTH -> {
+                val cal = Calendar.getInstance()
+                cal.add(Calendar.MONTH, chartPeriodOffset)
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                cal.timeInMillis
+            }
+            ChartRange.WEEK -> {
+                val cal = Calendar.getInstance()
+                cal.add(Calendar.WEEK_OF_YEAR, chartPeriodOffset)
+                cal.timeInMillis
+            }
+            ChartRange.TODAY -> {
+                val cal = Calendar.getInstance()
+                cal.add(Calendar.DAY_OF_YEAR, chartPeriodOffset)
+                cal.timeInMillis
+            }
+        }
+        return startMillis >= fiveYearsAgoMillis
+    }
+
     /** Applies a user picked date range and switches the chart to the CUSTOM period. */
     fun setChartCustomRange(startMillis: Long, endMillis: Long) {
         val start = minOf(startMillis, endMillis)

@@ -78,7 +78,7 @@ class WidgetPickerPreviewTest(unittest.TestCase):
         for info in (ROOT / "app/src/main/res/xml").glob("*_widget_info.xml"):
             text = info.read_text()
             self.assertIn("previewLayout", text, info.name)
-            self.assertNotRegex(text, r'previewLayout="@layout/(widget_daily|widget_monthly|widget_today_data)"',
+            self.assertNotRegex(text, r'previewLayout="@layout/(widget_daily|widget_monthly)"',
                                 f"{info.name} still previews the runtime placeholder layout")
 
     def test_static_previews_exist_and_are_remoteviews_safe(self):
@@ -87,7 +87,7 @@ class WidgetPickerPreviewTest(unittest.TestCase):
             "TextView", "ImageView", "View",
         }
         import xml.etree.ElementTree as ET
-        for name in ("widget_daily_preview.xml", "widget_monthly_preview.xml", "widget_today_data_preview.xml"):
+        for name in ("widget_daily_preview.xml", "widget_monthly_preview.xml"):
             path = ROOT / "app/src/main/res/layout" / name
             self.assertTrue(path.exists(), name)
             for el in ET.parse(path).getroot().iter():
@@ -98,17 +98,19 @@ class WidgetPickerPreviewTest(unittest.TestCase):
         daily = (ROOT / "app/src/main/res/layout/widget_daily_preview.xml").read_text()
         self.assertIn("TODAY", daily.upper())
         self.assertIn("2.4 GB", daily)
-        today = (ROOT / "app/src/main/res/layout/widget_today_data_preview.xml").read_text()
-        self.assertIn("2.4", today)
         monthly = (ROOT / "app/src/main/res/layout/widget_monthly_preview.xml").read_text()
         self.assertIn("widget_preview_cell4", monthly)
 
     def test_dead_widget_furniture_is_gone(self):
         self.assertFalse((ROOT / "app/src/main/res/drawable/widget_progress_mobile.xml").exists())
         self.assertFalse((ROOT / "app/src/main/res/drawable/widget_progress_wifi.xml").exists())
+        self.assertFalse((ROOT / "app/src/main/res/xml/today_data_widget_info.xml").exists())
+        self.assertFalse((ROOT / "app/src/main/res/layout/widget_today_data.xml").exists())
+        self.assertFalse((ROOT / "app/src/main/res/layout/widget_today_data_preview.xml").exists())
         strings = (ROOT / "app/src/main/res/values/strings.xml").read_text()
         self.assertNotIn("settings_widget_usage_type", strings)
         self.assertNotIn("widget_title_todays_data", strings)
+        self.assertNotIn("title_todays_data_widget", strings)
 
 
 if __name__ == "__main__":

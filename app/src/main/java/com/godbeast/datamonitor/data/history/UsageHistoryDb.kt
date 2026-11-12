@@ -27,7 +27,7 @@ data class AppHourRow(val uid: Int, val hours: ByteArray)
 /** App identity captured at record time, so recycled/reused uids stay labelled. */
 data class AppIdentity(val packageName: String, val label: String?)
 
-/** One app's rolled-up day, used once the hourly tier ages out. */
+/** One app's rolled-up day, used once the hourly tier ages out (or up to 5y). */
 data class AppDayRow(
     val day: Long,
     val uid: Int,
@@ -39,43 +39,94 @@ data class AppDayRow(
     val total: Long get() = cellularRx + cellularTx + wifiRx + wifiTx
 }
 
+/** One app's rolled-up week aggregate, kept permanently beyond 5y. */
+data class AppWeekRow(
+    val weekStart: Long,
+    val uid: Int,
+    val cellularRx: Long,
+    val cellularTx: Long,
+    val wifiRx: Long,
+    val wifiTx: Long
+) {
+    val total: Long get() = cellularRx + cellularTx + wifiRx + wifiTx
+}
+
+/** One app's rolled-up month aggregate, kept permanently beyond 5y. month = year * 12 + month0 */
+data class AppMonthRow(
+    val month: Long,
+    val uid: Int,
+    val cellularRx: Long,
+    val cellularTx: Long,
+    val wifiRx: Long,
+    val wifiTx: Long
+) {
+    val total: Long get() = cellularRx + cellularTx + wifiRx + wifiTx
+}
+
+/** One app's rolled-up year aggregate, kept permanently beyond 5y. */
+data class AppYearRow(
+    val year: Long,
+    val uid: Int,
+    val cellularRx: Long,
+    val cellularTx: Long,
+    val wifiRx: Long,
+    val wifiTx: Long
+) {
+    val total: Long get() = cellularRx + cellularTx + wifiRx + wifiTx
+}
+
+/** Archive metadata snapshot. */
+data class ArchiveMetaInfo(
+    val id: Int,
+    val schemaVersion: Int,
+    val firstDay: Long?,
+    val lastRollup: Long?,
+    val horizonDay: Long?
+)
+
 /**
  * Local archive for usage history.
  *
  * The app otherwise re-queries NetworkStatsManager every time it draws a chart, so
- * anything the OS prunes (a few months at most) is gone for good. Three tiers keep
- * that from mattering:
+ * anything the OS prunes (a few months at most) is gone for good.
  *
+ * Storage tiers:
  *  - `daily_usage` — device totals, one row a day, kept forever (~100 KB a decade)
- *  - `app_hour`    — per-app hour-by-hour, packed, kept 5 years (~1 MB a year)
- *  - `app_day`     — per-app daily totals, what `app_hour` rolls into afterwards
+ *  - `tier_hour`   — per-app hour-by-hour (0..5y), packed BLOB (~1.1 MB a year)
+ *  - `tier_day`    — per-app daily totals (0..5y), rollup source
+ *  - `tier_week`   — per-app weekly aggregates (>5y, kept forever)
+ *  - `tier_month`  — per-app monthly aggregates (>5y, kept forever)
+ *  - `tier_year`   — per-app yearly aggregates (>5y, kept forever)
+ *  - `archive_meta`— single row archive metadata (schema_version, first_day, last_rollup, horizon_day)
  *
- * Deliberately plain SQLite rather than Room: append-only tables, a handful of
- * indexed range queries, no relations and no migration logic worth code generation.
+ * Legacy views `app_hour` and `app_day` are preserved for backward compatibility.
  */
 class UsageHistoryDb private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION) {
 
     init {
-        // The service writes while the chart and the widget read; WAL lets those
-        // readers carry on instead of serialising behind a write.
         setWriteAheadLoggingEnabled(true)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
         createTotals(db)
-        createAppTables(db)
+        createAppTiers(db)
         createBookkeeping(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) createAppTables(db)
-        if (oldVersion < 3) createBookkeeping(db)
+        if (oldVersion < 2) {
+            createLegacyAppTables(db)
+        }
+        if (oldVersion < 3) {
+            createBookkeeping(db)
+        }
+        if (oldVersion < 4) {
+            migrateToVersion4(db)
+        }
     }
 
     private fun createTotals(db: SQLiteDatabase) {
-        // `day` is the row id itself, so there is no surrogate key to store and no
-        // second index to keep in step with the rows.
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS $TABLE_TOTALS (
@@ -89,9 +140,102 @@ class UsageHistoryDb private constructor(context: Context) :
         )
     }
 
-    private fun createAppTables(db: SQLiteDatabase) {
-        // WITHOUT ROWID: the primary key *is* the table, so a row is stored once
-        // instead of twice (row + unique index entry).
+    private fun createAppTiers(db: SQLiteDatabase) {
+        // tier_hour (0..5y, per app)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_TIER_HOUR (
+                day   INTEGER NOT NULL,
+                uid   INTEGER NOT NULL,
+                hours BLOB    NOT NULL,
+                PRIMARY KEY (day, uid)
+            ) WITHOUT ROWID
+            """.trimIndent()
+        )
+
+        // tier_day (0..5y, per app, rollup source)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_TIER_DAY (
+                day         INTEGER NOT NULL,
+                uid         INTEGER NOT NULL,
+                cell_rx     INTEGER NOT NULL DEFAULT 0,
+                cell_tx     INTEGER NOT NULL DEFAULT 0,
+                wifi_rx     INTEGER NOT NULL DEFAULT 0,
+                wifi_tx     INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (day, uid)
+            ) WITHOUT ROWID
+            """.trimIndent()
+        )
+
+        // tier_week (>5y, per app)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_TIER_WEEK (
+                week_start  INTEGER NOT NULL,
+                uid         INTEGER NOT NULL,
+                cell_rx     INTEGER NOT NULL DEFAULT 0,
+                cell_tx     INTEGER NOT NULL DEFAULT 0,
+                wifi_rx     INTEGER NOT NULL DEFAULT 0,
+                wifi_tx     INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (week_start, uid)
+            ) WITHOUT ROWID
+            """.trimIndent()
+        )
+
+        // tier_month (>5y, per app)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_TIER_MONTH (
+                month       INTEGER NOT NULL,
+                uid         INTEGER NOT NULL,
+                cell_rx     INTEGER NOT NULL DEFAULT 0,
+                cell_tx     INTEGER NOT NULL DEFAULT 0,
+                wifi_rx     INTEGER NOT NULL DEFAULT 0,
+                wifi_tx     INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (month, uid)
+            ) WITHOUT ROWID
+            """.trimIndent()
+        )
+
+        // tier_year (>5y, per app)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_TIER_YEAR (
+                year        INTEGER NOT NULL,
+                uid         INTEGER NOT NULL,
+                cell_rx     INTEGER NOT NULL DEFAULT 0,
+                cell_tx     INTEGER NOT NULL DEFAULT 0,
+                wifi_rx     INTEGER NOT NULL DEFAULT 0,
+                wifi_tx     INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (year, uid)
+            ) WITHOUT ROWID
+            """.trimIndent()
+        )
+
+        // app_uid
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_UID (
+                uid       INTEGER PRIMARY KEY,
+                package   TEXT NOT NULL,
+                label     TEXT,
+                last_seen INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        // Compatibility views
+        db.execSQL("CREATE VIEW IF NOT EXISTS $TABLE_APP_HOUR AS SELECT day, uid, hours FROM $TABLE_TIER_HOUR")
+        db.execSQL(
+            """
+            CREATE VIEW IF NOT EXISTS $TABLE_APP_DAY AS
+            SELECT day, uid, cell_rx AS cellular_rx, cell_tx AS cellular_tx, wifi_rx, wifi_tx FROM $TABLE_TIER_DAY
+            """.trimIndent()
+        )
+    }
+
+    private fun createLegacyAppTables(db: SQLiteDatabase) {
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS $TABLE_APP_HOUR (
@@ -115,8 +259,6 @@ class UsageHistoryDb private constructor(context: Context) :
             ) WITHOUT ROWID
             """.trimIndent()
         )
-        // uids get recycled by Android, so a day is labelled with the app that held
-        // the uid when it was recorded rather than whatever holds it now.
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS $TABLE_UID (
@@ -129,11 +271,6 @@ class UsageHistoryDb private constructor(context: Context) :
         )
     }
 
-    /**
-     * Tiny recorder bookkeeping, not a fourth usage-data tier: a 24-bit completion
-     * mask per day distinguishes "captured, zero traffic" from "never captured",
-     * and meta stores one-time backfill / maintenance watermarks.
-     */
     private fun createBookkeeping(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -143,14 +280,94 @@ class UsageHistoryDb private constructor(context: Context) :
             ) WITHOUT ROWID
             """.trimIndent()
         )
+        // Single row metadata table: archive_meta
         db.execSQL(
             """
-            CREATE TABLE IF NOT EXISTS $TABLE_META (
+            CREATE TABLE IF NOT EXISTS $TABLE_ARCHIVE_META (
+                id             INTEGER PRIMARY KEY CHECK (id = 1),
+                schema_version INTEGER,
+                first_day      INTEGER,
+                last_rollup    INTEGER,
+                horizon_day    INTEGER
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO $TABLE_ARCHIVE_META (id, schema_version, first_day, last_rollup, horizon_day) VALUES (1, $VERSION, NULL, NULL, NULL)"
+        )
+        // Auxiliary key-value table for flags
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_ARCHIVE_META_KV (
                 key   TEXT PRIMARY KEY,
                 value INTEGER NOT NULL
             ) WITHOUT ROWID
             """.trimIndent()
         )
+    }
+
+    private fun migrateToVersion4(db: SQLiteDatabase) {
+        db.beginTransaction()
+        try {
+            createAppTiers(db)
+
+            // If app_hour is a table (not view), copy to tier_hour and replace with view
+            if (isRealTable(db, TABLE_APP_HOUR)) {
+                db.execSQL("INSERT OR REPLACE INTO $TABLE_TIER_HOUR (day, uid, hours) SELECT day, uid, hours FROM $TABLE_APP_HOUR")
+                db.execSQL("DROP TABLE $TABLE_APP_HOUR")
+                db.execSQL("CREATE VIEW IF NOT EXISTS $TABLE_APP_HOUR AS SELECT day, uid, hours FROM $TABLE_TIER_HOUR")
+            }
+
+            // If app_day is a table (not view), copy to tier_day and replace with view
+            if (isRealTable(db, TABLE_APP_DAY)) {
+                db.execSQL("INSERT OR REPLACE INTO $TABLE_TIER_DAY (day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx) SELECT day, uid, cellular_rx, cellular_tx, wifi_rx, wifi_tx FROM $TABLE_APP_DAY")
+                db.execSQL("DROP TABLE $TABLE_APP_DAY")
+                db.execSQL(
+                    """
+                    CREATE VIEW IF NOT EXISTS $TABLE_APP_DAY AS
+                    SELECT day, uid, cell_rx AS cellular_rx, cell_tx AS cellular_tx, wifi_rx, wifi_tx FROM $TABLE_TIER_DAY
+                    """.trimIndent()
+                )
+            }
+
+            // Migrate old archive_meta table if it was key-value
+            if (isRealTable(db, TABLE_ARCHIVE_META) && hasColumn(db, TABLE_ARCHIVE_META, "key")) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS $TABLE_ARCHIVE_META_KV (
+                        key   TEXT PRIMARY KEY,
+                        value INTEGER NOT NULL
+                    ) WITHOUT ROWID
+                    """.trimIndent()
+                )
+                db.execSQL("INSERT OR REPLACE INTO $TABLE_ARCHIVE_META_KV (key, value) SELECT key, value FROM $TABLE_ARCHIVE_META")
+                db.execSQL("DROP TABLE $TABLE_ARCHIVE_META")
+            }
+
+            createBookkeeping(db)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun isRealTable(db: SQLiteDatabase, tableName: String): Boolean {
+        db.rawQuery("SELECT type FROM sqlite_master WHERE name = ?", arrayOf(tableName)).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return cursor.getString(0) == "table"
+            }
+        }
+        return false
+    }
+
+    private fun hasColumn(db: SQLiteDatabase, tableName: String, columnName: String): Boolean {
+        db.rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(1)
+                if (name == columnName) return true
+            }
+        }
+        return false
     }
 
     // --- device totals -------------------------------------------------------
@@ -215,7 +432,7 @@ class UsageHistoryDb private constructor(context: Context) :
 
     /** Deletes every per-app rolled-up row before [day]. Returns rows removed. */
     fun deleteAppDaysBefore(day: Long): Int {
-        return writableDatabase.delete(TABLE_APP_DAY, "day < ?", arrayOf(day.toString()))
+        return writableDatabase.delete(TABLE_TIER_DAY, "day < ?", arrayOf(day.toString()))
     }
 
     fun hasTotalsFor(day: Long): Boolean {
@@ -223,11 +440,11 @@ class UsageHistoryDb private constructor(context: Context) :
             .use { return it.moveToFirst() }
     }
 
-    // --- per-app hourly tier -------------------------------------------------
+    // --- per-app hourly tier (tier_hour, 0..5y) ------------------------------
 
     fun upsertAppHours(day: Long, uid: Int, hours: ByteArray) {
         writableDatabase.insertWithOnConflict(
-            TABLE_APP_HOUR,
+            TABLE_TIER_HOUR,
             null,
             ContentValues().apply {
                 put("day", day)
@@ -244,7 +461,7 @@ class UsageHistoryDb private constructor(context: Context) :
         if (toDay < fromDay) return emptyList()
         val rows = ArrayList<AppHourRow>()
         readableDatabase.query(
-            TABLE_APP_HOUR, arrayOf("uid", "hours"), "day BETWEEN ? AND ?",
+            TABLE_TIER_HOUR, arrayOf("uid", "hours"), "day BETWEEN ? AND ?",
             arrayOf(fromDay.toString(), toDay.toString()), null, null, "day ASC, uid ASC"
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -255,7 +472,7 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun hasAppHoursFor(day: Long): Boolean {
-        readableDatabase.rawQuery("SELECT 1 FROM $TABLE_APP_HOUR WHERE day = ? LIMIT 1", arrayOf(day.toString()))
+        readableDatabase.rawQuery("SELECT 1 FROM $TABLE_TIER_HOUR WHERE day = ? LIMIT 1", arrayOf(day.toString()))
             .use { return it.moveToFirst() }
     }
 
@@ -281,10 +498,10 @@ class UsageHistoryDb private constructor(context: Context) :
         try {
             rows.forEach { row ->
                 if (row.hours.isEmpty()) {
-                    db.delete(TABLE_APP_HOUR, "day = ? AND uid = ?", arrayOf(day.toString(), row.uid.toString()))
+                    db.delete(TABLE_TIER_HOUR, "day = ? AND uid = ?", arrayOf(day.toString(), row.uid.toString()))
                 } else {
                     db.insertWithOnConflict(
-                        TABLE_APP_HOUR, null,
+                        TABLE_TIER_HOUR, null,
                         ContentValues().apply {
                             put("day", day)
                             put("uid", row.uid)
@@ -307,18 +524,18 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun deleteAppHoursBefore(day: Long) {
-        writableDatabase.delete(TABLE_APP_HOUR, "day < ?", arrayOf(day.toString()))
+        writableDatabase.delete(TABLE_TIER_HOUR, "day < ?", arrayOf(day.toString()))
         writableDatabase.delete(TABLE_HOUR_COVERAGE, "day < ?", arrayOf(day.toString()))
     }
 
-    // --- per-app daily tier --------------------------------------------------
+    // --- per-app daily tier (tier_day, 0..5y) --------------------------------
 
     fun readAppDays(fromDay: Long, toDay: Long): List<AppDayRow> {
         if (toDay < fromDay) return emptyList()
         val rows = ArrayList<AppDayRow>()
         readableDatabase.query(
-            TABLE_APP_DAY,
-            arrayOf("day", "uid", "cellular_rx", "cellular_tx", "wifi_rx", "wifi_tx"),
+            TABLE_TIER_DAY,
+            arrayOf("day", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
             "day BETWEEN ? AND ?",
             arrayOf(fromDay.toString(), toDay.toString()), null, null, "day ASC, uid ASC"
         ).use { cursor ->
@@ -345,12 +562,12 @@ class UsageHistoryDb private constructor(context: Context) :
         try {
             rows.forEach { row ->
                 db.insertWithOnConflict(
-                    TABLE_APP_DAY, null,
+                    TABLE_TIER_DAY, null,
                     ContentValues().apply {
                         put("day", row.day)
                         put("uid", row.uid)
-                        put("cellular_rx", row.cellularRx)
-                        put("cellular_tx", row.cellularTx)
+                        put("cell_rx", row.cellularRx)
+                        put("cell_tx", row.cellularTx)
                         put("wifi_rx", row.wifiRx)
                         put("wifi_tx", row.wifiTx)
                     },
@@ -365,7 +582,7 @@ class UsageHistoryDb private constructor(context: Context) :
 
     fun hasAppDaysFor(day: Long): Boolean {
         readableDatabase.rawQuery(
-            "SELECT 1 FROM $TABLE_APP_DAY WHERE day = ? LIMIT 1",
+            "SELECT 1 FROM $TABLE_TIER_DAY WHERE day = ? LIMIT 1",
             arrayOf(day.toString())
         ).use { return it.moveToFirst() }
     }
@@ -374,12 +591,168 @@ class UsageHistoryDb private constructor(context: Context) :
     fun appHourDays(fromDay: Long, toDay: Long): List<Long> {
         val days = ArrayList<Long>()
         readableDatabase.rawQuery(
-            "SELECT DISTINCT day FROM $TABLE_APP_HOUR WHERE day BETWEEN ? AND ? ORDER BY day ASC",
+            "SELECT DISTINCT day FROM $TABLE_TIER_HOUR WHERE day BETWEEN ? AND ? ORDER BY day ASC",
             arrayOf(fromDay.toString(), toDay.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) days.add(cursor.getLong(0))
         }
         return days
+    }
+
+    // --- per-app weekly tier (tier_week, >5y) --------------------------------
+
+    fun readAppWeeks(fromWeekStart: Long, toWeekStart: Long): List<AppWeekRow> {
+        if (toWeekStart < fromWeekStart) return emptyList()
+        val rows = ArrayList<AppWeekRow>()
+        readableDatabase.query(
+            TABLE_TIER_WEEK,
+            arrayOf("week_start", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
+            "week_start BETWEEN ? AND ?",
+            arrayOf(fromWeekStart.toString(), toWeekStart.toString()), null, null, "week_start ASC, uid ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(
+                    AppWeekRow(
+                        weekStart = cursor.getLong(0),
+                        uid = cursor.getInt(1),
+                        cellularRx = cursor.getLong(2),
+                        cellularTx = cursor.getLong(3),
+                        wifiRx = cursor.getLong(4),
+                        wifiTx = cursor.getLong(5)
+                    )
+                )
+            }
+        }
+        return rows
+    }
+
+    fun upsertAppWeeks(rows: List<AppWeekRow>) {
+        if (rows.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            rows.forEach { row ->
+                db.insertWithOnConflict(
+                    TABLE_TIER_WEEK, null,
+                    ContentValues().apply {
+                        put("week_start", row.weekStart)
+                        put("uid", row.uid)
+                        put("cell_rx", row.cellularRx)
+                        put("cell_tx", row.cellularTx)
+                        put("wifi_rx", row.wifiRx)
+                        put("wifi_tx", row.wifiTx)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // --- per-app monthly tier (tier_month, >5y) ------------------------------
+
+    fun readAppMonths(fromMonth: Long, toMonth: Long): List<AppMonthRow> {
+        if (toMonth < fromMonth) return emptyList()
+        val rows = ArrayList<AppMonthRow>()
+        readableDatabase.query(
+            TABLE_TIER_MONTH,
+            arrayOf("month", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
+            "month BETWEEN ? AND ?",
+            arrayOf(fromMonth.toString(), toMonth.toString()), null, null, "month ASC, uid ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(
+                    AppMonthRow(
+                        month = cursor.getLong(0),
+                        uid = cursor.getInt(1),
+                        cellularRx = cursor.getLong(2),
+                        cellularTx = cursor.getLong(3),
+                        wifiRx = cursor.getLong(4),
+                        wifiTx = cursor.getLong(5)
+                    )
+                )
+            }
+        }
+        return rows
+    }
+
+    fun upsertAppMonths(rows: List<AppMonthRow>) {
+        if (rows.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            rows.forEach { row ->
+                db.insertWithOnConflict(
+                    TABLE_TIER_MONTH, null,
+                    ContentValues().apply {
+                        put("month", row.month)
+                        put("uid", row.uid)
+                        put("cell_rx", row.cellularRx)
+                        put("cell_tx", row.cellularTx)
+                        put("wifi_rx", row.wifiRx)
+                        put("wifi_tx", row.wifiTx)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // --- per-app yearly tier (tier_year, >5y) --------------------------------
+
+    fun readAppYears(fromYear: Long, toYear: Long): List<AppYearRow> {
+        if (toYear < fromYear) return emptyList()
+        val rows = ArrayList<AppYearRow>()
+        readableDatabase.query(
+            TABLE_TIER_YEAR,
+            arrayOf("year", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
+            "year BETWEEN ? AND ?",
+            arrayOf(fromYear.toString(), toYear.toString()), null, null, "year ASC, uid ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(
+                    AppYearRow(
+                        year = cursor.getLong(0),
+                        uid = cursor.getInt(1),
+                        cellularRx = cursor.getLong(2),
+                        cellularTx = cursor.getLong(3),
+                        wifiRx = cursor.getLong(4),
+                        wifiTx = cursor.getLong(5)
+                    )
+                )
+            }
+        }
+        return rows
+    }
+
+    fun upsertAppYears(rows: List<AppYearRow>) {
+        if (rows.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            rows.forEach { row ->
+                db.insertWithOnConflict(
+                    TABLE_TIER_YEAR, null,
+                    ContentValues().apply {
+                        put("year", row.year)
+                        put("uid", row.uid)
+                        put("cell_rx", row.cellularRx)
+                        put("cell_tx", row.cellularTx)
+                        put("wifi_rx", row.wifiRx)
+                        put("wifi_tx", row.wifiTx)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     // --- uid → app labels ----------------------------------------------------
@@ -420,17 +793,82 @@ class UsageHistoryDb private constructor(context: Context) :
         return map
     }
 
-    // --- recorder bookkeeping ------------------------------------------------
+    // --- recorder bookkeeping & meta -----------------------------------------
+
+    fun readArchiveMeta(): ArchiveMetaInfo? {
+        readableDatabase.query(
+            TABLE_ARCHIVE_META,
+            arrayOf("id", "schema_version", "first_day", "last_rollup", "horizon_day"),
+            "id = 1", null, null, null, null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return ArchiveMetaInfo(
+                    id = cursor.getInt(0),
+                    schemaVersion = cursor.getInt(1),
+                    firstDay = if (cursor.isNull(2)) null else cursor.getLong(2),
+                    lastRollup = if (cursor.isNull(3)) null else cursor.getLong(3),
+                    horizonDay = if (cursor.isNull(4)) null else cursor.getLong(4)
+                )
+            }
+        }
+        return null
+    }
+
+    fun updateArchiveMeta(
+        schemaVersion: Int? = null,
+        firstDay: Long? = null,
+        lastRollup: Long? = null,
+        horizonDay: Long? = null
+    ) {
+        val cv = ContentValues()
+        if (schemaVersion != null) cv.put("schema_version", schemaVersion)
+        if (firstDay != null) cv.put("first_day", firstDay)
+        if (lastRollup != null) cv.put("last_rollup", lastRollup)
+        if (horizonDay != null) cv.put("horizon_day", horizonDay)
+        if (cv.size() > 0) {
+            val updated = writableDatabase.update(TABLE_ARCHIVE_META, cv, "id = 1", null)
+            if (updated == 0) {
+                cv.put("id", 1)
+                writableDatabase.insertWithOnConflict(
+                    TABLE_ARCHIVE_META, null, cv, SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+        }
+    }
 
     fun meta(key: String): Long? {
+        // Direct mapping for known columns in archive_meta
+        when (key) {
+            "last_rollup", "last_rollup_day" -> {
+                readArchiveMeta()?.lastRollup?.let { return it }
+            }
+            "horizon_day" -> {
+                readArchiveMeta()?.horizonDay?.let { return it }
+            }
+            "first_day" -> {
+                readArchiveMeta()?.firstDay?.let { return it }
+            }
+        }
+        // Fallback to archive_meta_kv
         readableDatabase.query(
-            TABLE_META, arrayOf("value"), "key = ?", arrayOf(key), null, null, null
+            TABLE_ARCHIVE_META_KV, arrayOf("value"), "key = ?", arrayOf(key), null, null, null
         ).use { cursor -> return if (cursor.moveToFirst()) cursor.getLong(0) else null }
     }
 
     fun setMeta(key: String, value: Long) {
+        when (key) {
+            "last_rollup", "last_rollup_day" -> {
+                updateArchiveMeta(lastRollup = value)
+            }
+            "horizon_day" -> {
+                updateArchiveMeta(horizonDay = value)
+            }
+            "first_day" -> {
+                updateArchiveMeta(firstDay = value)
+            }
+        }
         writableDatabase.insertWithOnConflict(
-            TABLE_META, null,
+            TABLE_ARCHIVE_META_KV, null,
             ContentValues().apply { put("key", key); put("value", value) },
             SQLiteDatabase.CONFLICT_REPLACE
         )
@@ -454,14 +892,23 @@ class UsageHistoryDb private constructor(context: Context) :
 
     companion object {
         private const val NAME = "usage_history.db"
-        private const val VERSION = 3
+        private const val VERSION = 4
 
-        private const val TABLE_TOTALS = "daily_usage"
-        private const val TABLE_APP_HOUR = "app_hour"
-        private const val TABLE_APP_DAY = "app_day"
-        private const val TABLE_UID = "app_uid"
-        private const val TABLE_HOUR_COVERAGE = "hour_coverage"
-        private const val TABLE_META = "archive_meta"
+        // Exact table names per spec
+        const val TABLE_TOTALS = "daily_usage"
+        const val TABLE_TIER_HOUR = "tier_hour"
+        const val TABLE_TIER_DAY = "tier_day"
+        const val TABLE_TIER_WEEK = "tier_week"
+        const val TABLE_TIER_MONTH = "tier_month"
+        const val TABLE_TIER_YEAR = "tier_year"
+        const val TABLE_UID = "app_uid"
+        const val TABLE_HOUR_COVERAGE = "hour_coverage"
+        const val TABLE_ARCHIVE_META = "archive_meta"
+        const val TABLE_ARCHIVE_META_KV = "archive_meta_kv"
+
+        // Backward compatibility references for tests and migrations
+        const val TABLE_APP_HOUR = "app_hour"
+        const val TABLE_APP_DAY = "app_day"
 
         private val COLUMNS_TOTALS =
             arrayOf("day", "cellular_rx", "cellular_tx", "wifi_rx", "wifi_tx")
@@ -473,5 +920,12 @@ class UsageHistoryDb private constructor(context: Context) :
             instance ?: synchronized(this) {
                 instance ?: UsageHistoryDb(context).also { instance = it }
             }
+
+        fun resetInstanceForTest() {
+            synchronized(this) {
+                instance?.close()
+                instance = null
+            }
+        }
     }
 }

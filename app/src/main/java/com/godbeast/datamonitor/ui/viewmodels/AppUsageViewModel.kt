@@ -112,6 +112,12 @@ class AppUsageViewModel(
     var selectedDateString by mutableStateOf("")
     var currentViewDate: Calendar by mutableStateOf(Calendar.getInstance())
 
+    /** Daily granularity is disabled when the selected view range starts >5 years ago. */
+    fun isDailyEnabled(): Boolean {
+        val fiveYearsAgoMillis = System.currentTimeMillis() - 5L * 365L * 24L * 60L * 60L * 1000L
+        return currentViewDate.timeInMillis >= fiveYearsAgoMillis
+    }
+
     var isViewingSystemApps by mutableStateOf(false)
 
     private var loadJob: Job? = null
