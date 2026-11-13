@@ -1,3 +1,12 @@
-# GitHub Linguist overrides
-# Treat Android XML resources as data rather than code
+# GitHub Linguist Overrides - Ensure 100% Kotlin detection
 *.xml linguist-detectable=false
+*.xml linguist-vendored=true
+gradlew linguist-vendored=true
+gradlew.bat linguist-vendored=true
+gradle/** linguist-vendored=true
+*.properties linguist-vendored=true
+*.pro linguist-vendored=true
+*.toml linguist-vendored=true
+*.png linguist-vendored=true
+*.webp linguist-vendored=true
+*.md linguist-documentation=true
