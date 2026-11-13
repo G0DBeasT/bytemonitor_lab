@@ -121,7 +121,7 @@
     <string name="btn_view_app">View</string>
 
     <!-- Settings: About -->
-    <string name="settings_repo_link">github.com/G0DBeasT/bytemonitor</string>
+    <string name="settings_repo_link">Source Code</string>
     <string name="settings_section_about">About</string>
     <string name="settings_version_label">Version</string>
 
@@ -164,15 +164,17 @@
     <!-- Widgets Screen -->
     <string name="title_homescreen_widgets">Homescreen widgets</string>
     <string name="label_available_widgets">AVAILABLE WIDGETS</string>
-    <string name="desc_widget_preview_note">Previews are shown at their default size. Tap Add to pin a widget to your home screen.</string>
+    <string name="desc_widget_preview_note">Tap Add to pin to your home screen, or long-press your home screen &gt; Widgets &gt; ByteMonitor.</string>
     <string name="title_daily_usage_widget">Daily Usage Widget</string>
-    <string name="desc_daily_usage_widget_size">4x1 Compact / 4x2 Daily</string>
+    <string name="desc_daily_usage_widget_size">3x1 Compact</string>
     <string name="title_monthly_usage_widget">Monthly Usage Widget</string>
-    <string name="desc_monthly_usage_widget_size">4x1 Compact / 4x2 Monthly</string>
+    <string name="desc_monthly_usage_widget_size">3x1 Compact</string>
     <string name="label_todays_usage_caps">TODAY\'S USAGE</string>
     <string name="label_monthly_usage_caps">MONTHLY USAGE</string>
     <string name="btn_add">Add</string>
-    <string name="msg_widget_pin_failed">Adding widgets directly is not supported by your launcher.</string>
+    <string name="msg_widget_pin_failed">Direct pinning not supported by launcher. Add via home screen: press &amp; hold &gt; Widgets.</string>
+    <string name="msg_widget_pin_requested">Widget request sent! Confirm on your home screen.</string>
+    <string name="msg_widget_pin_launcher_blocked">Launcher blocked pin request. Please add via home screen: press &amp; hold empty space &gt; Widgets &gt; ByteMonitor.</string>
     <string name="msg_widget_pin_api_error">This feature requires Android 8.0 or above.</string>
 
     <!-- App Updates -->

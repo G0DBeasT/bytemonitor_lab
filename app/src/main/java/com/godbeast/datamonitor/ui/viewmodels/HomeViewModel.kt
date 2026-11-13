@@ -336,6 +336,7 @@ class HomeViewModel(
             // Live ticks skip this; the periodic WorkManager recorder owns background ticks.
             if (!isLive) {
                 AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute)
+                com.godbeast.datamonitor.receiver.refreshAllWidgets(applicationContext)
             }
 
             val networkStatsManager = applicationContext.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager

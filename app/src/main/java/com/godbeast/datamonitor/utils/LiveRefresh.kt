@@ -16,9 +16,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
+/**
+ * Hardcoded live refresh interval in seconds while the app screen is visible (foreground).
+ * - Change this constant if you wish to adjust the live refresh rate in the future (e.g. 2s, 3s, 5s).
+ * - Suspends automatically via repeatOnLifecycle(STARTED) when backgrounded (costs 0% CPU, 0 battery).
+ */
+const val LIVE_REFRESH_INTERVAL_SECONDS = 3
+
 @Composable
 fun LiveRefreshEffect(
-    intervalSeconds: Int,
+    intervalSeconds: Int = LIVE_REFRESH_INTERVAL_SECONDS,
     enabled: Boolean = true,
     onTick: () -> Unit,
 ) {

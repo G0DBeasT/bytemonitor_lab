@@ -52,7 +52,6 @@ fun SettingsScreen(
     val useMaterialYou by viewModel.useMaterialYou.collectAsState()
     val useAmoled by viewModel.useAmoled.collectAsState()
     val checkUpdatesAutomatically by viewModel.checkUpdatesAutomatically.collectAsState()
-    val liveRefreshSeconds by viewModel.liveRefreshSeconds.collectAsState()
 
     val accentColor by viewModel.accentColor.collectAsState()
 
@@ -97,7 +96,6 @@ fun SettingsScreen(
     }
 
     var showThemeDialog by remember { mutableStateOf(value = false) }
-    var showLiveRefreshDialog by remember { mutableStateOf(value = false) }
 
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
@@ -220,20 +218,11 @@ fun SettingsScreen(
 
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_refresh), staggerIndex = 1) {
-            SettingsItem(
-                icon = Icons.Rounded.Refresh,
-                title = stringResource(R.string.settings_live_refresh),
-                subtitle = if (liveRefreshSeconds <= 0) {
-                    stringResource(R.string.option_live_refresh_off)
-                } else {
-                    stringResource(R.string.option_live_refresh_seconds, liveRefreshSeconds)
-                },
-                onClick = { showLiveRefreshDialog = true }
-            )
-        }
+        // [Live Refresh]: Hardcoded to 3 seconds in LiveRefresh.kt (LIVE_REFRESH_INTERVAL_SECONDS)
+        // for optimal real-time fluidity and zero background battery cost. Re-add this group if
+        // user-configurable live refresh cadence is ever desired.
 
-        SettingsGroup(title = stringResource(R.string.settings_section_widget), staggerIndex = 2) {
+        SettingsGroup(title = stringResource(R.string.settings_section_widget), staggerIndex = 1) {
             SettingsItem(
                 icon = Icons.Rounded.Widgets,
                 title = stringResource(R.string.title_homescreen_widgets),
@@ -242,7 +231,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_history_backup), staggerIndex = 3) {
+        SettingsGroup(title = stringResource(R.string.settings_section_history_backup), staggerIndex = 2) {
             SettingsItem(
                 icon = Icons.Rounded.History,
                 title = stringResource(R.string.settings_retention_policy_title),
@@ -274,7 +263,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 4) {
+        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 3) {
             SettingsItem(
                 icon = painterResource(id = R.drawable.ic_github),
                 title = stringResource(R.string.settings_repo_link),
@@ -318,7 +307,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(62.dp).navigationBarsPadding())
     }
 
     if (showThemeDialog) {
@@ -326,14 +315,6 @@ fun SettingsScreen(
             currentTheme = themeMode,
             onDismiss = { showThemeDialog = false },
             onSelect = viewModel::setThemeMode
-        )
-    }
-
-    if (showLiveRefreshDialog) {
-        LiveRefreshDialog(
-            currentSeconds = liveRefreshSeconds,
-            onDismiss = { showLiveRefreshDialog = false },
-            onSelect = viewModel::setLiveRefreshSeconds
         )
     }
 

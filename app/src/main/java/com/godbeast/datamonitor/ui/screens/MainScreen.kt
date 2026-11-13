@@ -32,6 +32,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.coroutines.delay
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.ui.components.FloatingCapsuleNavigationBar
 import com.godbeast.datamonitor.ui.screens.WidgetsScreen
 import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
@@ -261,91 +262,6 @@ fun MainScreen(
                         }
                     }
                 }
-            },
-            bottomBar = {
-                val showGlobalBottomBar = !isWideScreen && activeLayoutDestination != Destination.Widgets
-                if (showGlobalBottomBar) {
-                    val bottomBarAlpha by animateFloatAsState(
-                        targetValue = if (currentDestination == Destination.Widgets) 0f else 1f,
-                        animationSpec = tween(300),
-                        label = "BottomBarAlpha"
-                    )
-
-                    val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-                    val navItemColors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    )
-
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 0.dp,
-                        modifier = Modifier
-                            .graphicsLayer { alpha = bottomBarAlpha }
-                            .drawBehind {
-                                drawLine(
-                                    color = outlineColor,
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = 1.dp.toPx()
-                                )
-                            }
-                    ) {
-                    var navHomeCenter by remember { mutableStateOf(Offset.Zero) }
-                    NavigationBarItem(
-                        modifier = Modifier.onGloballyPositioned { navHomeCenter = it.boundsInRoot().center },
-                        colors = navItemColors,
-                        icon = {
-                            Icon(
-                                imageVector = if (activeLayoutDestination == Destination.Home) Icons.Filled.Home else Icons.Outlined.Home,
-                                contentDescription = stringResource(R.string.title_home),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                stringResource(R.string.title_home),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (activeLayoutDestination == Destination.Home) FontWeight.ExtraBold else FontWeight.SemiBold
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        selected = activeLayoutDestination == Destination.Home,
-                        onClick = { navigateTo(Destination.Home, navHomeCenter) }
-                    )
-                    var navSettingsCenter by remember { mutableStateOf(Offset.Zero) }
-                    NavigationBarItem(
-                        modifier = Modifier.onGloballyPositioned { navSettingsCenter = it.boundsInRoot().center },
-                        colors = navItemColors,
-                        icon = {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_settings_sun),
-                                contentDescription = stringResource(R.string.title_settings),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                stringResource(R.string.title_settings),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (activeLayoutDestination == Destination.Settings) FontWeight.ExtraBold else FontWeight.SemiBold
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        selected = activeLayoutDestination == Destination.Settings,
-                        onClick = { navigateTo(Destination.Settings, navSettingsCenter) }
-                    )
-                }
-                }
             }
         ) { innerPadding ->
 
@@ -362,11 +278,12 @@ fun MainScreen(
             val directive = calculatePaneScaffoldDirective(windowAdaptiveInfo)
             val listDetailStrategy = rememberListDetailSceneStrategy<Destination>(directive = directive)
 
-            NavDisplay(
-                backStack = backStack,
-                sceneStrategies = listOf(listDetailStrategy),
-                modifier = Modifier.background(MaterialTheme.colorScheme.background),
-                transitionSpec = {
+            Box(modifier = Modifier.fillMaxSize()) {
+                NavDisplay(
+                    backStack = backStack,
+                    sceneStrategies = listOf(listDetailStrategy),
+                    modifier = Modifier.background(MaterialTheme.colorScheme.background),
+                    transitionSpec = {
                     val initialDest = initialState.key as? Destination
                     val targetDest = targetState.key as? Destination
 
@@ -457,7 +374,32 @@ fun MainScreen(
                     }
                 }
             )
+
+            val showGlobalBottomBar = !isWideScreen && activeLayoutDestination != Destination.Widgets
+            if (showGlobalBottomBar) {
+                val bottomBarAlpha by animateFloatAsState(
+                    targetValue = if (currentDestination == Destination.Widgets) 0f else 1f,
+                    animationSpec = tween(300),
+                    label = "BottomBarAlpha"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer { alpha = bottomBarAlpha }
+                        .navigationBarsPadding()
+                        .padding(bottom = 8.dp)
+                ) {
+                    FloatingCapsuleNavigationBar(
+                        activeDestination = activeLayoutDestination,
+                        onNavigate = { destination, origin ->
+                            navigateTo(destination, origin)
+                        }
+                    )
+                }
+            }
         }
+    }
 
         val isViewingSystemApps = appUsageViewModel.isViewingSystemApps
         val filteredSystemAppList by appUsageViewModel.filteredSystemAppUsageList.collectAsState()

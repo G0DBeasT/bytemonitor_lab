@@ -1,9 +1,3 @@
-// Faithful, theme-aware renderings of the two home-screen widgets, used by the
-// widget gallery. The Daily widget is an hour-by-hour graph of today; the
-// Monthly widget is a GitHub-style heatmap with exactly one square per day of
-// the month. Both mirror the browser preview (and the bitmap-rendered widgets,
-// which share the same cell/level math) so the gallery never lies about what
-// the pinned widget will look like.
 package com.godbeast.datamonitor.ui.components
 
 import androidx.compose.foundation.Canvas
@@ -11,19 +5,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -31,23 +25,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.godbeast.datamonitor.receiver.currentMonthDailyTotals
+import com.godbeast.datamonitor.receiver.todayHourlyTotals
+import com.godbeast.datamonitor.utils.PermissionHelper
 import com.godbeast.datamonitor.utils.WidgetBitmaps
 import java.time.LocalDate
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class WidgetPalette(
     val card: Color,
     val border: Color,
-    val text: Color,
-    val muted: Color,
-    /** Empty + quartile levels for the month heatmap. */
+    val futureCell: Color,
     val levels: List<Color>,
 )
 
@@ -59,28 +58,24 @@ private fun widgetPalette(): WidgetPalette {
         amoled -> WidgetPalette(
             card = Color(0xFF000000),
             border = Color(0xFF1C2128),
-            text = Color(0xFFE6EDF3),
-            muted = Color(0xFF7D8590),
-            levels = listOf(Color(0xFF10141A), Color(0xFF0E3A6B), Color(0xFF155FA8), Color(0xFF2F8AE0), Color(0xFF6CB6FF)),
+            futureCell = Color(0x0AFFFFFF),
+            levels = listOf(Color(0xFF161B22), Color(0xFF0E3A6B), Color(0xFF155FA8), Color(0xFF2F8AE0), Color(0xFF6CB6FF)),
         )
         dark -> WidgetPalette(
             card = Color(0xFF0D1117),
             border = Color(0xFF21262D),
-            text = Color(0xFFE6EDF3),
-            muted = Color(0xFF7D8590),
+            futureCell = Color(0x0AFFFFFF),
             levels = listOf(Color(0xFF161B22), Color(0xFF0E3A6B), Color(0xFF155FA8), Color(0xFF2F8AE0), Color(0xFF6CB6FF)),
         )
         else -> WidgetPalette(
             card = Color(0xFFFFFFFF),
             border = Color(0xFFD0D7DE),
-            text = Color(0xFF1F2328),
-            muted = Color(0xFF57606A),
+            futureCell = Color(0xFFF3F4F6),
             levels = listOf(Color(0xFFEBEDF0), Color(0xFFB6D3F7), Color(0xFF7AA7EC), Color(0xFF3B78D8), Color(0xFF0B4FC0)),
         )
     }
 }
 
-/** Shared frame of the gallery previews: the GitHub-style rounded widget card. */
 @Composable
 fun WidgetPreviewShell(
     height: Dp,
@@ -99,76 +94,66 @@ fun WidgetPreviewShell(
     }
 }
 
-// Normalised mock shape for the daily preview (afternoon/evening peak).
-private val HOUR_SHAPE = floatArrayOf(
-    0.06f, 0.03f, 0.015f, 0.01f, 0.02f, 0.05f, 0.09f, 0.16f,
-    0.28f, 0.42f, 0.38f, 0.46f, 0.55f, 0.82f, 1.0f, 0.74f,
-    0.62f, 0.47f, 0.36f, 0.30f, 0.24f, 0.19f, 0.12f, 0.08f,
+// Realistic deterministic mock hourly pattern (afternoon/evening peak, low late night)
+private val SAMPLE_HOUR_SHAPE = doubleArrayOf(
+    0.05, 0.02, 0.01, 0.01, 0.02, 0.06, 0.12, 0.22,
+    0.35, 0.48, 0.42, 0.55, 0.68, 0.85, 1.00, 0.78,
+    0.65, 0.52, 0.40, 0.32, 0.25, 0.18, 0.11, 0.07
 )
 
-/** Daily widget preview: TODAY'S USAGE · total, hour-by-hour pill bars on a
- * dashed baseline, current hour brighter, sparse hour axis (1, 5, 9, 13, 17, 21). */
 @Composable
 fun DayGraphWidgetPreview() {
-    val palette = widgetPalette()
+    val context = LocalContext.current
     val primary = MaterialTheme.colorScheme.primary
     val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    val maxValue = remember { HOUR_SHAPE.max() }
 
-    WidgetPreviewShell(height = 150.dp) {
-        Column(
+    var hourlyBytes by remember { mutableStateOf(LongArray(24)) }
+
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) {
+            if (PermissionHelper.hasUsageAccess(context)) {
+                hourlyBytes = todayHourlyTotals(context)
+            } else {
+                hourlyBytes = LongArray(24) { (SAMPLE_HOUR_SHAPE[it] * 250_000_000L).toLong() }
+            }
+        }
+    }
+
+    val maxValue = remember(hourlyBytes) { (hourlyBytes.maxOrNull() ?: 1L).coerceAtLeast(1L) }
+
+    WidgetPreviewShell(height = 92.dp) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 9.dp),
+                .padding(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "TODAY'S USAGE",
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = palette.muted,
-                    letterSpacing = 0.8.sp,
-                )
-                Text(
-                    text = "2.4 GB",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Black,
-                    color = palette.text,
-                    letterSpacing = (-0.3).sp,
-                )
-            }
-
             Canvas(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(top = 6.dp),
+                    .fillMaxSize()
+                    .padding(bottom = 16.dp)
             ) {
-                val count = HOUR_SHAPE.size
-                val cellW = size.width / count
-                val barW = cellW * 0.58f
+                val count = 24
+                val padX = max(4f, size.width * 0.02f)
+                val availableW = size.width - padX * 2f
+                val cellW = availableW / count
+                val barW = (cellW * 0.60f).coerceAtLeast(2f)
                 val radius = barW / 2f
                 val plotH = size.height
                 val baselineStroke = 1.dp.toPx()
                 val baselineY = plotH - baselineStroke
 
                 drawLine(
-                    color = palette.muted.copy(alpha = 0.45f),
-                    start = Offset(0f, baselineY),
-                    end = Offset(size.width, baselineY),
+                    color = Color.White.copy(alpha = 0.20f),
+                    start = Offset(padX, baselineY),
+                    end = Offset(size.width - padX, baselineY),
                     strokeWidth = baselineStroke,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
                 )
 
-                // Background pill tracks for all 24 hours
                 for (i in 0 until count) {
-                    val left = i * cellW + (cellW - barW) / 2f
+                    val left = padX + i * cellW + (cellW - barW) / 2f
                     drawRoundRect(
-                        color = palette.muted.copy(alpha = 0.15f),
+                        color = Color.White.copy(alpha = 0.10f),
                         topLeft = Offset(left, 0f),
                         size = Size(barW, baselineY),
                         cornerRadius = CornerRadius(radius, radius),
@@ -176,10 +161,12 @@ fun DayGraphWidgetPreview() {
                 }
 
                 for (i in 0 until count) {
-                    val v = HOUR_SHAPE[i]
-                    if (v <= 0f) continue
-                    val barH = max(plotH * 0.07f, baselineY * (v / maxValue))
-                    val left = i * cellW + (cellW - barW) / 2f
+                    val v = hourlyBytes.getOrElse(i) { 0L }
+                    if (v <= 0L) continue
+                    val rawRatio = (v.toDouble() / maxValue.toDouble()).coerceIn(0.0, 1.0)
+                    val visualRatio = rawRatio.pow(0.7)
+                    val barH = max(radius * 1.5f, (baselineY * visualRatio).toFloat()).coerceAtMost(baselineY)
+                    val left = padX + i * cellW + (cellW - barW) / 2f
                     drawRoundRect(
                         color = if (i == currentHour) primary else primary.copy(alpha = 0.85f),
                         topLeft = Offset(left, baselineY - barH),
@@ -189,14 +176,27 @@ fun DayGraphWidgetPreview() {
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            // Sparse hour axis labels matching the app: 12a, 4a, 8a, 12p, 4p, 8p
+            val hourLabels = mapOf(
+                0 to "12a",
+                4 to "4a",
+                8 to "8a",
+                12 to "12p",
+                16 to "4p",
+                20 to "8p"
+            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+            ) {
                 for (i in 0 until 24) {
                     Text(
-                        text = if (i % 4 == 0) (i + 1).toString() else "",
+                        text = hourLabels[i] ?: "",
                         modifier = Modifier.weight(1f),
-                        fontSize = 7.sp,
+                        fontSize = 7.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = palette.muted,
+                        color = Color.White.copy(alpha = 0.55f),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -205,66 +205,58 @@ fun DayGraphWidgetPreview() {
     }
 }
 
-/** Monthly widget preview: GitHub-style heat grid — exactly one rounded square
- * per day of the month (28–31), column-major in 7 rows, blue quartile intensity. */
 @Composable
 fun MonthHeatmapWidgetPreview() {
+    val context = LocalContext.current
     val palette = widgetPalette()
     val today = remember { LocalDate.now() }
-    val daysInMonth = today.lengthOfMonth()
-    val elapsed = today.dayOfMonth
+    val defaultDays = today.lengthOfMonth()
+    val defaultElapsed = today.dayOfMonth
 
-    val levels = remember(today.year, today.monthValue) {
-        val rnd = kotlin.random.Random(20261110)
-        val values = LongArray(daysInMonth) { index ->
-            val day = index + 1
-            if (day > elapsed || rnd.nextFloat() < 0.15f) {
-                0L
+    var dailyBytes by remember { mutableStateOf(LongArray(defaultDays)) }
+    var elapsedDays by remember { mutableStateOf(defaultElapsed) }
+
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) {
+            if (PermissionHelper.hasUsageAccess(context)) {
+                val (values, elapsed) = currentMonthDailyTotals(context)
+                dailyBytes = values
+                elapsedDays = elapsed
             } else {
-                (40L + rnd.nextLong(0, 620)) * 1024L * 1024L
+                // Realistic non-random mock progression
+                val sample = LongArray(defaultDays) { index ->
+                    val day = index + 1
+                    if (day > defaultElapsed) 0L
+                    else {
+                        val cycle = (index % 7)
+                        val weekend = cycle == 0 || cycle == 6
+                        val baseMb = if (weekend) 800L else 300L
+                        (baseMb + (index * 37) % 500) * 1024L * 1024L
+                    }
+                }
+                dailyBytes = sample
+                elapsedDays = defaultElapsed
             }
         }
-        WidgetBitmaps.heatmapLevels(values, elapsed)
     }
 
-    WidgetPreviewShell(height = 168.dp) {
-        Column(
+    val levels = remember(dailyBytes, elapsedDays) {
+        WidgetBitmaps.heatmapLevels(dailyBytes, elapsedDays)
+    }
+
+    WidgetPreviewShell(height = 92.dp) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+                .padding(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "MONTHLY USAGE",
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = palette.muted,
-                    letterSpacing = 0.8.sp,
-                )
-                Text(
-                    text = "124.1 GB",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Black,
-                    color = palette.text,
-                    letterSpacing = (-0.3).sp,
-                )
-            }
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                val rows = 7
-                val cols = (daysInMonth + rows - 1) / rows
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val daysInMonth = dailyBytes.size
                 val gap = 4.dp.toPx()
+                val (rows, cols) = WidgetBitmaps.optimalHeatmapGrid(daysInMonth, size.width, size.height, gap)
                 val cell = min(
-                    (size.width - gap * (cols + 1)) / cols,
-                    (size.height - gap * (rows + 1)) / rows,
+                    (size.width - gap * (cols - 1)) / cols,
+                    (size.height - gap * (rows - 1)) / rows,
                 )
                 if (cell <= 0f) return@Canvas
 
@@ -272,19 +264,24 @@ fun MonthHeatmapWidgetPreview() {
                 val gridH = rows * cell + (rows - 1) * gap
                 val originX = (size.width - gridW) / 2f
                 val originY = (size.height - gridH) / 2f
-                val radius = cell * 0.22f
+                val radius = cell * 0.24f
 
-                for (col in 0 until cols) {
-                    for (row in 0 until rows) {
-                        val index = col * rows + row
-                        val level = if (index < daysInMonth) levels[index] else 0
-                        drawRoundRect(
-                            color = palette.levels[level],
-                            topLeft = Offset(originX + col * (cell + gap), originY + row * (cell + gap)),
-                            size = Size(cell, cell),
-                            cornerRadius = CornerRadius(radius, radius),
-                        )
+                val totalSlots = rows * cols
+                for (index in 0 until totalSlots) {
+                    val row = index / cols
+                    val col = index % cols
+                    val level = if (index < daysInMonth) levels.getOrElse(index) { 0 } else -1
+                    val cellColor = if (level < 0) {
+                        palette.futureCell
+                    } else {
+                        palette.levels[level.coerceIn(0, palette.levels.lastIndex)]
                     }
+                    drawRoundRect(
+                        color = cellColor,
+                        topLeft = Offset(originX + col * (cell + gap), originY + row * (cell + gap)),
+                        size = Size(cell, cell),
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
                 }
             }
         }

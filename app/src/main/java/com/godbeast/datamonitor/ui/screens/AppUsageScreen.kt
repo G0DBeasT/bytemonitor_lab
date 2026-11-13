@@ -75,10 +75,9 @@ fun AppUsageScreen(
 
     val pullRefreshState = rememberPullToRefreshState()
 
-    // Live refresh while this screen is visible. The ViewModel skips static (past)
-    // windows and never shows a spinner, so only the current day/month stays fresh.
-    val liveRefreshSeconds by viewModel.liveRefreshSeconds.collectAsState()
-    LiveRefreshEffect(intervalSeconds = liveRefreshSeconds) {
+    // Live refresh: while this screen is visible, re-pull usage counters every 3s
+    // (hardcoded in LIVE_REFRESH_INTERVAL_SECONDS). Suspends automatically when backgrounded.
+    LiveRefreshEffect {
         viewModel.refreshLive()
     }
 

@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.ui.screens
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -277,9 +278,23 @@ private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvid
         val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
         val myProvider = ComponentName(context, providerClass)
         if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
-            appWidgetManager.requestPinAppWidget(myProvider, null, null)
+            val successIntent = Intent(context, providerClass).apply {
+                action = DailyUsageWidget.ACTION_UPDATE_WIDGET
+            }
+            val successCallback = PendingIntent.getBroadcast(
+                context,
+                0,
+                successIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val requested = appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
+            if (requested) {
+                Toast.makeText(context, context.getString(R.string.msg_widget_pin_requested), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, context.getString(R.string.msg_widget_pin_launcher_blocked), Toast.LENGTH_LONG).show()
+            }
         } else {
-            Toast.makeText(context, context.getString(R.string.msg_widget_pin_failed), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.msg_widget_pin_failed), Toast.LENGTH_LONG).show()
         }
     } else {
         Toast.makeText(context, context.getString(R.string.msg_widget_pin_api_error), Toast.LENGTH_SHORT).show()

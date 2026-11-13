@@ -1,0 +1,3 @@
+# GitHub Linguist overrides
+# Treat Android XML resources as data rather than code
+*.xml linguist-detectable=false

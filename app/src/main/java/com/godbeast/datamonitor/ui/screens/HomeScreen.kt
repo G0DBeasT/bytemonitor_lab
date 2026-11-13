@@ -86,11 +86,10 @@ fun HomeScreen(
         }
     }
 
-    // GlassWire-style live refresh: while this screen is visible, re-pull usage
-    // counters on a short cadence so the totals and the bar graph stay current.
-    // The loop stops automatically when the app is backgrounded or navigated away.
-    val liveRefreshSeconds by viewModel.liveRefreshSeconds.collectAsState()
-    LiveRefreshEffect(intervalSeconds = liveRefreshSeconds, enabled = hasUsageAccess) {
+    // Live refresh: while this screen is visible, re-pull usage counters every 3s
+    // (hardcoded in LIVE_REFRESH_INTERVAL_SECONDS) so the gauge and graph stay live.
+    // The loop suspends automatically on ON_STOP when backgrounded or navigated away.
+    LiveRefreshEffect(enabled = hasUsageAccess) {
         viewModel.refreshLive()
     }
 
@@ -130,9 +129,11 @@ fun HomeScreen(
         }?.coerceAtLeast(1L) ?: 1L
     }
 
+    val navBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 62.dp + navBarsBottom),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         userScrollEnabled = true
     ) {

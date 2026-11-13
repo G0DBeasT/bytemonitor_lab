@@ -8,47 +8,14 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:padding="12dp">
+    android:padding="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="4dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/label_todays_usage_caps"
-                android:textColor="#99FFFFFF"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.06"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:gravity="center_vertical" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="2.4 GB"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:letterSpacing="-0.02"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:gravity="center_vertical" />
-        </LinearLayout>
-
-        <!-- Bars aligned to the bottom; hour axis 1 5 9 13 17 21 below them -->
+        <!-- Bars aligned to the bottom; hour axis 12a 4a 8a 12p 4p 8p below them -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -207,12 +174,12 @@
             android:orientation="horizontal"
             android:layout_marginTop="2dp">
 
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="1" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="5" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="9" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="13" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="17" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="21" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="12a" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="4a" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="8a" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="12p" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="4p" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:text="8p" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
