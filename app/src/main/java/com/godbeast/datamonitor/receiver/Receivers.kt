@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.ArchiveBackup
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.utils.NotificationCleanup
 import kotlinx.coroutines.flow.first
@@ -65,10 +66,12 @@ class MonitoringBootstrapWorker(context: Context, params: WorkerParameters) : Co
         val force = inputData.getBoolean(KEY_FORCE_CATCH_UP, false)
         val resetHour = repository.resetTimeHour.first()
         val resetMinute = repository.resetTimeMinute.first()
+        ArchiveBackup.autoRestoreIfNeeded(applicationContext)
         val totals = UsageArchive.backfillTotals(applicationContext, resetHour, resetMinute)
         val appDays = AppUsageArchive.backfillAppDays(applicationContext)
         val hours = AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute, force)
         val rolled = AppUsageArchive.rollup(applicationContext, force)
+        ArchiveBackup.syncAutoBackup(applicationContext, force = false)
         return if (totals && appDays && hours && rolled) Result.success() else Result.retry()
     }
 

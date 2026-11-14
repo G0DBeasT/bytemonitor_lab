@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -21,32 +23,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.Serializable
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.ui.components.ChartType
 import com.godbeast.datamonitor.ui.components.FloatingCapsuleNavigationBar
 import com.godbeast.datamonitor.ui.screens.WidgetsScreen
-import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
-import com.godbeast.datamonitor.ui.theme.ThemeTransitionKind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
-import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.runtime.NavEntry
 import androidx.compose.ui.platform.LocalContext
+import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
@@ -76,52 +72,30 @@ fun MainScreen(
     onCheckForUpdates: () -> Unit = {},
 ) {
     val homeScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val usageScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val settingsScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val systemAppsScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
-    val backStack = remember { mutableStateListOf(initialDestination) }
-    val currentDestination = backStack.last()
-    val themeTransition = LocalThemeTransition.current
+    val initialPage = if (initialDestination == Destination.Settings) 1 else 0
+    val pagerState = rememberPagerState(initialPage = initialPage) { 2 }
+    val coroutineScope = rememberCoroutineScope()
 
-    fun navigateTo(destination: Destination, origin: Offset? = null, onBeforeNav: (() -> Unit)? = null) {
-        if (currentDestination == destination) return
-        themeTransition.startTransition(
-            origin = origin,
-            kind = ThemeTransitionKind.FADE,
-            durationMs = 350
-        ) {
-            onBeforeNav?.invoke()
-            backStack.clear()
-            backStack.add(destination)
-        }
+    var widgetsOpen by remember { mutableStateOf(initialDestination == Destination.Widgets) }
+    var selectedAppForDetail by remember { mutableStateOf<AppUsageInfo?>(null) }
+    val isDetailOpen = selectedAppForDetail != null
+
+    val activeLayoutDestination = if (widgetsOpen) {
+        Destination.Widgets
+    } else if (pagerState.currentPage == 0) {
+        Destination.Home
+    } else {
+        Destination.Settings
     }
 
-    // The widget gallery is a full-screen page opened from Settings.
-    var widgetsOpen by remember { mutableStateOf(false) }
-    var activeLayoutDestination by remember { mutableStateOf(initialDestination) }
-    LaunchedEffect(currentDestination) {
-        if (currentDestination == Destination.Widgets) {
-            delay(500)
-            activeLayoutDestination = currentDestination
-        } else {
-            activeLayoutDestination = currentDestination
-        }
-    }
+    val currentScrollBehavior = if (activeLayoutDestination == Destination.Settings) settingsScrollBehavior else homeScrollBehavior
 
-    val currentScrollBehavior = when (currentDestination) {
-        Destination.Home -> homeScrollBehavior
-        Destination.Usage -> usageScrollBehavior
-        Destination.Settings -> settingsScrollBehavior
-        Destination.Widgets -> settingsScrollBehavior
-    }
-
-    BackHandler(enabled = (currentDestination != Destination.Home)) {
-        if (currentDestination == Destination.Widgets) {
-            widgetsOpen = false
-        } else {
-            backStack.clear()
-            backStack.add(Destination.Home)
+    BackHandler(enabled = !appUsageViewModel.isViewingSystemApps && !widgetsOpen && !isDetailOpen && pagerState.currentPage != 0) {
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(0)
         }
     }
 
@@ -131,39 +105,21 @@ fun MainScreen(
     val repository = remember { UserPreferencesRepository(context.applicationContext) }
 
     // Update data when switching tabs
-    LaunchedEffect(currentDestination) {
-        when (currentDestination) {
-            Destination.Home -> homeViewModel.updateTotalUsage()
-            Destination.Usage -> appUsageViewModel.refreshData(isManual = false)
-            else -> {}
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage == 0) {
+            homeViewModel.updateTotalUsage()
         }
     }
 
     val windowAdaptiveInfo = currentWindowAdaptiveInfoV2()
     val isWideScreen = windowAdaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(600)
 
-    LaunchedEffect(widgetsOpen) {
-        if (widgetsOpen) {
-            if (currentDestination != Destination.Widgets) {
-                themeTransition.startTransition(kind = ThemeTransitionKind.FADE, durationMs = 350) {
-                    backStack.add(Destination.Widgets)
-                }
-            }
-        } else {
-            if (currentDestination == Destination.Widgets) {
-                themeTransition.startTransition(kind = ThemeTransitionKind.FADE, durationMs = 350) {
-                    backStack.removeLastOrNull()
-                }
-            }
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
-            val showGlobalNavRail = isWideScreen && activeLayoutDestination != Destination.Widgets
+            val showGlobalNavRail = isWideScreen && !widgetsOpen && !isDetailOpen
             if (showGlobalNavRail) {
                 val navRailAlpha by animateFloatAsState(
-                    targetValue = if (currentDestination == Destination.Widgets) 0f else 1f,
+                    targetValue = if (widgetsOpen || isDetailOpen) 0f else 1f,
                     animationSpec = tween(300),
                     label = "NavRailAlpha"
                 )
@@ -184,7 +140,11 @@ fun MainScreen(
                         },
                         label = { Text(stringResource(R.string.title_home), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         selected = activeLayoutDestination == Destination.Home,
-                        onClick = { navigateTo(Destination.Home, railHomeCenter) }
+                        onClick = {
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(0)
+                            }
+                        }
                     )
                     var railSettingsCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationRailItem(
@@ -197,7 +157,11 @@ fun MainScreen(
                         },
                         label = { Text(stringResource(R.string.title_settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         selected = activeLayoutDestination == Destination.Settings,
-                        onClick = { navigateTo(Destination.Settings, railSettingsCenter) }
+                        onClick = {
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(1)
+                            }
+                        }
                     )
                     Spacer(modifier = Modifier.weight(1f))
                 }
@@ -207,32 +171,31 @@ fun MainScreen(
                 modifier = Modifier.weight(1f),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
-                val showGlobalTopBar = activeLayoutDestination != Destination.Widgets
-                if (showGlobalTopBar) {
-                    val containerColor by animateColorAsState(
-                        targetValue = if (currentScrollBehavior.state.contentOffset < -1f) {
-                            MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        animationSpec = tween(durationMillis = 250),
-                        label = "TopBarColorAnimation",
-                    )
+                    val showGlobalTopBar = !widgetsOpen && !isDetailOpen
+                    if (showGlobalTopBar) {
+                        val containerColor by animateColorAsState(
+                            targetValue = if (currentScrollBehavior.state.contentOffset < -1f) {
+                                MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            animationSpec = tween(durationMillis = 250),
+                            label = "TopBarColorAnimation",
+                        )
 
-                    val topBarAlpha by animateFloatAsState(
-                        targetValue = if (currentDestination == Destination.Widgets) 0f else 1f,
-                        animationSpec = tween(300),
-                        label = "TopBarAlpha"
-                    )
+                        val topBarAlpha by animateFloatAsState(
+                            targetValue = if (widgetsOpen || isDetailOpen) 0f else 1f,
+                            animationSpec = tween(300),
+                            label = "TopBarAlpha"
+                        )
 
-                    Surface(
-                        color = containerColor,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = topBarAlpha },
-                    ) {
-                        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                            key(activeLayoutDestination) {
+                        Surface(
+                            color = containerColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { alpha = topBarAlpha },
+                        ) {
+                            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -241,275 +204,279 @@ fun MainScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-
-                                    Text(
-                                        text = when (activeLayoutDestination) {
-                                            Destination.Home -> stringResource(R.string.app_name)
-                                            Destination.Usage -> stringResource(R.string.title_app_usage)
-                                            Destination.Settings -> stringResource(R.string.title_settings)
-                                            else -> ""
+                                    AnimatedContent(
+                                        targetState = activeLayoutDestination,
+                                        transitionSpec = {
+                                            fadeIn(animationSpec = tween(220)) togetherWith
+                                            fadeOut(animationSpec = tween(180))
                                         },
-                                        modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = (-0.5).sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-
+                                        label = "TopBarTitleTransition"
+                                    ) { targetDest ->
+                                        Text(
+                                            text = when (targetDest) {
+                                                Destination.Home -> stringResource(R.string.app_name)
+                                                Destination.Settings -> stringResource(R.string.title_settings)
+                                                else -> ""
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = (-0.5).sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        ) { innerPadding ->
+            ) { innerPadding ->
+                var lastStablePadding by remember { mutableStateOf(PaddingValues()) }
 
-            var lastStablePadding by remember { mutableStateOf(PaddingValues()) }
-            val inFullscreenTransition = (currentDestination == Destination.Widgets)
-                    && (activeLayoutDestination != currentDestination)
-
-            LaunchedEffect(innerPadding, inFullscreenTransition) {
-                if (!inFullscreenTransition) {
-                    lastStablePadding = innerPadding
+                LaunchedEffect(innerPadding, widgetsOpen) {
+                    if (!widgetsOpen) {
+                        lastStablePadding = innerPadding
+                    }
                 }
-            }
 
-            val directive = calculatePaneScaffoldDirective(windowAdaptiveInfo)
-            val listDetailStrategy = rememberListDetailSceneStrategy<Destination>(directive = directive)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Swipeable Page Container between Home and Settings
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                        userScrollEnabled = !appUsageViewModel.isViewingSystemApps && !widgetsOpen && !isDetailOpen
+                    ) { page ->
+                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                        val absOffset = kotlin.math.abs(pageOffset).coerceIn(0f, 1f)
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                NavDisplay(
-                    backStack = backStack,
-                    sceneStrategies = listOf(listDetailStrategy),
-                    modifier = Modifier.background(MaterialTheme.colorScheme.background),
-                    transitionSpec = {
-                    val initialDest = initialState.key as? Destination
-                    val targetDest = targetState.key as? Destination
-
-                    when {
-                        targetDest == Destination.Widgets -> {
-                            (scaleIn(initialScale = 0.85f, animationSpec = tween(450, easing = EaseOutCubic)) +
-                             fadeIn(animationSpec = tween(350)) +
-                             slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(450, easing = EaseOutCubic))
-                            ).togetherWith(
-                                scaleOut(targetScale = 0.95f, animationSpec = tween(350)) +
-                                fadeOut(animationSpec = tween(300))
-                            )
-                        }
-                        initialDest == Destination.Widgets -> {
-                            (fadeIn(animationSpec = tween(350)) +
-                             scaleIn(initialScale = 0.95f, animationSpec = tween(350))
-                            ).togetherWith(
-                                scaleOut(targetScale = 0.85f, animationSpec = tween(400, easing = EaseOutCubic)) +
-                                fadeOut(animationSpec = tween(300)) +
-                                slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(400, easing = EaseOutCubic))
-                            )
-                        }
-                        else -> {
-                            val initIdx = when (initialDest) {
-                                Destination.Home -> 0
-                                Destination.Settings -> 1
-                                else -> 0
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    // Morphe page transition effect: subtle scale and gentle fade
+                                    val scale = 1f - 0.05f * absOffset
+                                    val alphaVal = 1f - 0.2f * absOffset
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = alphaVal
+                                }
+                        ) {
+                            when (page) {
+                                0 -> HomeScreen(
+                                    viewModel = homeViewModel,
+                                    onNavigateToUsage = { _, _ -> },
+                                    onViewSystemApps = {
+                                        appUsageViewModel.setSystemAppUsageList(homeViewModel.systemApps)
+                                        val netFilter = when (homeViewModel.selectedChartType.value) {
+                                            ChartType.MOBILE -> "mobile"
+                                            ChartType.WIFI -> "wifi"
+                                            else -> "all"
+                                        }
+                                        appUsageViewModel.setNetworkFilter(netFilter)
+                                        appUsageViewModel.isViewingSystemApps = true
+                                    },
+                                    onAppClick = { app ->
+                                        selectedAppForDetail = app
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(lastStablePadding)
+                                        .nestedScroll(homeScrollBehavior.nestedScrollConnection)
+                                )
+                                1 -> SettingsScreen(
+                                    viewModel = settingsViewModel,
+                                    onOpenWidgets = { widgetsOpen = true },
+                                    onCheckForUpdates = onCheckForUpdates,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(lastStablePadding)
+                                        .nestedScroll(settingsScrollBehavior.nestedScrollConnection)
+                                )
                             }
-                            val targetIdx = when (targetDest) {
-                                Destination.Home -> 0
-                                Destination.Settings -> 1
-                                else -> 0
-                            }
-                            val isForward = targetIdx >= initIdx
-                            val sign = if (isForward) 1 else -1
+                        }
+                    }
 
-                            (slideInHorizontally(
-                                initialOffsetX = { sign * it / 5 },
-                                animationSpec = tween(350, easing = EaseOutCubic)
-                            ) + fadeIn(animationSpec = tween(280)) +
-                             scaleIn(initialScale = 0.96f, animationSpec = tween(350, easing = EaseOutCubic))
-                            ).togetherWith(
-                                slideOutHorizontally(
-                                    targetOffsetX = { -sign * it / 5 },
-                                    animationSpec = tween(350, easing = EaseOutCubic)
-                                ) + fadeOut(animationSpec = tween(250)) +
-                                scaleOut(targetScale = 0.96f, animationSpec = tween(350, easing = EaseOutCubic))
+                    // Fullscreen Widgets Page
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = widgetsOpen,
+                        enter = fadeIn(animationSpec = tween(350)) +
+                                scaleIn(initialScale = 0.95f, animationSpec = tween(350)) +
+                                slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(350, easing = EaseOutCubic)),
+                        exit = fadeOut(animationSpec = tween(300)) +
+                               scaleOut(targetScale = 0.95f, animationSpec = tween(300)) +
+                               slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(300, easing = EaseOutCubic))
+                    ) {
+                        BackHandler {
+                            widgetsOpen = false
+                        }
+                        WidgetsScreen(
+                            context = context,
+                            repository = repository,
+                            onBack = { widgetsOpen = false },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    // Floating Morphe Navigation Capsule
+                    val showGlobalBottomBar = !isWideScreen && !widgetsOpen && !isDetailOpen
+                    if (showGlobalBottomBar) {
+                        val bottomBarAlpha by animateFloatAsState(
+                            targetValue = if (widgetsOpen || isDetailOpen) 0f else 1f,
+                            animationSpec = tween(300),
+                            label = "BottomBarAlpha"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .graphicsLayer { alpha = bottomBarAlpha }
+                                .navigationBarsPadding()
+                                .padding(bottom = 8.dp)
+                        ) {
+                            val currentFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                            FloatingCapsuleNavigationBar(
+                                activeDestination = activeLayoutDestination,
+                                onNavigate = { destination, _ ->
+                                    coroutineScope.launch {
+                                        val targetPage = if (destination == Destination.Settings) 1 else 0
+                                        pagerState.animateScrollToPage(targetPage)
+                                    }
+                                },
+                                pagerOffsetFraction = currentFraction
                             )
                         }
                     }
-                },
-                entryProvider = { key ->
-                    when (key) {
-                        Destination.Home -> NavEntry(key) {
-                            HomeScreen(
-                                viewModel = homeViewModel,
-                                onNavigateToUsage = { _, _ -> },
-                                onViewSystemApps = {},
-                                modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(homeScrollBehavior.nestedScrollConnection)
-                            )
-                        }
-
-                        Destination.Settings -> NavEntry(key) {
-                            SettingsScreen(
-                                viewModel = settingsViewModel,
-                                onOpenWidgets = { widgetsOpen = true },
-                                onCheckForUpdates = onCheckForUpdates,
-                                modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(settingsScrollBehavior.nestedScrollConnection)
-                            )
-                        }
-
-                        Destination.Usage -> NavEntry(key) {
-                            // Fallback if navigated externally; usage page is decommissioned in favor of Home's complete app breakdown
-                            HomeScreen(
-                                viewModel = homeViewModel,
-                                modifier = Modifier.fillMaxSize().padding(lastStablePadding).nestedScroll(homeScrollBehavior.nestedScrollConnection)
-                            )
-                        }
-
-                        Destination.Widgets -> NavEntry(key) {
-                            WidgetsScreen(
-                                context = context,
-                                repository = repository,
-                                onBack = { widgetsOpen = false },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                }
-            )
-
-            val showGlobalBottomBar = !isWideScreen && activeLayoutDestination != Destination.Widgets
-            if (showGlobalBottomBar) {
-                val bottomBarAlpha by animateFloatAsState(
-                    targetValue = if (currentDestination == Destination.Widgets) 0f else 1f,
-                    animationSpec = tween(300),
-                    label = "BottomBarAlpha"
-                )
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer { alpha = bottomBarAlpha }
-                        .navigationBarsPadding()
-                        .padding(bottom = 8.dp)
-                ) {
-                    FloatingCapsuleNavigationBar(
-                        activeDestination = activeLayoutDestination,
-                        onNavigate = { destination, origin ->
-                            navigateTo(destination, origin)
-                        }
-                    )
                 }
             }
         }
     }
 
-        val isViewingSystemApps = appUsageViewModel.isViewingSystemApps
-        val filteredSystemAppList by appUsageViewModel.filteredSystemAppUsageList.collectAsState()
-        val systemListState = rememberLazyListState()
+    val isViewingSystemApps = appUsageViewModel.isViewingSystemApps
+    val filteredSystemAppList by appUsageViewModel.filteredSystemAppUsageList.collectAsState()
+    val systemListState = rememberLazyListState()
 
-        AnimatedVisibility(
-            visible = isViewingSystemApps,
-            enter = fadeIn(animationSpec = tween(300)),
-            exit = fadeOut(animationSpec = tween(300))
+    AnimatedVisibility(
+        visible = isViewingSystemApps,
+        enter = fadeIn(animationSpec = tween(300)),
+        exit = fadeOut(animationSpec = tween(300))
+    ) {
+        BackHandler {
+            appUsageViewModel.isViewingSystemApps = false
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .nestedScroll(systemAppsScrollBehavior.nestedScrollConnection)
         ) {
-            BackHandler {
-                appUsageViewModel.isViewingSystemApps = false
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .nestedScroll(systemAppsScrollBehavior.nestedScrollConnection)
-            ) {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = stringResource(R.string.title_system_data_usage),
-                                    fontWeight = FontWeight.Black,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            navigationIcon = {
-                                IconButton(onClick = { appUsageViewModel.isViewingSystemApps = false }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = stringResource(R.string.cd_back)
-                                    )
-                                }
-                            },
-                            scrollBehavior = systemAppsScrollBehavior,
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.title_system_data_usage),
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { appUsageViewModel.isViewingSystemApps = false }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back)
+                                )
+                            }
+                        },
+                        scrollBehavior = systemAppsScrollBehavior,
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
                         )
-                    }
-                ) { padding ->
-                    val networkFilter by appUsageViewModel.networkFilter.collectAsState()
+                    )
+                }
+            ) { padding ->
+                val networkFilter by appUsageViewModel.networkFilter.collectAsState()
 
-                    val maxUsageBytes = if (filteredSystemAppList.isNotEmpty()) {
-                        filteredSystemAppList.maxOf {
-                            when (networkFilter) {
-                                "mobile" -> it.cellUsage
-                                "wifi" -> it.wifiUsage
-                                else -> it.totalUsage
+                val maxUsageBytes = if (filteredSystemAppList.isNotEmpty()) {
+                    filteredSystemAppList.maxOf {
+                        when (networkFilter) {
+                            "mobile" -> it.cellUsage
+                            "wifi" -> it.wifiUsage
+                            else -> it.totalUsage
+                        }
+                    }.coerceAtLeast(1L)
+                } else {
+                    1L
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .background(MaterialTheme.colorScheme.background),
+                    state = systemListState,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (filteredSystemAppList.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.msg_no_usage_data),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        }.coerceAtLeast(1L)
+                        }
                     } else {
-                        1L
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .background(MaterialTheme.colorScheme.background),
-                        state = systemListState,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (filteredSystemAppList.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.msg_no_usage_data),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                        itemsIndexed(
+                            items = filteredSystemAppList,
+                            key = { _, it -> it.packageName }
+                        ) { _, appUsage ->
+                            val displayUsage = when (networkFilter) {
+                                "mobile" -> appUsage.cellUsage
+                                "wifi" -> appUsage.wifiUsage
+                                else -> appUsage.totalUsage
                             }
-                        } else {
-                            itemsIndexed(
-                                items = filteredSystemAppList,
-                                key = { _, it -> it.packageName }
-                            ) { _, appUsage ->
-                                val displayUsage = when (networkFilter) {
-                                    "mobile" -> appUsage.cellUsage
-                                    "wifi" -> appUsage.wifiUsage
-                                    else -> appUsage.totalUsage
-                                }
 
-                                StaggeredEntrance {
-                                    AppUsageItem(
-                                        appUsage = appUsage,
-                                        displayUsage = displayUsage,
-                                        maxUsageBytes = maxUsageBytes,
-                                        modifier = Modifier.animateItem()
-                                    )
-                                }
+                            StaggeredEntrance {
+                                AppUsageItem(
+                                    appUsage = appUsage,
+                                    displayUsage = displayUsage,
+                                    maxUsageBytes = maxUsageBytes,
+                                    modifier = Modifier.animateItem(),
+                                    onClick = { selectedAppForDetail = appUsage }
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    // App Detail Page Overlay (same layout as Home's chart & summary for an individual app)
+    androidx.compose.animation.AnimatedVisibility(
+        visible = isDetailOpen,
+        enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(350, easing = EaseOutCubic)) + fadeIn(tween(250)),
+        exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300, easing = EaseOutCubic)) + fadeOut(tween(200))
+    ) {
+        selectedAppForDetail?.let { appInfo ->
+            AppDetailScreen(
+                appUsage = appInfo,
+                onBack = { selectedAppForDetail = null },
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }

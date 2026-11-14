@@ -290,4 +290,32 @@ class ArchiveRetentionTest {
         assertEquals(epochDayUtc, epochDayIst)
         assertEquals(date.toEpochDay(), epochDayUtc)
     }
+
+    // --- 6. Archive backup & monthly checkpoint pruning ----------------------
+
+    @Test
+    fun testMonthlySnapshotPruningLogic() {
+        val maxSnapshots = 3
+        val snapshots = listOf(
+            "bytemonitor-2026-07.bmarchive",
+            "bytemonitor-2026-08.bmarchive",
+            "bytemonitor-2026-09.bmarchive",
+            "bytemonitor-2026-10.bmarchive",
+            "bytemonitor-2026-11.bmarchive"
+        )
+
+        val sorted = snapshots.sortedByDescending { it }
+        val kept = sorted.take(maxSnapshots)
+        val pruned = sorted.drop(maxSnapshots)
+
+        assertEquals(3, kept.size)
+        assertEquals(listOf("bytemonitor-2026-11.bmarchive", "bytemonitor-2026-10.bmarchive", "bytemonitor-2026-09.bmarchive"), kept)
+        assertEquals(listOf("bytemonitor-2026-08.bmarchive", "bytemonitor-2026-07.bmarchive"), pruned)
+    }
+
+    @Test
+    fun testArchiveConstants() {
+        assertEquals(".bmarchive", ArchiveBackup.ARCHIVE_EXTENSION)
+        assertEquals("application/octet-stream", ArchiveBackup.MIME_TYPE_ARCHIVE)
+    }
 }

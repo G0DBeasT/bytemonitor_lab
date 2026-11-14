@@ -213,6 +213,10 @@ class AppUsageViewModel(
         }
     }
 
+    fun setSystemAppUsageList(list: List<AppUsageInfo>) {
+        _systemAppUsageList.value = list
+    }
+
     // Periodic foreground refresh. Only re-queries when the displayed window is
     // live (today / current month / a custom range ending today); past windows are
     // static and skipped. Never shows a spinner.

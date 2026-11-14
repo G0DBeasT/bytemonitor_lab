@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,10 +29,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
@@ -42,12 +44,15 @@ import com.godbeast.datamonitor.ui.theme.bounceClick
  * - Width: ~148dp for 2 tabs (~70dp per tab), leaving full screen visibility on both sides.
  * - Height: ~46dp outer capsule with 38dp active indicator pill.
  * - Overlay style: floats cleanly above list content without creating an empty void or blocking views.
+ * - Real-time gesture sync: indicator pill and icon transitions glide seamlessly with pager swipes.
+ * - Settings gear spin: dynamic rotation transition matching Morphe's iconic bottom bar.
  */
 @Composable
 fun FloatingCapsuleNavigationBar(
     activeDestination: Destination,
     onNavigate: (Destination, Offset) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pagerOffsetFraction: Float? = null
 ) {
     val itemWidth = 70.dp
     val itemHeight = 38.dp
@@ -55,15 +60,40 @@ fun FloatingCapsuleNavigationBar(
     val outerPadding = 3.dp
 
     val isSettings = activeDestination == Destination.Settings
-    val targetOffset = if (isSettings) itemWidth + itemGap else 0.dp
 
-    val animatedOffset by animateDpAsState(
-        targetValue = targetOffset,
+    // Continuous fraction: 0f = Home, 1f = Settings
+    val effectiveFraction = pagerOffsetFraction?.coerceIn(0f, 1f)
+        ?: if (isSettings) 1f else 0f
+
+    val totalSpan = itemWidth + itemGap
+
+    val animatedOffset: Dp = if (pagerOffsetFraction != null) {
+        totalSpan * effectiveFraction
+    } else {
+        val targetOffset = if (isSettings) totalSpan else 0.dp
+        val anim by animateDpAsState(
+            targetValue = targetOffset,
+            animationSpec = spring(
+                dampingRatio = 0.82f,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "PillSlideAnimation"
+        )
+        anim
+    }
+
+    val isHomeActive = effectiveFraction < 0.5f
+    val isSettingsActive = effectiveFraction >= 0.5f
+
+    // Signature Morphe Settings gear rotation (0° to 90° with spring physics)
+    val targetRotation = effectiveFraction * 90f
+    val settingsRotation by animateFloatAsState(
+        targetValue = targetRotation,
         animationSpec = spring(
-            dampingRatio = 0.82f,
+            dampingRatio = 0.68f,
             stiffness = Spring.StiffnessMediumLow
         ),
-        label = "PillSlideAnimation"
+        label = "SettingsRotation"
     )
 
     Surface(
@@ -110,11 +140,10 @@ fun FloatingCapsuleNavigationBar(
                 horizontalArrangement = Arrangement.spacedBy(itemGap)
             ) {
                 // 1. Home Item
-                val isHomeSelected = activeDestination == Destination.Home
                 var homeCenter by remember { mutableStateOf(Offset.Zero) }
 
                 val homeIconColor by animateColorAsState(
-                    targetValue = if (isHomeSelected) {
+                    targetValue = if (isHomeActive) {
                         MaterialTheme.colorScheme.onSecondaryContainer
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
@@ -122,7 +151,7 @@ fun FloatingCapsuleNavigationBar(
                     label = "HomeIconColor"
                 )
                 val homeTextColor by animateColorAsState(
-                    targetValue = if (isHomeSelected) {
+                    targetValue = if (isHomeActive) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
@@ -130,7 +159,7 @@ fun FloatingCapsuleNavigationBar(
                     label = "HomeTextColor"
                 )
                 val homeIconScale by animateFloatAsState(
-                    targetValue = if (isHomeSelected) 1.04f else 0.96f,
+                    targetValue = if (isHomeActive) 1.04f else 0.96f,
                     animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
                     label = "HomeIconScale"
                 )
@@ -151,7 +180,7 @@ fun FloatingCapsuleNavigationBar(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = if (isHomeSelected) Icons.Filled.Home else Icons.Outlined.Home,
+                            imageVector = if (isHomeActive) Icons.Filled.Home else Icons.Outlined.Home,
                             contentDescription = stringResource(R.string.title_home),
                             tint = homeIconColor,
                             modifier = Modifier
@@ -167,7 +196,7 @@ fun FloatingCapsuleNavigationBar(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 lineHeight = 11.sp,
-                                fontWeight = if (isHomeSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = homeTextColor,
                             maxLines = 1,
@@ -177,11 +206,10 @@ fun FloatingCapsuleNavigationBar(
                 }
 
                 // 2. Settings Item
-                val isSettingsSelected = activeDestination == Destination.Settings
                 var settingsCenter by remember { mutableStateOf(Offset.Zero) }
 
                 val settingsIconColor by animateColorAsState(
-                    targetValue = if (isSettingsSelected) {
+                    targetValue = if (isSettingsActive) {
                         MaterialTheme.colorScheme.onSecondaryContainer
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
@@ -189,7 +217,7 @@ fun FloatingCapsuleNavigationBar(
                     label = "SettingsIconColor"
                 )
                 val settingsTextColor by animateColorAsState(
-                    targetValue = if (isSettingsSelected) {
+                    targetValue = if (isSettingsActive) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
@@ -197,7 +225,7 @@ fun FloatingCapsuleNavigationBar(
                     label = "SettingsTextColor"
                 )
                 val settingsIconScale by animateFloatAsState(
-                    targetValue = if (isSettingsSelected) 1.04f else 0.96f,
+                    targetValue = if (isSettingsActive) 1.04f else 0.96f,
                     animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
                     label = "SettingsIconScale"
                 )
@@ -218,7 +246,7 @@ fun FloatingCapsuleNavigationBar(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_settings_sun),
+                            imageVector = if (isSettingsActive) Icons.Filled.Settings else Icons.Outlined.Settings,
                             contentDescription = stringResource(R.string.title_settings),
                             tint = settingsIconColor,
                             modifier = Modifier
@@ -226,6 +254,7 @@ fun FloatingCapsuleNavigationBar(
                                 .graphicsLayer {
                                     scaleX = settingsIconScale
                                     scaleY = settingsIconScale
+                                    rotationZ = settingsRotation
                                 }
                         )
                         Spacer(modifier = Modifier.height(1.dp))
@@ -234,7 +263,7 @@ fun FloatingCapsuleNavigationBar(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 lineHeight = 11.sp,
-                                fontWeight = if (isSettingsSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSettingsActive) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = settingsTextColor,
                             maxLines = 1,

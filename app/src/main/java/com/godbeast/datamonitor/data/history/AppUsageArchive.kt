@@ -141,6 +141,7 @@ object AppUsageArchive {
                     }
                 }
                 val totals = UsageArchive.syncDeviceTotals(context, resetHour, resetMinute)
+                rollup(context, force = false)
                 recorded && totals
             }
         }
@@ -591,6 +592,7 @@ object AppUsageArchive {
                 db.setMeta(META_LAST_ROLLUP_DAY, today)
                 db.updateArchiveMeta(lastRollup = today)
                 UsageArchive.invalidateClosedWindows()
+                ArchiveBackup.syncAutoBackup(context, force = force)
                 true
             } catch (e: Exception) {
                 Log.w("AppUsageArchive", "rollup failed", e)

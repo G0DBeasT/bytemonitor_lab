@@ -232,6 +232,16 @@ fun SettingsScreen(
         }
 
         SettingsGroup(title = stringResource(R.string.settings_section_history_backup), staggerIndex = 2) {
+            var lastBackupMs by remember { mutableStateOf(ArchiveBackup.lastAutoBackupTimeMillis(context)) }
+            val autoBackupSubtitle = remember(lastBackupMs) {
+                if (lastBackupMs != null && (lastBackupMs ?: 0L) > 0L) {
+                    val fmt = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH)
+                    "Auto-saved to Downloads/ByteMonitor (${fmt.format(java.util.Date(lastBackupMs!!))})"
+                } else {
+                    "Automatically saves daily & monthly to Downloads/ByteMonitor"
+                }
+            }
+
             SettingsItem(
                 icon = Icons.Rounded.History,
                 title = stringResource(R.string.settings_retention_policy_title),
@@ -244,6 +254,24 @@ fun SettingsScreen(
                     subtitle = horizonString
                 )
             }
+            SettingsItem(
+                icon = Icons.Rounded.Sync,
+                title = stringResource(R.string.settings_auto_backup_title),
+                subtitle = autoBackupSubtitle,
+                onClick = {
+                    coroutineScope.launch {
+                        val ok = ArchiveBackup.syncAutoBackup(context, force = true)
+                        if (ok) {
+                            lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+                        }
+                        Toast.makeText(
+                            context,
+                            if (ok) R.string.toast_auto_backup_success else R.string.toast_export_failed,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            )
             SettingsItem(
                 icon = Icons.Rounded.Upload,
                 title = stringResource(R.string.settings_backup_export),

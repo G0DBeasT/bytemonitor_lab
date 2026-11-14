@@ -226,6 +226,8 @@
     <string name="settings_retention_policy_title">Data retention</string>
     <string name="settings_retention_policy_desc">Hourly detail is kept for 5 years. Older data is kept as weekly, monthly and yearly totals.</string>
     <string name="settings_history_horizon_title">History available from</string>
+    <string name="settings_auto_backup_title">Automatic device backup</string>
+    <string name="toast_auto_backup_success">Device backup updated in Downloads/ByteMonitor</string>
     <string name="toast_export_success">History archive exported successfully</string>
     <string name="toast_export_failed">Failed to export history archive</string>
     <string name="toast_import_success">History archive imported successfully</string>

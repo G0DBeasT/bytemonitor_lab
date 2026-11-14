@@ -471,6 +471,22 @@ class UsageHistoryDb private constructor(context: Context) :
         return rows
     }
 
+    fun readAppHoursForUids(day: Long, uids: Collection<Int>): List<AppHourRow> {
+        if (uids.isEmpty()) return emptyList()
+        val inClause = uids.joinToString(",") { "?" }
+        val args = arrayOf(day.toString()) + uids.map { it.toString() }.toTypedArray()
+        val rows = ArrayList<AppHourRow>()
+        readableDatabase.query(
+            TABLE_TIER_HOUR, arrayOf("uid", "hours"), "day = ? AND uid IN ($inClause)",
+            args, null, null, "uid ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(AppHourRow(uid = cursor.getInt(0), hours = cursor.getBlob(1)))
+            }
+        }
+        return rows
+    }
+
     fun hasAppHoursFor(day: Long): Boolean {
         readableDatabase.rawQuery("SELECT 1 FROM $TABLE_TIER_HOUR WHERE day = ? LIMIT 1", arrayOf(day.toString()))
             .use { return it.moveToFirst() }
@@ -538,6 +554,33 @@ class UsageHistoryDb private constructor(context: Context) :
             arrayOf("day", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
             "day BETWEEN ? AND ?",
             arrayOf(fromDay.toString(), toDay.toString()), null, null, "day ASC, uid ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(
+                    AppDayRow(
+                        day = cursor.getLong(0),
+                        uid = cursor.getInt(1),
+                        cellularRx = cursor.getLong(2),
+                        cellularTx = cursor.getLong(3),
+                        wifiRx = cursor.getLong(4),
+                        wifiTx = cursor.getLong(5)
+                    )
+                )
+            }
+        }
+        return rows
+    }
+
+    fun readAppDaysForUids(fromDay: Long, toDay: Long, uids: Collection<Int>): List<AppDayRow> {
+        if (toDay < fromDay || uids.isEmpty()) return emptyList()
+        val inClause = uids.joinToString(",") { "?" }
+        val args = arrayOf(fromDay.toString(), toDay.toString()) + uids.map { it.toString() }.toTypedArray()
+        val rows = ArrayList<AppDayRow>()
+        readableDatabase.query(
+            TABLE_TIER_DAY,
+            arrayOf("day", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
+            "day BETWEEN ? AND ? AND uid IN ($inClause)",
+            args, null, null, "day ASC, uid ASC"
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 rows.add(
@@ -661,6 +704,33 @@ class UsageHistoryDb private constructor(context: Context) :
             arrayOf("month", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
             "month BETWEEN ? AND ?",
             arrayOf(fromMonth.toString(), toMonth.toString()), null, null, "month ASC, uid ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(
+                    AppMonthRow(
+                        month = cursor.getLong(0),
+                        uid = cursor.getInt(1),
+                        cellularRx = cursor.getLong(2),
+                        cellularTx = cursor.getLong(3),
+                        wifiRx = cursor.getLong(4),
+                        wifiTx = cursor.getLong(5)
+                    )
+                )
+            }
+        }
+        return rows
+    }
+
+    fun readAppMonthsForUids(fromMonth: Long, toMonth: Long, uids: Collection<Int>): List<AppMonthRow> {
+        if (toMonth < fromMonth || uids.isEmpty()) return emptyList()
+        val inClause = uids.joinToString(",") { "?" }
+        val args = arrayOf(fromMonth.toString(), toMonth.toString()) + uids.map { it.toString() }.toTypedArray()
+        val rows = ArrayList<AppMonthRow>()
+        readableDatabase.query(
+            TABLE_TIER_MONTH,
+            arrayOf("month", "uid", "cell_rx", "cell_tx", "wifi_rx", "wifi_tx"),
+            "month BETWEEN ? AND ? AND uid IN ($inClause)",
+            args, null, null, "month ASC, uid ASC"
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 rows.add(

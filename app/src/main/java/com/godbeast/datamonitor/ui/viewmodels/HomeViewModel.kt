@@ -134,6 +134,8 @@ class HomeViewModel(
     // App breakdown that follows the selected period / bar.
     var homeApps by mutableStateOf<List<AppUsageInfo>>(emptyList())
         private set
+    var systemApps by mutableStateOf<List<AppUsageInfo>>(emptyList())
+        private set
     var homeAppsScope by mutableStateOf("")
         private set
     var isHomeAppsLoading by mutableStateOf(false)
@@ -408,8 +410,8 @@ class HomeViewModel(
             // A window that ends before "now" is historical and never changes, so a
             // live tick keeps the already-loaded list instead of re-querying it.
             // UsageArchive.appSlicesForWindow queries historical archives merged with live stats.
-            val apps = if (isLive && appEnd < currentTime && homeApps.isNotEmpty()) {
-                homeApps
+            val (apps, resolvedSystemApps) = if (isLive && appEnd < currentTime && homeApps.isNotEmpty()) {
+                homeApps to systemApps
             } else {
                 val result = AppUsageResolver.resolveAppUsageList(
                     context = applicationContext,
@@ -418,7 +420,7 @@ class HomeViewModel(
                     resetHour = resetHour,
                     resetMinute = resetMinute
                 )
-                result.userList
+                result.userList to result.systemList
             }
 
             withContext(Dispatchers.Main) {
@@ -456,6 +458,7 @@ class HomeViewModel(
                 periodTotalBytes = totals.total
 
                 homeApps = apps
+                systemApps = resolvedSystemApps
                 homeAppsScope = if (index >= 0) {
                     if (range == ChartRange.TODAY) chartData.labels.getOrNull(index) ?: chartData.title
                     else {

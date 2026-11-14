@@ -63,8 +63,6 @@ class SettingsViewModel(
     val screenTransitionKind: StateFlow<String> = repository.screenTransitionKind
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "FADE")
 
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
-
     val widgetUsageType: StateFlow<String> = repository.widgetUsageType
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = "DAILY")
 

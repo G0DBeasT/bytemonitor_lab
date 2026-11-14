@@ -223,8 +223,9 @@ object AppUsageResolver {
             }.awaitAll().toMap()
         }
 
-        val allAppsMap = mutableMapOf<String, AppUsageInfo>()
+        val userAppsMap = mutableMapOf<String, AppUsageInfo>()
         val systemAppsMap = mutableMapOf<String, AppUsageInfo>()
+        val systemProcessesMap = mutableMapOf<String, AppUsageInfo>()
 
         allUids.forEach { uid ->
             val wifiDown = wifiDownMap[uid] ?: 0L
@@ -242,7 +243,13 @@ object AppUsageResolver {
             if (absoluteTotal > 0) {
                 val info = resolvedInfos[uid] ?: return@forEach
 
-                val existing = allAppsMap[info.packageName]
+                val targetMap = when {
+                    !info.isSystem -> userAppsMap
+                    info.isProcess -> systemProcessesMap
+                    else -> systemAppsMap
+                }
+
+                val existing = targetMap[info.packageName]
                 if (existing == null) {
                     val item = AppUsageInfo(
                         packageName = info.packageName,
@@ -259,10 +266,7 @@ object AppUsageResolver {
                         cellUp = cellUp,
                         isSystemGroup = false,
                     )
-                    allAppsMap[info.packageName] = item
-                    if (info.isSystem) {
-                        systemAppsMap[info.packageName] = item
-                    }
+                    targetMap[info.packageName] = item
                 } else {
                     val updated = existing.copy(
                         totalUsage = existing.totalUsage + absoluteTotal,
@@ -276,16 +280,37 @@ object AppUsageResolver {
                         cellUp = existing.cellUp + cellUp,
                         iconBitmap = existing.iconBitmap ?: info.icon
                     )
-                    allAppsMap[info.packageName] = updated
-                    if (info.isSystem) {
-                        systemAppsMap[info.packageName] = updated
-                    }
+                    targetMap[info.packageName] = updated
                 }
             }
         }
 
-        val userList = allAppsMap.values.sortedByDescending { it.totalUsage }
-        val finalSystemList = systemAppsMap.values.sortedByDescending { it.totalUsage }
+        val finalSystemList = mutableListOf<AppUsageInfo>()
+        finalSystemList.addAll(systemAppsMap.values)
+        finalSystemList.addAll(systemProcessesMap.values)
+        finalSystemList.sortByDescending { it.totalUsage }
+
+        val totalSystemUsage = finalSystemList.sumOf { it.totalUsage }
+        if (totalSystemUsage > 0) {
+            val systemGroup = AppUsageInfo(
+                packageName = "system_group",
+                appName = context.getString(R.string.label_system_apps),
+                iconBitmap = systemIcon,
+                totalUsage = totalSystemUsage,
+                downUsage = finalSystemList.sumOf { it.downUsage },
+                upUsage = finalSystemList.sumOf { it.upUsage },
+                wifiUsage = finalSystemList.sumOf { it.wifiUsage },
+                cellUsage = finalSystemList.sumOf { it.cellUsage },
+                wifiDown = finalSystemList.sumOf { it.wifiDown },
+                wifiUp = finalSystemList.sumOf { it.wifiUp },
+                cellDown = finalSystemList.sumOf { it.cellDown },
+                cellUp = finalSystemList.sumOf { it.cellUp },
+                isSystemGroup = true,
+            )
+            userAppsMap["system_group"] = systemGroup
+        }
+
+        val userList = userAppsMap.values.sortedByDescending { it.totalUsage }
 
         val sumWifiDown = wifiDownMap.values.sum()
         val sumWifiUp = wifiUpMap.values.sum()

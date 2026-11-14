@@ -59,6 +59,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onNavigateToUsage: (Calendar, Offset?) -> Unit = { _, _ -> },
     onViewSystemApps: () -> Unit = {},
+    onAppClick: (AppUsageInfo) -> Unit = {},
 ) {
     val selectedChartType by viewModel.selectedChartType
 
@@ -423,6 +424,8 @@ fun HomeScreen(
                             onClick = {
                                 if (appUsage.isSystemGroup) {
                                     onViewSystemApps()
+                                } else {
+                                    onAppClick(appUsage)
                                 }
                             }
                         )
@@ -450,7 +453,7 @@ fun HomeScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CustomChartRangeDialog(
+fun CustomChartRangeDialog(
     initialStartMillis: Long,
     initialEndMillis: Long,
     onDismiss: () -> Unit,
@@ -540,7 +543,7 @@ private fun CustomChartRangeDialog(
 
 /** One compact cell of the single-line Home summary row. */
 @Composable
-private fun HomeStatCell(
+fun HomeStatCell(
     icon: ImageVector,
     label: String,
     value: String,
