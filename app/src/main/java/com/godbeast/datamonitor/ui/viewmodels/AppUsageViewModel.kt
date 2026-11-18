@@ -124,70 +124,8 @@ class AppUsageViewModel(
 
     init {
         viewModelScope.launch {
-            combine(
-                repository.resetTimeHour,
-                repository.resetTimeMinute,
-                repository.usageTimeFilter,
-                repository.monthlyResetDay
-            ) { h, m, f, r -> Triple(h, m, f) to r }.collect { (triple, resetDay) ->
-                val (resetHour, resetMinute, savedTime) = triple
+            repository.monthlyResetDay.collect { resetDay ->
                 monthlyResetDay = resetDay
-                val start: Long
-                val end: Long
-                val now = System.currentTimeMillis()
-
-                when (savedTime) {
-                    "month" -> {
-                        val cal = Calendar.getInstance()
-                        val clampedDay = monthlyResetDay.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH))
-                        cal.set(Calendar.DAY_OF_MONTH, clampedDay)
-                        cal.set(Calendar.HOUR_OF_DAY, resetHour)
-                        cal.set(Calendar.MINUTE, resetMinute)
-                        cal.set(Calendar.SECOND, 0)
-                        cal.set(Calendar.MILLISECOND, 0)
-                        
-                        if (now < cal.timeInMillis) {
-                            cal.add(Calendar.MONTH, -1)
-                            val prevMaxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                            cal.set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(prevMaxDay))
-                        }
-                        
-                        start = cal.timeInMillis
-                        end = now
-                        currentViewDate = (cal.clone() as Calendar)
-                        selectedDateString = ""
-                    }
-                    "custom" -> {
-                        start = repository.usageCustomStart.first() ?: (now - 86400000L)
-                        val rawEnd = repository.usageCustomEnd.first() ?: now
-                        
-                        val endCal = Calendar.getInstance().apply { timeInMillis = rawEnd }
-                        endCal.set(Calendar.HOUR_OF_DAY, 23)
-                        endCal.set(Calendar.MINUTE, 59)
-                        endCal.set(Calendar.SECOND, 59)
-                        endCal.set(Calendar.MILLISECOND, 999)
-                        end = if (endCal.timeInMillis > now) now else endCal.timeInMillis
-                        
-                        selectedDateString = formatRange(start, rawEnd)
-                    }
-                    else -> {
-                        val cal = Calendar.getInstance()
-                        cal.set(Calendar.HOUR_OF_DAY, resetHour)
-                        cal.set(Calendar.MINUTE, resetMinute)
-                        cal.set(Calendar.SECOND, 0)
-                        cal.set(Calendar.MILLISECOND, 0)
-                        
-                        if (now < cal.timeInMillis) {
-                            cal.add(Calendar.DAY_OF_YEAR, -1)
-                        }
-                        
-                        start = cal.timeInMillis
-                        end = now
-                        currentViewDate = (cal.clone() as Calendar)
-                        selectedDateString = ""
-                    }
-                }
-                loadDataInternal(start, end)
             }
         }
     }
@@ -204,6 +142,7 @@ class AppUsageViewModel(
     fun setTimeFilter(filter: String) {
         viewModelScope.launch {
             repository.saveUsageTimeFilter(filter)
+            refreshData()
         }
     }
 

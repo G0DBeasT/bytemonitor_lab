@@ -271,15 +271,6 @@ class MainActivity : ComponentActivity() {
                                 WidgetUpdateScheduler.schedule(applicationContext, widgetUpdateInterval)
                                 UsageHistoryScheduler.schedule(applicationContext)
                                 UsageHistoryScheduler.bootstrap(applicationContext)
-                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                                    val resetHour = repository.resetTimeHour.first()
-                                    val resetMinute = repository.resetTimeMinute.first()
-                                    ArchiveBackup.autoRestoreIfNeeded(applicationContext)
-                                    UsageArchive.backfillTotals(applicationContext, resetHour, resetMinute)
-                                    AppUsageArchive.backfillAppDays(applicationContext)
-                                    AppUsageArchive.rollup(applicationContext, force = false)
-                                    ArchiveBackup.syncAutoBackup(applicationContext, force = false)
-                                }
                             }
                         }
 
@@ -303,7 +294,7 @@ class MainActivity : ComponentActivity() {
                                             settingsViewModel = settingsViewModel,
                                             onCheckForUpdates = {
                                                 Toast.makeText(this@MainActivity, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
-                                                appUpdateHelper.checkForUpdates { result ->
+                                                appUpdateHelper.checkForUpdates(forceGitHubCheck = true) { result ->
                                                     when (result) {
                                                         is UpdateResult.PlayStoreUpdateAvailable -> {
                                                             @Suppress("DEPRECATION")
@@ -336,6 +327,9 @@ class MainActivity : ComponentActivity() {
                                             UpdateDialog(
                                                 tagName = gitHubUpdate.tag,
                                                 releaseNotes = gitHubUpdate.releaseNotes,
+                                                latestRelease = gitHubUpdate.latestRelease,
+                                                allReleases = gitHubUpdate.allReleases,
+                                                appUpdateHelper = appUpdateHelper,
                                                 onDismiss = { setGitHubUpdate(null) },
                                                 onIgnore = {
                                                     lifecycleScope.launch {

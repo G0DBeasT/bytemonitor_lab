@@ -141,7 +141,7 @@ object AppUsageArchive {
                     }
                 }
                 val totals = UsageArchive.syncDeviceTotals(context, resetHour, resetMinute)
-                rollup(context, force = false)
+                rollupInternal(context, force = false)
                 recorded && totals
             }
         }
@@ -549,6 +549,10 @@ object AppUsageArchive {
      * into weekly, monthly, and yearly aggregates kept permanently.
      */
     suspend fun rollup(context: Context, force: Boolean = false): Boolean = recorderMutex.withLock {
+        rollupInternal(context, force)
+    }
+
+    private suspend fun rollupInternal(context: Context, force: Boolean): Boolean =
         withContext(Dispatchers.IO) {
             try {
                 val db = UsageHistoryDb.get(context)
@@ -599,7 +603,6 @@ object AppUsageArchive {
                 false
             }
         }
-    }
 
     // --- reading & multi-tier splicing ---------------------------------------
 

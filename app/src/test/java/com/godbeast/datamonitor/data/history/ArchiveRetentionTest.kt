@@ -318,4 +318,17 @@ class ArchiveRetentionTest {
         assertEquals(".bmarchive", ArchiveBackup.ARCHIVE_EXTENSION)
         assertEquals("application/octet-stream", ArchiveBackup.MIME_TYPE_ARCHIVE)
     }
+
+    @Test
+    fun testCleanAppName() {
+        assertEquals("YouTube Music", AppUsageResolver.cleanAppName("YouTube   Music  "))
+        assertEquals("Chrome", AppUsageResolver.cleanAppName(" Chrome\n\t"))
+    }
+
+    @Test
+    fun testAppUsageResolverCacheClear() {
+        AppUsageResolver.clearCache()
+        // Ensure no exception thrown on clearCache
+        assertTrue(true)
+    }
 }

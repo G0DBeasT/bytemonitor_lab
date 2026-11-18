@@ -18,6 +18,7 @@ import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
+import com.godbeast.datamonitor.ui.components.UsageBarBucket
 import com.godbeast.datamonitor.utils.SizeFormatter
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -36,21 +37,24 @@ import kotlinx.coroutines.withContext
 class AppDetailViewModel(
     private val applicationContext: Context,
     val appUsage: AppUsageInfo,
+    initialRange: ChartRange = ChartRange.TODAY,
+    initialChartType: ChartType = ChartType.COMBINED,
+    initialPeriodOffset: Int = 0,
 ) : ViewModel() {
 
     private val repository = UserPreferencesRepository(applicationContext)
 
-    private var _chartRange by mutableStateOf(ChartRange.TODAY)
+    private var _chartRange by mutableStateOf(initialRange)
     val chartRange: ChartRange get() = _chartRange
     var chartCustomStartMillis by mutableLongStateOf(0L)
         private set
     var chartCustomEndMillis by mutableLongStateOf(0L)
         private set
 
-    private var _selectedChartType = mutableStateOf(ChartType.COMBINED)
+    private var _selectedChartType = mutableStateOf(initialChartType)
     val selectedChartType: State<ChartType> = _selectedChartType
 
-    var chartPeriodOffset by mutableIntStateOf(0)
+    var chartPeriodOffset by mutableIntStateOf(initialPeriodOffset)
         private set
     var chartSelectedIndex by mutableIntStateOf(-1)
         private set
@@ -67,15 +71,25 @@ class AppDetailViewModel(
     var chartTitle by mutableStateOf("")
     var chartSubtitle by mutableStateOf("")
 
-    var periodDownBytes by mutableLongStateOf(0L)
+    /** Dual-colored interactive scrub buckets for the GlassWire-style bar chart. */
+    var chartBuckets by mutableStateOf<List<UsageBarBucket>>(emptyList())
         private set
-    var periodUpBytes by mutableLongStateOf(0L)
+
+    /** Active selected bucket time/date label when a bar is focused. */
+    var selectedBucketLabel by mutableStateOf("")
         private set
-    var periodWifiBytes by mutableLongStateOf(0L)
+
+    // 1. Pre-seed summary counters immediately from the tapped AppUsageInfo row
+    //    so the 5 stat cells + semi-gauge are populated on Frame 1 (zero blank state).
+    var periodDownBytes by mutableLongStateOf(appUsage.downUsage)
         private set
-    var periodMobileBytes by mutableLongStateOf(0L)
+    var periodUpBytes by mutableLongStateOf(appUsage.upUsage)
         private set
-    var periodTotalBytes by mutableLongStateOf(0L)
+    var periodWifiBytes by mutableLongStateOf(appUsage.wifiUsage)
+        private set
+    var periodMobileBytes by mutableLongStateOf(appUsage.cellUsage)
+        private set
+    var periodTotalBytes by mutableLongStateOf(appUsage.totalUsage)
         private set
 
     var chartAnimationEpoch by mutableIntStateOf(0)
@@ -84,16 +98,17 @@ class AppDetailViewModel(
     private var resetHour = 0
     private var resetMinute = 0
     private var uids: Set<Int> = emptySet()
+    private var uidsResolved = false
     private var currentChartData: AppChartData? = null
     private var loadJob: Job? = null
 
     init {
-        uids = resolveUidsForApp(applicationContext, appUsage)
-        viewModelScope.launch {
-            resetHour = repository.resetTimeHour.first()
-            resetMinute = repository.resetTimeMinute.first()
-            loadData()
-        }
+        // 2. Pre-build empty chart axis skeleton synchronously (< 0.5ms in-memory Calendar math)
+        //    so the chart grid, title, subtitle, and 24/30 pill tracks appear on Frame 1.
+        seedInitialChartSkeleton()
+
+        // 3. Resolve UIDs and query DB + single-pass OS stats on Dispatchers.IO
+        loadData()
     }
 
     fun isDailyEnabled(): Boolean {
@@ -108,6 +123,7 @@ class AppDetailViewModel(
         chartPeriodOffset = 0
         chartSelectedIndex = -1
         chartAnimationEpoch++
+        seedInitialChartSkeleton()
         loadData()
     }
 
@@ -116,6 +132,7 @@ class AppDetailViewModel(
         _selectedChartType.value = type
         chartSelectedIndex = -1
         chartAnimationEpoch++
+        currentChartData?.let { updateChartBuckets(it) }
         applyChartTotals()
     }
 
@@ -123,6 +140,7 @@ class AppDetailViewModel(
         chartPeriodOffset += delta
         chartSelectedIndex = -1
         chartAnimationEpoch++
+        seedInitialChartSkeleton()
         loadData()
     }
 
@@ -145,6 +163,7 @@ class AppDetailViewModel(
         chartPeriodOffset = 0
         chartSelectedIndex = -1
         chartAnimationEpoch++
+        seedInitialChartSkeleton()
         loadData()
     }
 
@@ -159,11 +178,59 @@ class AppDetailViewModel(
         periodWifiBytes = totals.wifi
         periodMobileBytes = totals.mobile
         periodTotalBytes = totals.total
+
+        selectedBucketLabel = if (index >= 0) {
+            if (_chartRange == ChartRange.TODAY) {
+                data.labels.getOrNull(index) ?: ""
+            } else {
+                val fmt = SimpleDateFormat("d MMM", Locale.ENGLISH)
+                data.dates.getOrNull(index)?.let { fmt.format(it.time) } ?: ""
+            }
+        } else {
+            ""
+        }
+    }
+
+    private fun updateChartBuckets(chartData: AppChartData) {
+        val metric = _selectedChartType.value
+        chartBuckets = chartData.labels.indices.map { i ->
+            val down = when (metric) {
+                ChartType.WIFI -> {
+                    val w = chartData.wifiBytes.getOrElse(i) { 0L }
+                    val tot = chartData.downBytes.getOrElse(i) { 0L } + chartData.upBytes.getOrElse(i) { 0L }
+                    val ratio = if (tot > 0) chartData.downBytes.getOrElse(i) { 0L }.toDouble() / tot else 1.0
+                    (w * ratio).toLong()
+                }
+                ChartType.MOBILE -> {
+                    val m = chartData.mobileBytes.getOrElse(i) { 0L }
+                    val tot = chartData.downBytes.getOrElse(i) { 0L } + chartData.upBytes.getOrElse(i) { 0L }
+                    val ratio = if (tot > 0) chartData.downBytes.getOrElse(i) { 0L }.toDouble() / tot else 1.0
+                    (m * ratio).toLong()
+                }
+                ChartType.COMBINED -> chartData.downBytes.getOrElse(i) { 0L }
+            }
+            val up = when (metric) {
+                ChartType.WIFI -> chartData.wifiBytes.getOrElse(i) { 0L } - down
+                ChartType.MOBILE -> chartData.mobileBytes.getOrElse(i) { 0L } - down
+                ChartType.COMBINED -> chartData.upBytes.getOrElse(i) { 0L }
+            }
+            UsageBarBucket(
+                label = chartData.axisLabels.getOrNull(i) ?: "",
+                downloadBytes = down,
+                uploadBytes = up
+            )
+        }
     }
 
     fun loadData() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch(Dispatchers.IO) {
+            if (!uidsResolved) {
+                uids = resolveUidsForApp(applicationContext, appUsage)
+                uidsResolved = true
+            }
+            resetHour = repository.resetTimeHour.first()
+            resetMinute = repository.resetTimeMinute.first()
             val currentTime = System.currentTimeMillis()
             val todayDay = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute)
             val todayStart = UsageArchive.dayStart(todayDay, resetHour, resetMinute)
@@ -198,13 +265,87 @@ class AppDetailViewModel(
                 chartTitle = chartData.title
                 chartSubtitle = chartData.subtitle
 
+                updateChartBuckets(chartData)
                 applyChartTotals()
             }
         }
     }
 
-    private fun buildChartData(
-        manager: NetworkStatsManager,
+    private fun seedInitialChartSkeleton() {
+        val currentTime = System.currentTimeMillis()
+        val todayDay = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute)
+        val todayStart = UsageArchive.dayStart(todayDay, resetHour, resetMinute)
+        val monthStart = UsageArchive.dayStart(todayDay.withDayOfMonth(1), resetHour, resetMinute)
+
+        val skeleton = buildSkeleton(
+            range = _chartRange,
+            customStart = chartCustomStartMillis,
+            customEnd = chartCustomEndMillis,
+            resetHour = resetHour,
+            resetMinute = resetMinute,
+            currentTime = currentTime,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = chartPeriodOffset
+        )
+
+        chartLabels = skeleton.labels
+        chartAxisLabels = skeleton.axisLabels
+        chartDates = skeleton.dates
+        chartMobileData = List(skeleton.starts.size) { 0f }
+        chartWifiData = List(skeleton.starts.size) { 0f }
+        chartHighlightIndex = skeleton.highlightIndex
+        chartRangeCaption = skeleton.caption
+        chartTitle = skeleton.title
+        chartSubtitle = skeleton.subtitle
+
+        chartBuckets = skeleton.labels.indices.map { i ->
+            UsageBarBucket(
+                label = skeleton.axisLabels.getOrNull(i) ?: "",
+                downloadBytes = 0L,
+                uploadBytes = 0L
+            )
+        }
+
+        val kilobyte = 1024L
+        val megabyte = 1024L * kilobyte
+        val gigabyte = 1024L * megabyte
+        val possibleCeilings = listOf(
+            100 * kilobyte, 250 * kilobyte, 500 * kilobyte,
+            1 * megabyte, 2 * megabyte, 5 * megabyte, 10 * megabyte, 25 * megabyte, 50 * megabyte,
+            100 * megabyte, 250 * megabyte, 500 * megabyte, 750 * megabyte,
+            1 * gigabyte, 2 * gigabyte, 4 * gigabyte, 8 * gigabyte, 16 * gigabyte, 32 * gigabyte
+        )
+        val rawCeiling = appUsage.totalUsage.coerceAtLeast(100 * kilobyte)
+        val chartCeilingBytes = possibleCeilings.firstOrNull { it >= rawCeiling }?.toDouble()
+            ?: (rawCeiling * 1.2)
+        val maxLabel = SizeFormatter.format(chartCeilingBytes.toLong())
+        chartMaxLabel = maxLabel
+        chartYAxisLabels = listOf(
+            maxLabel,
+            SizeFormatter.format((chartCeilingBytes * 0.75).toLong()),
+            SizeFormatter.format((chartCeilingBytes * 0.50).toLong()),
+            SizeFormatter.format((chartCeilingBytes * 0.25).toLong()),
+            "0 B"
+        )
+    }
+
+    private data class AppChartSkeleton(
+        val starts: List<Long>,
+        val unit: BucketUnit,
+        val windowStart: Long,
+        val windowEnd: Long,
+        val dates: List<Calendar>,
+        val labels: List<String>,
+        val axisLabels: List<String>,
+        val highlightIndex: Int,
+        val title: String,
+        val subtitle: String,
+        val caption: String,
+        val customRangeEndMillis: Long?
+    )
+
+    private fun buildSkeleton(
         range: ChartRange,
         customStart: Long,
         customEnd: Long,
@@ -214,7 +355,7 @@ class AppDetailViewModel(
         todayStart: Long,
         monthStart: Long,
         periodOffset: Int
-    ): AppChartData {
+    ): AppChartSkeleton {
         val starts = mutableListOf<Long>()
         var unit = BucketUnit.DAILY
         var customRangeEndMillis: Long? = null
@@ -355,6 +496,117 @@ class AppDetailViewModel(
 
         if (starts.isEmpty()) starts.add(todayStart)
 
+        val dates = starts.map { Calendar.getInstance().apply { timeInMillis = it } }
+        val hourFormat = SimpleDateFormat("ha", Locale.ENGLISH)
+        val dayNumberFormat = SimpleDateFormat("d", Locale.ENGLISH)
+        val dayMonthFormat = SimpleDateFormat("d MMM", Locale.ENGLISH)
+        val monthFormat = SimpleDateFormat("MMM", Locale.ENGLISH)
+        val monthFullYearFormat = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
+        val monthNameYearFormat = SimpleDateFormat("MMM yyyy", Locale.ENGLISH)
+        val yearFormat = SimpleDateFormat("yyyy", Locale.ENGLISH)
+        val fullFormat = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
+
+        val labels = dates.map { cal ->
+            when (unit) {
+                BucketUnit.HOURLY -> hourFormat.format(cal.time).lowercase()
+                BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
+                BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
+                BucketUnit.MONTHLY -> monthFormat.format(cal.time)
+            }
+        }
+
+        val axisLabels = dates.mapIndexed { index, cal ->
+            when (unit) {
+                BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
+                BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
+                BucketUnit.MONTHLY -> monthFormat.format(cal.time)
+                BucketUnit.HOURLY ->
+                    if (index % 4 == 0) hourFormat.format(cal.time).lowercase() else ""
+            }
+        }
+
+        val currentHourIndex = if (range == ChartRange.TODAY && periodOffset == 0) {
+            Calendar.getInstance().apply { timeInMillis = currentTime }.get(Calendar.HOUR_OF_DAY)
+        } else -1
+        val highlightIndex = if (range == ChartRange.TODAY) currentHourIndex else -1
+
+        val firstDate = dates.firstOrNull()?.time ?: Calendar.getInstance().time
+        val lastDate = dates.lastOrNull()?.time ?: firstDate
+
+        val title = when (range) {
+            ChartRange.TODAY -> fullFormat.format(firstDate)
+            ChartRange.WEEK ->
+                "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+
+            ChartRange.MONTH ->
+                if (dates.size == 1) fullFormat.format(firstDate)
+                else monthFullYearFormat.format(firstDate)
+
+            ChartRange.YEAR -> yearFormat.format(firstDate)
+            ChartRange.CUSTOM -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
+        }
+
+        val subtitle = when (range) {
+            ChartRange.TODAY -> fullFormat.format(firstDate)
+            ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
+            ChartRange.MONTH -> monthNameYearFormat.format(firstDate)
+            ChartRange.YEAR -> yearFormat.format(firstDate)
+            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${fullFormat.format(customRangeEndMillis ?: lastDate)}"
+        }
+
+        val caption = when (range) {
+            ChartRange.TODAY -> fullFormat.format(firstDate)
+            ChartRange.WEEK, ChartRange.MONTH -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
+            ChartRange.YEAR -> "${monthFullYearFormat.format(firstDate)} – ${monthFullYearFormat.format(lastDate)}"
+            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${fullFormat.format(customRangeEndMillis ?: lastDate)}"
+        }
+
+        return AppChartSkeleton(
+            starts = starts,
+            unit = unit,
+            windowStart = windowStart,
+            windowEnd = windowEnd,
+            dates = dates,
+            labels = labels,
+            axisLabels = axisLabels,
+            highlightIndex = highlightIndex,
+            title = title,
+            subtitle = subtitle,
+            caption = caption,
+            customRangeEndMillis = customRangeEndMillis
+        )
+    }
+
+    private fun buildChartData(
+        manager: NetworkStatsManager,
+        range: ChartRange,
+        customStart: Long,
+        customEnd: Long,
+        resetHour: Int,
+        resetMinute: Int,
+        currentTime: Long,
+        todayStart: Long,
+        monthStart: Long,
+        periodOffset: Int
+    ): AppChartData {
+        val skeleton = buildSkeleton(
+            range = range,
+            customStart = customStart,
+            customEnd = customEnd,
+            resetHour = resetHour,
+            resetMinute = resetMinute,
+            currentTime = currentTime,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = periodOffset
+        )
+        val starts = skeleton.starts
+        val unit = skeleton.unit
+        val windowStart = skeleton.windowStart
+        val windowEnd = skeleton.windowEnd
+        val dayMillis = 24L * 60L * 60L * 1000L
+        val hourMillis = 60L * 60L * 1000L
+
         val bucketCount = starts.size
         val mobileBytes = LongArray(bucketCount)
         val wifiBytes = LongArray(bucketCount)
@@ -459,12 +711,9 @@ class AppDetailViewModel(
         // If DB had no recorded data for this app yet, fall back directly to Android NetworkStatsManager
         val totalRecorded = mobileBytes.sum() + wifiBytes.sum()
         if (totalRecorded == 0L && uids.isNotEmpty()) {
+            val windowBuckets = queryAppWindowBuckets(manager, skeleton.starts, skeleton.windowStart, skeleton.windowEnd, uids)
             for (i in 0 until bucketCount) {
-                val start = starts[i]
-                val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
-                val end = minOf(nextStart - 1, currentTime)
-                if (end <= start) continue
-                val live = queryAppLiveSplit(manager, start, end, uids)
+                val live = windowBuckets[i]
                 mobileBytes[i] = live[0] + live[1]
                 wifiBytes[i] = live[2] + live[3]
                 downBytes[i] = live[0] + live[2]
@@ -503,92 +752,80 @@ class AppDetailViewModel(
             "0 B"
         )
 
-        val dates = starts.map { Calendar.getInstance().apply { timeInMillis = it } }
-        val hourFormat = SimpleDateFormat("ha", Locale.ENGLISH)
-        val dayNumberFormat = SimpleDateFormat("d", Locale.ENGLISH)
-        val dayMonthFormat = SimpleDateFormat("d MMM", Locale.ENGLISH)
-        val monthFormat = SimpleDateFormat("MMM", Locale.ENGLISH)
-        val monthFullYearFormat = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
-        val monthNameYearFormat = SimpleDateFormat("MMM yyyy", Locale.ENGLISH)
-        val yearFormat = SimpleDateFormat("yyyy", Locale.ENGLISH)
-        val fullFormat = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
-
-        val labels = dates.map { cal ->
-            when (unit) {
-                BucketUnit.HOURLY -> hourFormat.format(cal.time).lowercase()
-                BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
-                BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
-                BucketUnit.MONTHLY -> monthFormat.format(cal.time)
-            }
-        }
-
-        val axisLabels = dates.mapIndexed { index, cal ->
-            when (unit) {
-                BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
-                BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
-                BucketUnit.MONTHLY -> monthFormat.format(cal.time)
-                BucketUnit.HOURLY ->
-                    if (index % 4 == 0) hourFormat.format(cal.time).lowercase() else ""
-            }
-        }
-
-        val currentHourIndex = if (range == ChartRange.TODAY && periodOffset == 0) {
-            Calendar.getInstance().apply { timeInMillis = currentTime }.get(Calendar.HOUR_OF_DAY)
-        } else -1
-        val highlightIndex = if (range == ChartRange.TODAY) currentHourIndex else -1
-
-        val firstDate = dates.firstOrNull()?.time ?: Calendar.getInstance().time
-        val lastDate = dates.lastOrNull()?.time ?: firstDate
-
-        val title = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
-            ChartRange.WEEK ->
-                "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
-
-            ChartRange.MONTH ->
-                if (dates.size == 1) fullFormat.format(firstDate)
-                else monthFullYearFormat.format(firstDate)
-
-            ChartRange.YEAR -> yearFormat.format(firstDate)
-            ChartRange.CUSTOM -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
-        }
-
-        val subtitle = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
-            ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
-            ChartRange.MONTH -> monthNameYearFormat.format(firstDate)
-            ChartRange.YEAR -> yearFormat.format(firstDate)
-            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${fullFormat.format(customRangeEndMillis ?: lastDate)}"
-        }
-
-        val caption = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
-            ChartRange.WEEK, ChartRange.MONTH -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
-            ChartRange.YEAR -> "${monthFullYearFormat.format(firstDate)} – ${monthFullYearFormat.format(lastDate)}"
-            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${fullFormat.format(customRangeEndMillis ?: lastDate)}"
-        }
-
         return AppChartData(
-            labels = labels,
-            axisLabels = axisLabels,
-            dates = dates,
+            labels = skeleton.labels,
+            axisLabels = skeleton.axisLabels,
+            dates = skeleton.dates,
             mobile = mobileList,
             wifi = wifiList,
             yLabels = yLabels,
             maxLabel = maxLabel,
-            highlightIndex = highlightIndex,
-            caption = caption,
-            title = title,
-            subtitle = subtitle,
-            starts = starts,
-            windowStart = windowStart,
-            windowEnd = windowEnd,
-            unit = unit,
+            highlightIndex = skeleton.highlightIndex,
+            caption = skeleton.caption,
+            title = skeleton.title,
+            subtitle = skeleton.subtitle,
+            starts = skeleton.starts,
+            windowStart = skeleton.windowStart,
+            windowEnd = skeleton.windowEnd,
+            unit = skeleton.unit,
             mobileBytes = mobileBytes,
             wifiBytes = wifiBytes,
             downBytes = downBytes,
             upBytes = upBytes
         )
+    }
+
+    /**
+     * Queries NetworkStatsManager ONCE per transport across [windowStart, windowEnd]
+     * instead of 24-31 times per bucket, cutting 48+ Binder IPC calls down to 2.
+     */
+    private fun queryAppWindowBuckets(
+        manager: NetworkStatsManager,
+        starts: List<Long>,
+        windowStart: Long,
+        windowEnd: Long,
+        uids: Set<Int>
+    ): Array<LongArray> {
+        val bucketCount = starts.size
+        // result[i] = [cellRx, cellTx, wifiRx, wifiTx] for bucket i
+        val result = Array(bucketCount) { LongArray(4) }
+        if (windowEnd <= windowStart || uids.isEmpty() || bucketCount == 0) return result
+
+        fun collectTransport(transport: Int, slotOffset: Int) {
+            for (uid in uids) {
+                var stats: NetworkStats? = null
+                try {
+                    stats = manager.queryDetailsForUid(transport, null, windowStart, windowEnd, uid)
+                    val bucket = NetworkStats.Bucket()
+                    while (stats.hasNextBucket()) {
+                        stats.getNextBucket(bucket)
+                        val bStart = bucket.startTimeStamp
+                        val bEnd = bucket.endTimeStamp
+                        if (bEnd <= windowStart || bStart >= windowEnd) continue
+
+                        // Attribute bucket bytes across overlapping chart buckets
+                        val span = (bEnd - bStart).coerceAtLeast(1L).toDouble()
+                        for (i in 0 until bucketCount) {
+                            val slotStart = starts[i]
+                            val slotEnd = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
+                            val overlap = minOf(bEnd, slotEnd) - maxOf(bStart, slotStart)
+                            if (overlap > 0L) {
+                                val ratio = if (bStart >= slotStart && bEnd <= slotEnd) 1.0 else overlap / span
+                                result[i][slotOffset] += (bucket.rxBytes * ratio).toLong()
+                                result[i][slotOffset + 1] += (bucket.txBytes * ratio).toLong()
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { stats?.close() } catch (_: Exception) {}
+                }
+            }
+        }
+
+        collectTransport(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
+        collectTransport(NetworkCapabilities.TRANSPORT_WIFI, 2)
+        return result
     }
 
     private fun queryAppLiveSplit(
@@ -685,8 +922,13 @@ class AppDetailViewModel(
     }
 
     companion object {
+        private val appUidsCache = java.util.concurrent.ConcurrentHashMap<String, Set<Int>>()
+
         fun resolveUidsForApp(context: Context, appUsage: AppUsageInfo): Set<Int> {
             val pkg = appUsage.packageName
+            val cacheKey = if (appUsage.isSystemGroup) "system_group" else pkg
+            appUidsCache[cacheKey]?.let { return it }
+
             val uids = mutableSetOf<Int>()
 
             if (pkg == "tethering" || pkg.startsWith("tethering")) {
@@ -699,15 +941,6 @@ class AppDetailViewModel(
                 pkg.removePrefix("sys_").toIntOrNull()?.let { uids.add(it) }
             }
 
-            if (appUsage.isSystemGroup) {
-                try {
-                    val known = UsageHistoryDb.get(context).knownApps()
-                    known.forEach { (uid, _) ->
-                        if (uid < 10000) uids.add(uid)
-                    }
-                } catch (_: Exception) {}
-            }
-
             try {
                 val pm = context.packageManager
                 val uid = pm.getPackageUid(pkg, 0)
@@ -716,6 +949,11 @@ class AppDetailViewModel(
 
             try {
                 val known = UsageHistoryDb.get(context).knownApps()
+                if (appUsage.isSystemGroup) {
+                    known.forEach { (uid, _) ->
+                        if (uid < 10000) uids.add(uid)
+                    }
+                }
                 known.forEach { (uid, remembered) ->
                     if (remembered.packageName == pkg) {
                         uids.add(uid)
@@ -723,6 +961,7 @@ class AppDetailViewModel(
                 }
             } catch (_: Exception) {}
 
+            appUidsCache[cacheKey] = uids
             return uids
         }
     }

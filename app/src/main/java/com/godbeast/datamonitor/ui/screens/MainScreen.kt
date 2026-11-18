@@ -104,8 +104,13 @@ fun MainScreen(
     val context = LocalContext.current
     val repository = remember { UserPreferencesRepository(context.applicationContext) }
 
-    // Update data when switching tabs
+    // Update data when switching tabs (skip on initial composition to prevent redundant job cancellations)
+    var isFirstPageComposition by remember { mutableStateOf(true) }
     LaunchedEffect(pagerState.currentPage) {
+        if (isFirstPageComposition) {
+            isFirstPageComposition = false
+            return@LaunchedEffect
+        }
         if (pagerState.currentPage == 0) {
             homeViewModel.updateTotalUsage()
         }
@@ -171,7 +176,7 @@ fun MainScreen(
                 modifier = Modifier.weight(1f),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
-                    val showGlobalTopBar = !widgetsOpen && !isDetailOpen
+                    val showGlobalTopBar = !widgetsOpen && !isDetailOpen && activeLayoutDestination == Destination.Settings
                     if (showGlobalTopBar) {
                         val containerColor by animateColorAsState(
                             targetValue = if (currentScrollBehavior.state.contentOffset < -1f) {
@@ -283,7 +288,7 @@ fun MainScreen(
                                     },
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(lastStablePadding)
+                                        .padding(bottom = lastStablePadding.calculateBottomPadding())
                                         .nestedScroll(homeScrollBehavior.nestedScrollConnection)
                                 )
                                 1 -> SettingsScreen(
@@ -421,8 +426,8 @@ fun MainScreen(
                         .padding(padding)
                         .background(MaterialTheme.colorScheme.background),
                     state = systemListState,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.Top
                 ) {
                     if (filteredSystemAppList.isEmpty()) {
                         item {
@@ -475,6 +480,9 @@ fun MainScreen(
             AppDetailScreen(
                 appUsage = appInfo,
                 onBack = { selectedAppForDetail = null },
+                initialRange = homeViewModel.chartRange,
+                initialChartType = homeViewModel.selectedChartType.value,
+                initialPeriodOffset = homeViewModel.chartPeriodOffset,
                 modifier = Modifier.fillMaxSize()
             )
         }

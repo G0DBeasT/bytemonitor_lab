@@ -9,7 +9,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -33,10 +37,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.PlatformTextStyle
@@ -175,10 +181,11 @@ fun ChartNetworkSelector(
 
 /** Bar width for a given number of buckets: fewer buckets → slightly wider bars. */
 private fun barWidthFor(count: Int): Dp = when {
-    count <= 7 -> 18.dp
-    count <= 12 -> 13.dp
-    count <= 16 -> 9.dp
-    else -> 6.dp
+    count <= 7 -> 20.dp
+    count <= 12 -> 14.dp
+    count <= 16 -> 10.dp
+    count <= 24 -> 8.dp
+    else -> 6.5.dp
 }
 
 /**
@@ -225,18 +232,17 @@ fun UsageBarChart(
         )
     }
 
-    Column(modifier = modifier.fillMaxWidth().padding(top = 6.dp)) {
+    Column(modifier = modifier.fillMaxWidth().padding(top = 2.dp)) {
         Text(
             text = maxLabel,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.ExtraBold
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            maxLines = 1
+            maxLines = 1,
+            modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
         )
-
-        Spacer(modifier = Modifier.height(4.dp))
 
         Column(
             modifier = Modifier
@@ -258,7 +264,8 @@ fun UsageBarChart(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(112.dp)
+                    .height(138.dp)
+                    .padding(horizontal = 8.dp)
             ) {
                 if (isDataEmpty) {
                     Column(
@@ -353,6 +360,7 @@ fun UsageBarChart(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp)
+                    .padding(horizontal = 8.dp)
             ) {
                 val dot = 1.dp.toPx()
                 val gap = 6.dp.toPx()
@@ -367,9 +375,13 @@ fun UsageBarChart(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
                 axisLabels.forEachIndexed { index, label ->
                     val isSelected = index == selectedIndex
                     val isCurrent = index == highlightIndex
@@ -392,6 +404,193 @@ fun UsageBarChart(
     }
 }
 
+data class UsageBarBucket(
+    val label: String,
+    val downloadBytes: Long,
+    val uploadBytes: Long,
+    val totalBytes: Long = downloadBytes + uploadBytes
+)
+
+@Composable
+fun InteractiveScrubBarChart(
+    buckets: List<UsageBarBucket>,
+    selectedIndex: Int?,
+    onSelectIndex: (Int?) -> Unit,
+    onScrubStateChanged: (Boolean) -> Unit,
+    onSwipePreviousPeriod: () -> Unit,
+    onSwipeNextPeriod: () -> Unit,
+    modifier: Modifier = Modifier,
+    downloadColor: Color = Color(0xFF00B4D8), // GlassWire Cyan
+    uploadColor: Color = Color(0xFF9EF01A)    // GlassWire Lime
+) {
+    val haptics = LocalHapticFeedback.current
+    var isScrubbing by remember { mutableStateOf(false) }
+    var overscrollAccumulator by remember { mutableFloatStateOf(0f) }
+
+    val maxBytes = remember(buckets) {
+        (buckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L)
+    }
+
+    // Smooth height reveal when period changes
+    val heightScale by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "barHeightScale"
+    )
+
+    fun resolveIndexFromX(x: Float, width: Float): Int {
+        if (buckets.isEmpty() || width <= 0f) return 0
+        val slotWidth = width / buckets.size
+        return (x / slotWidth).toInt().coerceIn(0, buckets.lastIndex)
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(170.dp)
+                .pointerInput(buckets, selectedIndex) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val downX = down.position.x
+                        val width = size.width.toFloat()
+                        val startIndex = resolveIndexFromX(downX, width)
+
+                        isScrubbing = true
+                        overscrollAccumulator = 0f
+                        onScrubStateChanged(true)
+
+                        var hasDragged = false
+                        var lastIndex = startIndex
+
+                        if (selectedIndex != startIndex) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectIndex(startIndex)
+                        }
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val currentX = change.position.x
+                            val deltaX = currentX - downX
+                            if (kotlin.math.abs(deltaX) > 4.dp.toPx()) {
+                                hasDragged = true
+                            }
+
+                            if (currentX < 0f || currentX > width) {
+                                val dragAmount = change.position.x - change.previousPosition.x
+                                overscrollAccumulator += dragAmount
+                                if (overscrollAccumulator > 140f) {
+                                    overscrollAccumulator = 0f
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onSwipePreviousPeriod()
+                                } else if (overscrollAccumulator < -140f) {
+                                    overscrollAccumulator = 0f
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onSwipeNextPeriod()
+                                }
+                            } else {
+                                val currentIndex = resolveIndexFromX(currentX, width)
+                                if (currentIndex != lastIndex) {
+                                    lastIndex = currentIndex
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectIndex(currentIndex)
+                                }
+                            }
+                            change.consume()
+                        }
+
+                        // Tap on already-selected bar without dragging toggles it off
+                        if (!hasDragged && selectedIndex == startIndex && lastIndex == startIndex) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectIndex(null)
+                        }
+
+                        isScrubbing = false
+                        overscrollAccumulator = 0f
+                        onScrubStateChanged(false)
+                    }
+                }
+        ) {
+            if (buckets.isEmpty()) return@Canvas
+            val slotWidth = size.width / buckets.size
+            val barWidth = (slotWidth * 0.42f).coerceIn(6.dp.toPx(), 16.dp.toPx())
+            val maxBarHeight = size.height - 12.dp.toPx()
+            val baselineY = size.height - 6.dp.toPx()
+
+            buckets.forEachIndexed { index, bucket ->
+                val centerX = slotWidth * index + slotWidth / 2f
+                val isFocused = selectedIndex == null || selectedIndex == index
+                val alphaMultiplier = if (isFocused) 1f else 0.28f
+
+                if (bucket.totalBytes <= 0L) {
+                    // Baseline dot for zero-traffic days/hours (GlassWire style)
+                    drawCircle(
+                        color = Color.Gray.copy(alpha = 0.45f * alphaMultiplier),
+                        radius = barWidth / 2.4f,
+                        center = Offset(centerX, baselineY)
+                    )
+                } else {
+                    val totalHeight = ((bucket.totalBytes.toFloat() / maxBytes.toFloat()) * maxBarHeight * heightScale)
+                        .coerceAtLeast(barWidth)
+                    val uploadRatio = if (bucket.totalBytes > 0) bucket.uploadBytes.toFloat() / bucket.totalBytes.toFloat() else 0f
+                    val uploadHeight = totalHeight * uploadRatio
+                    val downloadHeight = totalHeight - uploadHeight
+
+                    val topY = baselineY - totalHeight
+                    val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+
+                    // Full pill background (Download Cyan)
+                    drawRoundRect(
+                        color = downloadColor.copy(alpha = alphaMultiplier),
+                        topLeft = Offset(centerX - barWidth / 2f, topY),
+                        size = Size(barWidth, totalHeight),
+                        cornerRadius = corner
+                    )
+
+                    // Bottom stacked segment (Upload Lime)
+                    if (uploadHeight > 1.dp.toPx()) {
+                        drawRoundRect(
+                            color = uploadColor.copy(alpha = alphaMultiplier),
+                            topLeft = Offset(centerX - barWidth / 2f, baselineY - uploadHeight),
+                            size = Size(barWidth, uploadHeight),
+                            cornerRadius = corner
+                        )
+                    }
+                }
+            }
+        }
+
+        // X-Axis Labels directly aligned under bucket slots
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+        ) {
+            buckets.forEachIndexed { index, bucket ->
+                val active = selectedIndex == null || selectedIndex == index
+                Text(
+                    text = bucket.label,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.5.sp,
+                        letterSpacing = 0.sp
+                    ),
+                    fontWeight = if (selectedIndex == index) FontWeight.Black else FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.8f else 0.3f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
 /**
  * Compact semicircular gauge showing download (light) and upload (dark) shares.
  * Inside the arc the numeric value is centred in the semicircle with its unit
@@ -403,8 +602,8 @@ fun UsageSemiGauge(
     downFraction: Float,
     totalValue: String,
     totalUnit: String,
-    width: Dp = 68.dp,
-    height: Dp = 38.dp,
+    width: Dp = 86.dp,
+    height: Dp = 48.dp,
     animationEpoch: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -437,7 +636,11 @@ fun UsageSemiGauge(
     // block sits at the bottom of that inner half-disc: value with the unit
     // directly below it, just above the base line and fully inside the arc.
     val compact = width <= 60.dp
-    val strokeDp = if (compact) 5.dp else 6.dp
+    val strokeDp = when {
+        compact -> 5.dp
+        width >= 80.dp -> 7.dp
+        else -> 6.dp
+    }
     val centerY = width / 2f
     val innerRadius = (width - strokeDp * 2f) / 2f
     // The value + unit block hangs just above the arc's base line (the circle's
@@ -446,7 +649,11 @@ fun UsageSemiGauge(
     val bottomInset = 0.5.dp
     val gapDp = 1.dp
     val safetyDp = 1.5.dp
-    val unitSize = if (compact) 6.sp else 7.sp
+    val unitSize = when {
+        compact -> 6.sp
+        width >= 80.dp -> 8.5.sp
+        else -> 7.sp
+    }
 
     // Pick the largest font size whose measured width still fits the circle's
     // chord at the top of the value line, so long values (e.g. 1023.99) never
@@ -454,8 +661,16 @@ fun UsageSemiGauge(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val (valueSize, maxValueWidth) = remember(totalValue, width, compact, unitSize, density) {
-        val maxSize = if (compact) 11f else 12f
-        val minSize = if (compact) 7f else 8f
+        val maxSize = when {
+            compact -> 11f
+            width >= 80.dp -> 16f
+            else -> 12f
+        }
+        val minSize = when {
+            compact -> 7f
+            width >= 80.dp -> 9f
+            else -> 8f
+        }
         with(density) {
             val unitDp = unitSize.toDp()
             // The whole block must stay between the arc's inner top edge and

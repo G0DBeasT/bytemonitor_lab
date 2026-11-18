@@ -29,6 +29,12 @@ data class AppUsageResult(
 
 object AppUsageResolver {
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val resolvedUidCache = ConcurrentHashMap<Int, ResolvedInfo>()
+
+    fun clearCache() {
+        iconCache.clear()
+        resolvedUidCache.clear()
+    }
 
     private data class ResolvedInfo(
         val packageName: String,
@@ -43,6 +49,18 @@ object AppUsageResolver {
     }
 
     private fun resolveUidToInfo(
+        context: Context,
+        uid: Int,
+        packageManager: PackageManager,
+        systemIcon: ImageBitmap?
+    ): ResolvedInfo {
+        resolvedUidCache[uid]?.let { return it }
+        val info = resolveUidToInfoInternal(context, uid, packageManager, systemIcon)
+        resolvedUidCache[uid] = info
+        return info
+    }
+
+    private fun resolveUidToInfoInternal(
         context: Context,
         uid: Int,
         packageManager: PackageManager,

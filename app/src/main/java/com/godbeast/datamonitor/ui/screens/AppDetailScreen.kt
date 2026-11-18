@@ -1,16 +1,22 @@
 package com.godbeast.datamonitor.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +37,8 @@ import com.godbeast.datamonitor.ui.components.AppIcons
 import com.godbeast.datamonitor.ui.components.ChartNetworkSelector
 import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartRangeSelector
-import com.godbeast.datamonitor.ui.components.UsageBarChart
+import com.godbeast.datamonitor.ui.components.ChartType
+import com.godbeast.datamonitor.ui.components.InteractiveScrubBarChart
 import com.godbeast.datamonitor.ui.components.UsageSemiGauge
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.viewmodels.AppDetailViewModel
@@ -43,17 +50,26 @@ import com.godbeast.datamonitor.utils.SizeFormatter
 fun AppDetailScreen(
     appUsage: AppUsageInfo,
     onBack: () -> Unit,
+    initialRange: ChartRange = ChartRange.TODAY,
+    initialChartType: ChartType = ChartType.COMBINED,
+    initialPeriodOffset: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
     val viewModel: AppDetailViewModel = viewModel(
-        key = "AppDetail_${appUsage.packageName}",
+        key = "AppDetail_${appUsage.packageName}_${initialRange}_${initialPeriodOffset}_${initialChartType}",
         factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                return AppDetailViewModel(context.applicationContext, appUsage) as T
+                return AppDetailViewModel(
+                    applicationContext = context.applicationContext,
+                    appUsage = appUsage,
+                    initialRange = initialRange,
+                    initialChartType = initialChartType,
+                    initialPeriodOffset = initialPeriodOffset
+                ) as T
             }
         }
     )
@@ -174,121 +190,113 @@ fun AppDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp + navBarsBottom),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp + navBarsBottom),
+            verticalArrangement = Arrangement.Top
         ) {
-            /* ---- chart card: period + network filters, navigation, thin bars ---- */
+            /* ---- unified compact top header + month navigation + unboxed edge-to-edge chart ---- */
             item {
                 StaggeredEntrance(index = 0) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ChartRangeSelector(
-                                    selected = viewModel.chartRange,
-                                    onSelect = { range ->
-                                        if (range == ChartRange.CUSTOM) {
-                                            showCustomRangeDialog = true
-                                        } else {
-                                            viewModel.setChartRange(range)
-                                        }
-                                    },
-                                    isDailyEnabled = viewModel.isDailyEnabled()
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                ChartNetworkSelector(
-                                    selected = selectedChartType,
-                                    onSelect = { type -> viewModel.updateChartType(type) }
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(
-                                    onClick = { viewModel.shiftChartPeriod(-1) },
-                                    enabled = viewModel.canGoBack(),
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronLeft,
-                                        contentDescription = stringResource(R.string.cd_chart_previous),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = viewModel.chartTitle,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (viewModel.chartSubtitle.isNotBlank()) {
-                                        Text(
-                                            text = viewModel.chartSubtitle,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                        // 1. Unified Compact Header: [Period Chip] --- [Network Chip]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            ChartRangeSelector(
+                                selected = viewModel.chartRange,
+                                onSelect = { range ->
+                                    if (range == ChartRange.CUSTOM) {
+                                        showCustomRangeDialog = true
+                                    } else {
+                                        viewModel.setChartRange(range)
                                     }
-                                }
+                                },
+                                isDailyEnabled = viewModel.isDailyEnabled()
+                            )
 
-                                IconButton(
-                                    onClick = { viewModel.shiftChartPeriod(1) },
-                                    enabled = viewModel.canGoForward(),
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = stringResource(R.string.cd_chart_next),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            UsageBarChart(
-                                axisLabels = viewModel.chartAxisLabels,
-                                maxLabel = viewModel.chartMaxLabel,
-                                mobileData = viewModel.chartMobileData,
-                                wifiData = viewModel.chartWifiData,
-                                selectedType = selectedChartType,
-                                highlightIndex = viewModel.chartHighlightIndex,
-                                selectedIndex = viewModel.chartSelectedIndex,
-                                animationEpoch = viewModel.chartAnimationEpoch,
-                                onBarClick = { index, _ -> viewModel.selectChartBucket(index) },
-                                onSwipe = { delta -> viewModel.shiftChartPeriod(delta) }
+                            ChartNetworkSelector(
+                                selected = selectedChartType,
+                                onSelect = { type -> viewModel.updateChartType(type) }
                             )
                         }
+
+                        // 2. Compact Month / Cycle Selector Row with reduced vertical padding
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            IconButton(
+                                onClick = { viewModel.shiftChartPeriod(-1) },
+                                enabled = viewModel.canGoBack(),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = stringResource(R.string.cd_chart_previous),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = viewModel.chartTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (viewModel.chartSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = viewModel.chartSubtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { viewModel.shiftChartPeriod(1) },
+                                enabled = viewModel.canGoForward(),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = stringResource(R.string.cd_chart_next),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        // 3. Edge-to-Edge Graph Canvas Slot (Zero Card Wrapper, Full Bleed Interactive Dual-Tone Chart)
+                        InteractiveScrubBarChart(
+                            buckets = viewModel.chartBuckets,
+                            selectedIndex = if (viewModel.chartSelectedIndex >= 0) viewModel.chartSelectedIndex else null,
+                            onSelectIndex = { idx -> viewModel.selectChartBucket(idx ?: -1) },
+                            onScrubStateChanged = { /* active scrub state */ },
+                            onSwipePreviousPeriod = { viewModel.shiftChartPeriod(-1) },
+                            onSwipeNextPeriod = { viewModel.shiftChartPeriod(1) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp)
+                        )
+
+                        // Subtle M3 Edge-to-Edge Divider below Graph
+                        HorizontalDivider(
+                            modifier = Modifier.fillMaxWidth(),
+                            thickness = 0.75.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        )
                     }
                 }
             }
 
-            /* ---- summary row, all five cells side by side:
-               download · upload · semi gauge · mobile · wi-fi ---- */
+            /* ---- expanded summary row: download · upload · central semi gauge · mobile · wi-fi ---- */
             item {
                 val total = viewModel.periodTotalBytes
                 val downFraction = if (total > 0) viewModel.periodDownBytes.toFloat() / total else 0f
@@ -298,55 +306,132 @@ fun AppDetailScreen(
                 val totalUnit = totalParts.getOrNull(1) ?: "B"
 
                 StaggeredEntrance(index = 1) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val compact = maxWidth < 340.dp
-                        Row(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val compact = maxWidth < 340.dp
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                HomeStatCell(
+                                    icon = AppIcons.Download,
+                                    label = stringResource(R.string.label_download),
+                                    value = SizeFormatter.format(viewModel.periodDownBytes),
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                    compact = compact,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HomeStatCell(
+                                    icon = AppIcons.Upload,
+                                    label = stringResource(R.string.label_upload),
+                                    value = SizeFormatter.format(viewModel.periodUpBytes),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    compact = compact,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                UsageSemiGauge(
+                                    downFraction = downFraction,
+                                    totalValue = totalValue,
+                                    totalUnit = totalUnit,
+                                    width = if (compact) 72.dp else 86.dp,
+                                    height = if (compact) 40.dp else 48.dp,
+                                    animationEpoch = viewModel.chartAnimationEpoch
+                                )
+                                HomeStatCell(
+                                    icon = AppIcons.Mobile,
+                                    label = stringResource(R.string.label_mobile),
+                                    value = SizeFormatter.format(viewModel.periodMobileBytes),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    compact = compact,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HomeStatCell(
+                                    icon = AppIcons.Wifi,
+                                    label = stringResource(R.string.label_wifi),
+                                    value = SizeFormatter.format(viewModel.periodWifiBytes),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    compact = compact,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.fillMaxWidth(),
+                            thickness = 0.75.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        )
+                    }
+                }
+            }
+
+            /* ---- app details & system settings action ---- */
+            val isStandardApp = appUsage.packageName.isNotBlank() &&
+                    !appUsage.packageName.startsWith("sys_") &&
+                    appUsage.packageName != "tethering" &&
+                    appUsage.packageName != "removed_apps"
+
+            if (isStandardApp) {
+                item {
+                    StaggeredEntrance(index = 2) {
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
                         ) {
-                            HomeStatCell(
-                                icon = AppIcons.Download,
-                                label = stringResource(R.string.label_download),
-                                value = SizeFormatter.format(viewModel.periodDownBytes),
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                compact = compact,
-                                modifier = Modifier.weight(1f)
-                            )
-                            HomeStatCell(
-                                icon = AppIcons.Upload,
-                                label = stringResource(R.string.label_upload),
-                                value = SizeFormatter.format(viewModel.periodUpBytes),
-                                tint = MaterialTheme.colorScheme.primary,
-                                compact = compact,
-                                modifier = Modifier.weight(1f)
-                            )
-                            UsageSemiGauge(
-                                downFraction = downFraction,
-                                totalValue = totalValue,
-                                totalUnit = totalUnit,
-                                width = if (compact) 60.dp else 68.dp,
-                                height = if (compact) 34.dp else 38.dp,
-                                animationEpoch = viewModel.chartAnimationEpoch
-                            )
-                            HomeStatCell(
-                                icon = AppIcons.Mobile,
-                                label = stringResource(R.string.label_mobile),
-                                value = SizeFormatter.format(viewModel.periodMobileBytes),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                compact = compact,
-                                modifier = Modifier.weight(1f)
-                            )
-                            HomeStatCell(
-                                icon = AppIcons.Wifi,
-                                label = stringResource(R.string.label_wifi),
-                                value = SizeFormatter.format(viewModel.periodWifiBytes),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                compact = compact,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        try {
+                                            val intent = Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", appUsage.packageName, null)
+                                            ).apply {
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                            }
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {}
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "System App Settings",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Manage data permissions & background usage",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
