@@ -307,12 +307,14 @@ fun MainScreen(
                     // Fullscreen Widgets Page
                     androidx.compose.animation.AnimatedVisibility(
                         visible = widgetsOpen,
-                        enter = fadeIn(animationSpec = tween(350)) +
-                                scaleIn(initialScale = 0.95f, animationSpec = tween(350)) +
-                                slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(350, easing = EaseOutCubic)),
-                        exit = fadeOut(animationSpec = tween(300)) +
-                               scaleOut(targetScale = 0.95f, animationSpec = tween(300)) +
-                               slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(300, easing = EaseOutCubic))
+                        enter = slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = tween(350, easing = EaseOutCubic)
+                        ) + fadeIn(animationSpec = tween(250)),
+                        exit = slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = tween(300, easing = EaseOutCubic)
+                        ) + fadeOut(animationSpec = tween(200))
                     ) {
                         BackHandler {
                             widgetsOpen = false

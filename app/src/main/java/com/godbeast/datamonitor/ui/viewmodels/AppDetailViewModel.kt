@@ -29,6 +29,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.godbeast.datamonitor.R
+
+private val CHART_MAX_BACK = mapOf(
+    ChartRange.TODAY to 1826,
+    ChartRange.WEEK to 260,
+    ChartRange.MONTH to 60,
+    ChartRange.YEAR to 5,
+    ChartRange.CUSTOM to 0
+)
 
 /**
  * ViewModel managing data usage graphs, range navigation, and summary statistics
@@ -144,11 +153,7 @@ class AppDetailViewModel(
         loadData()
     }
 
-    fun canGoBack(): Boolean {
-        val data = currentChartData ?: return false
-        val fiveYearsAgoMillis = System.currentTimeMillis() - 5L * 365L * 24L * 60L * 60L * 1000L
-        return data.windowStart > fiveYearsAgoMillis
-    }
+    fun canGoBack(): Boolean = -chartPeriodOffset < (CHART_MAX_BACK[chartRange] ?: 60)
 
     fun canGoForward(): Boolean = chartPeriodOffset < 0
 
@@ -496,53 +501,92 @@ class AppDetailViewModel(
 
         if (starts.isEmpty()) starts.add(todayStart)
 
-        val dates = starts.map { Calendar.getInstance().apply { timeInMillis = it } }
-        val hourFormat = SimpleDateFormat("ha", Locale.ENGLISH)
-        val dayNumberFormat = SimpleDateFormat("d", Locale.ENGLISH)
-        val dayMonthFormat = SimpleDateFormat("d MMM", Locale.ENGLISH)
-        val monthFormat = SimpleDateFormat("MMM", Locale.ENGLISH)
-        val monthFullYearFormat = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
-        val monthNameYearFormat = SimpleDateFormat("MMM yyyy", Locale.ENGLISH)
-        val yearFormat = SimpleDateFormat("yyyy", Locale.ENGLISH)
-        val fullFormat = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
+        val locale = Locale.ENGLISH
+        val hourFormat = SimpleDateFormat("h a", locale)
+        val weekdayFormat = SimpleDateFormat("EEE", locale)
+        val dayNumberFormat = SimpleDateFormat("d", locale)
+        val dayMonthFormat = SimpleDateFormat("d MMM", locale)
+        val monthFormat = SimpleDateFormat("MMM", locale)
+        val monthNameFormat = SimpleDateFormat("MMMM", locale)
+        val monthFullYearFormat = SimpleDateFormat("MMM yyyy", locale)
+        val monthNameYearFormat = SimpleDateFormat("MMMM yyyy", locale)
+        val fullFormat = SimpleDateFormat("d MMM yyyy", locale)
+        val yearFormat = SimpleDateFormat("yyyy", locale)
+        val todayLabel = applicationContext.getString(R.string.label_today)
 
-        val labels = dates.map { cal ->
-            when (unit) {
-                BucketUnit.HOURLY -> hourFormat.format(cal.time).lowercase()
-                BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
-                BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
-                BucketUnit.MONTHLY -> monthFormat.format(cal.time)
+        val dates = starts.map { millis ->
+            Calendar.getInstance().apply { timeInMillis = millis }
+        }
+
+        val labels = dates.mapIndexed { index, cal ->
+            when (range) {
+                ChartRange.TODAY ->
+                    hourFormat.format(cal.time)
+                        .replace(" ", "")
+                        .removeSuffix("M")
+                        .lowercase(locale)
+                ChartRange.WEEK -> if (index == dates.lastIndex && periodOffset == 0) todayLabel
+                else weekdayFormat.format(cal.time)
+                ChartRange.MONTH -> if (index == 0) monthFormat.format(cal.time)
+                else dayNumberFormat.format(cal.time)
+
+                ChartRange.YEAR -> monthFormat.format(cal.time)
+
+                ChartRange.CUSTOM -> when (unit) {
+                    BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
+                    BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
+                    BucketUnit.MONTHLY -> monthFormat.format(cal.time)
+
+                    BucketUnit.HOURLY ->
+                        hourFormat.format(cal.time)
+                            .replace(" ", "")
+                            .removeSuffix("M")
+                            .lowercase(locale)
+                }
             }
         }
 
-        val axisLabels = dates.mapIndexed { index, cal ->
-            when (unit) {
-                BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
-                BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
-                BucketUnit.MONTHLY -> monthFormat.format(cal.time)
-                BucketUnit.HOURLY ->
-                    if (index % 4 == 0) hourFormat.format(cal.time).lowercase() else ""
+        val highlightIndex = when {
+            range == ChartRange.TODAY && periodOffset == 0 -> {
+                (((currentTime - todayStart) / hourMillis).toInt()).coerceIn(0, dates.lastIndex)
             }
+
+            periodOffset != 0 -> -1
+            range == ChartRange.CUSTOM && dates.last().timeInMillis < todayStart -> -1
+            else -> dates.lastIndex
         }
 
-        val currentHourIndex = if (range == ChartRange.TODAY && periodOffset == 0) {
-            Calendar.getInstance().apply { timeInMillis = currentTime }.get(Calendar.HOUR_OF_DAY)
-        } else -1
-        val highlightIndex = if (range == ChartRange.TODAY) currentHourIndex else -1
+        val bucketCount = starts.size
+        val step = when {
+            bucketCount <= 14 -> 1
+            range == ChartRange.TODAY -> 4
+            bucketCount <= 18 -> 2
+            bucketCount <= 26 -> 4
+            bucketCount <= 32 -> 5
+            else -> 8
+        }
+        val axisLabels = labels.mapIndexed { index, label ->
+            val pinned = bucketCount <= 12 && index == highlightIndex
+            if (index % step == 0 || pinned) label else ""
+        }
 
-        val firstDate = dates.firstOrNull()?.time ?: Calendar.getInstance().time
-        val lastDate = dates.lastOrNull()?.time ?: firstDate
-
+        val firstDate = dates.first().time
+        val lastDate = dates.last().time
         val title = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
-            ChartRange.WEEK ->
-                "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+            ChartRange.TODAY ->
+                if (periodOffset == 0) todayLabel else dayMonthFormat.format(firstDate)
+
+            ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
 
             ChartRange.MONTH ->
-                if (dates.size == 1) fullFormat.format(firstDate)
-                else monthFullYearFormat.format(firstDate)
+                if (dates.first().get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)) {
+                    monthNameFormat.format(firstDate)
+                } else {
+                    monthNameYearFormat.format(firstDate)
+                }
 
             ChartRange.YEAR -> yearFormat.format(firstDate)
+
             ChartRange.CUSTOM -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
         }
 
@@ -550,15 +594,29 @@ class AppDetailViewModel(
             ChartRange.TODAY -> fullFormat.format(firstDate)
             ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
             ChartRange.MONTH -> monthNameYearFormat.format(firstDate)
-            ChartRange.YEAR -> yearFormat.format(firstDate)
-            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${fullFormat.format(customRangeEndMillis ?: lastDate)}"
+            ChartRange.YEAR -> if (dates.size < 12) {
+                "${monthFormat.format(firstDate)} – ${monthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+            } else {
+                yearFormat.format(firstDate)
+            }
+
+            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${
+                fullFormat.format(customRangeEndMillis ?: lastDate)
+            }"
         }
 
         val caption = when (range) {
             ChartRange.TODAY -> fullFormat.format(firstDate)
             ChartRange.WEEK, ChartRange.MONTH -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
-            ChartRange.YEAR -> "${monthFullYearFormat.format(firstDate)} – ${monthFullYearFormat.format(lastDate)}"
-            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${fullFormat.format(customRangeEndMillis ?: lastDate)}"
+            ChartRange.YEAR -> if (dates.size < 12) {
+                "${monthFormat.format(firstDate)} – ${monthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+            } else {
+                "${monthFullYearFormat.format(firstDate)} – ${monthFullYearFormat.format(lastDate)}"
+            }
+
+            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${
+                fullFormat.format(customRangeEndMillis ?: lastDate)
+            }"
         }
 
         return AppChartSkeleton(
@@ -660,6 +718,23 @@ class AppDetailViewModel(
                 acc[2] += row.wifiRx
                 acc[3] += row.wifiTx
             }
+            // For any days in the range that weren't in tier_day, read from tier_hour!
+            for (d in startDay..endDay) {
+                if (!dayMap.containsKey(d)) {
+                    val hourRows = db.readAppHoursForUids(d, uids)
+                    if (hourRows.isNotEmpty()) {
+                        val acc = dayMap.getOrPut(d) { LongArray(4) }
+                        hourRows.forEach { row ->
+                            for (v in HourBlob.decode(row.hours).values) {
+                                acc[0] += v[0]
+                                acc[1] += v[1]
+                                acc[2] += v[2]
+                                acc[3] += v[3]
+                            }
+                        }
+                    }
+                }
+            }
             val todayEpoch = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute).toEpochDay()
             for (i in 0 until bucketCount) {
                 val bDay = UsageArchive.usageDayOf(starts[i], resetHour, resetMinute).toEpochDay()
@@ -708,16 +783,15 @@ class AppDetailViewModel(
             }
         }
 
-        // If DB had no recorded data for this app yet, fall back directly to Android NetworkStatsManager
-        val totalRecorded = mobileBytes.sum() + wifiBytes.sum()
-        if (totalRecorded == 0L && uids.isNotEmpty()) {
+        // Query OS stats directly for the window to fill in any gaps (authoritative OS data)
+        if (uids.isNotEmpty() && (!appUsage.isSystemGroup || mobileBytes.sum() + wifiBytes.sum() == 0L)) {
             val windowBuckets = queryAppWindowBuckets(manager, skeleton.starts, skeleton.windowStart, skeleton.windowEnd, uids)
             for (i in 0 until bucketCount) {
                 val live = windowBuckets[i]
-                mobileBytes[i] = live[0] + live[1]
-                wifiBytes[i] = live[2] + live[3]
-                downBytes[i] = live[0] + live[2]
-                upBytes[i] = live[1] + live[3]
+                mobileBytes[i] = maxOf(mobileBytes[i], live[0] + live[1])
+                wifiBytes[i] = maxOf(wifiBytes[i], live[2] + live[3])
+                downBytes[i] = maxOf(downBytes[i], live[0] + live[2])
+                upBytes[i] = maxOf(upBytes[i], live[1] + live[3])
             }
         }
 
@@ -931,10 +1005,20 @@ class AppDetailViewModel(
 
             val uids = mutableSetOf<Int>()
 
-            if (pkg == "tethering" || pkg.startsWith("tethering")) {
+            when (pkg) {
+                "tethering" -> uids.add(NetworkStats.Bucket.UID_TETHERING)
+                "removed_apps" -> uids.add(NetworkStats.Bucket.UID_REMOVED)
+                "root_0" -> uids.add(0)
+                "android.system" -> uids.add(1000)
+                "android.dns" -> { uids.add(1051); uids.add(1052) }
+                "android.mdns" -> uids.add(1020)
+                "android.media" -> uids.add(1013)
+                "android.ota" -> { uids.add(1061); uids.add(2904) }
+            }
+            if (pkg.startsWith("tethering")) {
                 uids.add(NetworkStats.Bucket.UID_TETHERING)
             }
-            if (pkg == "removed_apps" || pkg.startsWith("removed")) {
+            if (pkg.startsWith("removed")) {
                 uids.add(NetworkStats.Bucket.UID_REMOVED)
             }
             if (pkg.startsWith("sys_")) {
