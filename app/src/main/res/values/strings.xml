@@ -67,7 +67,7 @@
     <string name="label_system_apps">System apps</string>
     <string name="title_system_data_usage">System data usage</string>
     <string name="label_system_processes">System processes</string>
-    <string name="label_tethering">Tethering &amp; Hotspot</string>
+    <string name="label_tethering">Tethering</string>
     <string name="label_removed_apps">Removed</string>
     <string name="label_root">Root</string>
     <string name="label_android_system">Android System</string>

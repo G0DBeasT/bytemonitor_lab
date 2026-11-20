@@ -3,7 +3,6 @@ package com.godbeast.datamonitor.ui.components
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -37,40 +36,47 @@ fun AppUsageSkeletonShimmer(rowCount: Int = 6, modifier: Modifier = Modifier) {
     )
 
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = modifier.fillMaxWidth()
     ) {
         repeat(rowCount) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(brush)
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.35f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .fillMaxWidth(0.40f)
+                            .height(13.dp)
+                            .clip(RoundedCornerShape(6.dp))
                             .background(brush)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(7.dp))
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.85f)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .fillMaxWidth(0.75f)
+                            .height(3.5.dp)
+                            .clip(RoundedCornerShape(50))
                             .background(brush)
                     )
                 }
+                Spacer(modifier = Modifier.width(14.dp))
+                Box(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .height(13.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(brush)
+                )
             }
         }
     }

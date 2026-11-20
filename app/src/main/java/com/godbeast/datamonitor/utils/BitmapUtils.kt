@@ -3,6 +3,8 @@ package com.godbeast.datamonitor.utils
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
 import java.io.InputStream
@@ -123,4 +125,27 @@ object BitmapUtils {
  */
 fun Drawable.toDownsampledBitmap(width: Int = 96, height: Int = 96): Bitmap {
     return toBitmap(width = width, height = height)
+}
+
+/**
+ * Renders an app launcher Drawable into a full-bleed square Bitmap so Compose can
+ * apply a consistent rounded-square clip across all OEMs/launchers.
+ */
+fun Drawable.toSquareAppIconBitmap(size: Int = 96): Bitmap {
+    if (this is AdaptiveIconDrawable) {
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // Adaptive icons have a 108dp canvas with a 72dp visible viewport (18dp inset per side = 25% of visible size).
+        val inset = (size * 0.25f).toInt()
+        background?.let { bg ->
+            bg.setBounds(-inset, -inset, size + inset, size + inset)
+            bg.draw(canvas)
+        }
+        foreground?.let { fg ->
+            fg.setBounds(-inset, -inset, size + inset, size + inset)
+            fg.draw(canvas)
+        }
+        return bitmap
+    }
+    return toBitmap(width = size, height = size)
 }

@@ -5,7 +5,14 @@ package com.godbeast.datamonitor.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -29,16 +36,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -58,7 +69,12 @@ import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.premiumSpring
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 object AppIcons {
@@ -420,159 +436,373 @@ fun InteractiveScrubBarChart(
     onSwipePreviousPeriod: () -> Unit,
     onSwipeNextPeriod: () -> Unit,
     modifier: Modifier = Modifier,
+    prevBuckets: List<UsageBarBucket> = emptyList(),
+    nextBuckets: List<UsageBarBucket> = emptyList(),
+    canGoBack: Boolean = true,
+    canGoForward: Boolean = false,
+    isLoading: Boolean = false,
+    animationEpoch: Int = 0,
+    maxLabel: String = "",
     downloadColor: Color = Color(0xFF00B4D8), // GlassWire Cyan
     uploadColor: Color = Color(0xFF9EF01A)    // GlassWire Lime
 ) {
     val haptics = LocalHapticFeedback.current
-    var isScrubbing by remember { mutableStateOf(false) }
-    var overscrollAccumulator by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
 
-    val maxBytes = remember(buckets) {
-        (buckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L)
+    // 1:1 horizontal pan offset in pixels (+right = previous/older period, -left = next/newer period)
+    val panOffsetPx = remember { Animatable(0f) }
+    var isPanning by remember { mutableStateOf(false) }
+
+    // Keep latest callbacks/flags accessible inside pointerInput without restarting mid-gesture
+    val latestBuckets by rememberUpdatedState(buckets)
+    val latestSelectedIndex by rememberUpdatedState(selectedIndex)
+    val latestCanGoBack by rememberUpdatedState(canGoBack)
+    val latestCanGoForward by rememberUpdatedState(canGoForward)
+    val latestOnSelectIndex by rememberUpdatedState(onSelectIndex)
+    val latestOnScrubChanged by rememberUpdatedState(onScrubStateChanged)
+    val latestOnPrev by rememberUpdatedState(onSwipePreviousPeriod)
+    val latestOnNext by rememberUpdatedState(onSwipeNextPeriod)
+
+    // 1. Staggered incoming wave animation (0f -> 1f) whenever animationEpoch changes
+    //    or when real non-zero data arrives after a loading skeleton.
+    val hasRealData = remember(buckets) { buckets.any { it.totalBytes > 0L } }
+    val entranceProgress = remember { Animatable(0f) }
+    LaunchedEffect(animationEpoch, hasRealData) {
+        if (hasRealData) {
+            entranceProgress.snapTo(0f)
+            entranceProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
+            )
+        } else {
+            entranceProgress.snapTo(0f)
+        }
     }
 
-    // Smooth height reveal when period changes
-    val heightScale by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-        label = "barHeightScale"
+    // 2. Smooth shimmer wave while loading (when buckets are still empty/zero)
+    val showLoadingWave = isLoading && !hasRealData
+    val infiniteTransition = rememberInfiniteTransition(label = "chartLoadingWave")
+    val loadingPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "loadingPhase"
     )
 
-    fun resolveIndexFromX(x: Float, width: Float): Int {
-        if (buckets.isEmpty() || width <= 0f) return 0
-        val slotWidth = width / buckets.size
-        return (x / slotWidth).toInt().coerceIn(0, buckets.lastIndex)
+    val currentMaxBytes = remember(buckets) {
+        (buckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L)
+    }
+    val prevMaxBytes = remember(prevBuckets) {
+        (prevBuckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L)
+    }
+    val nextMaxBytes = remember(nextBuckets) {
+        (nextBuckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L)
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(170.dp)
-                .pointerInput(buckets, selectedIndex) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val downX = down.position.x
-                        val width = size.width.toFloat()
-                        val startIndex = resolveIndexFromX(downX, width)
+    val baselineDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+    val labelBaseColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-                        isScrubbing = true
-                        overscrollAccumulator = 0f
-                        onScrubStateChanged(true)
+    fun resolveIndexFromX(x: Float, width: Float, count: Int): Int {
+        if (count <= 0 || width <= 0f) return 0
+        val slotWidth = width / count
+        return (x / slotWidth).toInt().coerceIn(0, count - 1)
+    }
 
-                        var hasDragged = false
-                        var lastIndex = startIndex
+    // Shared helper to draw a single period pane of bars at horizontal translation `paneOffsetX`
+    fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPane(
+        paneBuckets: List<UsageBarBucket>,
+        paneMaxBytes: Long,
+        paneOffsetX: Float,
+        paneSelectedIndex: Int?,
+        applyEntrance: Boolean,
+        applyLoadingWave: Boolean
+    ) {
+        if (paneBuckets.isEmpty()) return
+        val count = paneBuckets.size
+        val slotWidth = size.width / count
+        val barWidth = (slotWidth * 0.42f).coerceIn(5.5.dp.toPx(), 16.dp.toPx())
+        val maxBarHeight = size.height - 14.dp.toPx()
+        val baselineY = size.height - 6.dp.toPx()
+        val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
 
-                        if (selectedIndex != startIndex) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectIndex(startIndex)
-                        }
+        paneBuckets.forEachIndexed { index, bucket ->
+            val centerX = paneOffsetX + slotWidth * index + slotWidth / 2f
+            if (centerX < -slotWidth || centerX > size.width + slotWidth) return@forEachIndexed
 
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                change.consume()
-                                break
-                            }
-                            val currentX = change.position.x
-                            val deltaX = currentX - downX
-                            if (kotlin.math.abs(deltaX) > 4.dp.toPx()) {
-                                hasDragged = true
-                            }
+            if (applyLoadingWave) {
+                val wave = ((sin(loadingPhase - index * 0.42f) + 1f) / 2f)
+                val waveHeight = (maxBarHeight * (0.14f + 0.34f * wave)).coerceAtLeast(barWidth)
+                drawRoundRect(
+                    color = skeletonColor.copy(alpha = 0.08f + 0.14f * wave),
+                    topLeft = Offset(centerX - barWidth / 2f, baselineY - waveHeight),
+                    size = Size(barWidth, waveHeight),
+                    cornerRadius = corner
+                )
+                return@forEachIndexed
+            }
 
-                            if (currentX < 0f || currentX > width) {
-                                val dragAmount = change.position.x - change.previousPosition.x
-                                overscrollAccumulator += dragAmount
-                                if (overscrollAccumulator > 140f) {
-                                    overscrollAccumulator = 0f
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSwipePreviousPeriod()
-                                } else if (overscrollAccumulator < -140f) {
-                                    overscrollAccumulator = 0f
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSwipeNextPeriod()
-                                }
-                            } else {
-                                val currentIndex = resolveIndexFromX(currentX, width)
-                                if (currentIndex != lastIndex) {
-                                    lastIndex = currentIndex
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectIndex(currentIndex)
-                                }
-                            }
-                            change.consume()
-                        }
+            val isFocused = paneSelectedIndex == null || paneSelectedIndex == index
+            val alphaMultiplier = if (isFocused) 1f else 0.28f
 
-                        // Tap on already-selected bar without dragging toggles it off
-                        if (!hasDragged && selectedIndex == startIndex && lastIndex == startIndex) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectIndex(null)
-                        }
-
-                        isScrubbing = false
-                        overscrollAccumulator = 0f
-                        onScrubStateChanged(false)
-                    }
-                }
-        ) {
-            if (buckets.isEmpty()) return@Canvas
-            val slotWidth = size.width / buckets.size
-            val barWidth = (slotWidth * 0.42f).coerceIn(6.dp.toPx(), 16.dp.toPx())
-            val maxBarHeight = size.height - 12.dp.toPx()
-            val baselineY = size.height - 6.dp.toPx()
-
-            buckets.forEachIndexed { index, bucket ->
-                val centerX = slotWidth * index + slotWidth / 2f
-                val isFocused = selectedIndex == null || selectedIndex == index
-                val alphaMultiplier = if (isFocused) 1f else 0.28f
-
-                if (bucket.totalBytes <= 0L) {
-                    // Baseline dot for zero-traffic days/hours (GlassWire style)
-                    drawCircle(
-                        color = Color.Gray.copy(alpha = 0.45f * alphaMultiplier),
-                        radius = barWidth / 2.4f,
-                        center = Offset(centerX, baselineY)
-                    )
+            if (bucket.totalBytes <= 0L) {
+                drawCircle(
+                    color = Color.Gray.copy(alpha = 0.45f * alphaMultiplier),
+                    radius = barWidth / 2.4f,
+                    center = Offset(centerX, baselineY)
+                )
+            } else {
+                // Staggered left-to-right rise from baseline
+                val barReveal = if (applyEntrance) {
+                    val staggerFraction = if (count > 1) (index.toFloat() / (count - 1)) * 0.30f else 0f
+                    ((entranceProgress.value - staggerFraction) / (1f - staggerFraction)).coerceIn(0f, 1f)
                 } else {
-                    val totalHeight = ((bucket.totalBytes.toFloat() / maxBytes.toFloat()) * maxBarHeight * heightScale)
-                        .coerceAtLeast(barWidth)
-                    val uploadRatio = if (bucket.totalBytes > 0) bucket.uploadBytes.toFloat() / bucket.totalBytes.toFloat() else 0f
-                    val uploadHeight = totalHeight * uploadRatio
-                    val downloadHeight = totalHeight - uploadHeight
+                    1f
+                }
 
-                    val topY = baselineY - totalHeight
-                    val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+                val targetHeight = ((bucket.totalBytes.toFloat() / paneMaxBytes.toFloat()) * maxBarHeight)
+                    .coerceAtLeast(barWidth)
+                val animatedHeight = (targetHeight * barReveal).coerceAtLeast(if (barReveal > 0.02f) barWidth else 0f)
+                if (animatedHeight <= 0f) return@forEachIndexed
 
-                    // Full pill background (Download Cyan)
+                val uploadRatio = (bucket.uploadBytes.toFloat() / bucket.totalBytes.toFloat()).coerceIn(0f, 1f)
+                val uploadHeight = animatedHeight * uploadRatio
+                val topY = baselineY - animatedHeight
+
+                // Download segment (Cyan pill)
+                drawRoundRect(
+                    color = downloadColor.copy(alpha = alphaMultiplier),
+                    topLeft = Offset(centerX - barWidth / 2f, topY),
+                    size = Size(barWidth, animatedHeight),
+                    cornerRadius = corner
+                )
+
+                // Upload segment (Lime bottom stack)
+                if (uploadHeight > 1.dp.toPx()) {
                     drawRoundRect(
-                        color = downloadColor.copy(alpha = alphaMultiplier),
-                        topLeft = Offset(centerX - barWidth / 2f, topY),
-                        size = Size(barWidth, totalHeight),
+                        color = uploadColor.copy(alpha = alphaMultiplier),
+                        topLeft = Offset(centerX - barWidth / 2f, baselineY - uploadHeight),
+                        size = Size(barWidth, uploadHeight),
                         cornerRadius = corner
                     )
-
-                    // Bottom stacked segment (Upload Lime)
-                    if (uploadHeight > 1.dp.toPx()) {
-                        drawRoundRect(
-                            color = uploadColor.copy(alpha = alphaMultiplier),
-                            topLeft = Offset(centerX - barWidth / 2f, baselineY - uploadHeight),
-                            size = Size(barWidth, uploadHeight),
-                            cornerRadius = corner
-                        )
-                    }
                 }
             }
         }
+    }
 
-        // X-Axis Labels directly aligned under bucket slots
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .pointerInput(Unit) {
+                val touchSlop = viewConfiguration.touchSlop
+                val flingVelocityThresholdPx = with(density) { 420.dp.toPx() }
+
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downPos = down.position
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPosition(down.uptimeMillis, downPos)
+
+                    var gestureMode = 0 // 0 = undecided, 1 = horizontal graph pan, 2 = vertical scroll
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var lastUpPos = downPos
+                    var wasConsumedByChild = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            lastUpPos = change.position
+                            if (gestureMode == 1) change.consume()
+                            break
+                        }
+
+                        val dx = change.position.x - change.previousPosition.x
+                        val dy = change.position.y - change.previousPosition.y
+                        totalDx += dx
+                        totalDy += dy
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                        if (gestureMode == 0 && hypot(totalDx, totalDy) > touchSlop) {
+                            if (abs(totalDx) >= abs(totalDy)) {
+                                gestureMode = 1
+                                isPanning = true
+                                latestOnScrubChanged(true)
+                                // Apply initial drag displacement cleanly
+                                val dampedInit = when {
+                                    totalDx > 0f && !latestCanGoBack -> totalDx * 0.22f
+                                    totalDx < 0f && !latestCanGoForward -> totalDx * 0.22f
+                                    else -> totalDx
+                                }
+                                scope.launch { panOffsetPx.snapTo(dampedInit.coerceIn(-width, width)) }
+                                change.consume()
+                            } else {
+                                // Vertical drag: yield to parent LazyColumn immediately
+                                gestureMode = 2
+                                break
+                            }
+                        } else if (gestureMode == 1) {
+                            // Consume unconditionally so HorizontalPager NEVER hijacks graph swipes
+                            change.consume()
+                            val proposed = panOffsetPx.value + dx
+                            val resisted = when {
+                                proposed > 0f && !latestCanGoBack -> panOffsetPx.value + dx * 0.22f
+                                proposed < 0f && !latestCanGoForward -> panOffsetPx.value + dx * 0.22f
+                                else -> proposed
+                            }.coerceIn(-width, width)
+                            scope.launch { panOffsetPx.snapTo(resisted) }
+                        } else if (change.isConsumed) {
+                            wasConsumedByChild = true
+                        }
+                    }
+
+                    when (gestureMode) {
+                        0 -> {
+                            // Clean TAP (no drag past touchSlop): toggle bar selection
+                            if (!wasConsumedByChild && latestBuckets.isNotEmpty()) {
+                                val tappedIdx = resolveIndexFromX(lastUpPos.x, width, latestBuckets.size)
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (latestSelectedIndex == tappedIdx) {
+                                    latestOnSelectIndex(null)
+                                } else {
+                                    latestOnSelectIndex(tappedIdx)
+                                }
+                            }
+                        }
+                        1 -> {
+                            // Released after horizontal pan: snap to adjacent period or spring back
+                            val velocityX = velocityTracker.calculateVelocity().x
+                            val offset = panOffsetPx.value
+                            val snapThreshold = width * 0.25f
+
+                            val goPrev = latestCanGoBack && (offset > snapThreshold || velocityX > flingVelocityThresholdPx)
+                            val goNext = latestCanGoForward && (offset < -snapThreshold || velocityX < -flingVelocityThresholdPx)
+
+                            scope.launch {
+                                when {
+                                    goPrev -> {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        panOffsetPx.animateTo(
+                                            targetValue = width,
+                                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                                        )
+                                        latestOnPrev()
+                                        panOffsetPx.snapTo(0f)
+                                    }
+                                    goNext -> {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        panOffsetPx.animateTo(
+                                            targetValue = -width,
+                                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                                        )
+                                        latestOnNext()
+                                        panOffsetPx.snapTo(0f)
+                                    }
+                                    else -> {
+                                        panOffsetPx.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.78f,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                    }
+                                }
+                                isPanning = false
+                                latestOnScrubChanged(false)
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        // Optional GlassWire-style top-left Y-axis ceiling badge
+        if (maxLabel.isNotBlank()) {
+            Text(
+                text = maxLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = labelBaseColor.copy(alpha = 0.55f),
+                maxLines = 1,
+                modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
+            )
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(166.dp)
+        ) {
+            val offsetX = panOffsetPx.value
+            val width = size.width
+
+            // Previous period pane (slides in from left when dragging right)
+            if (offsetX > 1f && prevBuckets.isNotEmpty()) {
+                drawPane(
+                    paneBuckets = prevBuckets,
+                    paneMaxBytes = prevMaxBytes,
+                    paneOffsetX = offsetX - width,
+                    paneSelectedIndex = null,
+                    applyEntrance = false,
+                    applyLoadingWave = false
+                )
+            }
+
+            // Current active period pane
+            drawPane(
+                paneBuckets = buckets,
+                paneMaxBytes = currentMaxBytes,
+                paneOffsetX = offsetX,
+                paneSelectedIndex = if (isPanning) null else selectedIndex,
+                applyEntrance = !isPanning,
+                applyLoadingWave = showLoadingWave
+            )
+
+            // Next period pane (slides in from right when dragging left)
+            if (offsetX < -1f && nextBuckets.isNotEmpty()) {
+                drawPane(
+                    paneBuckets = nextBuckets,
+                    paneMaxBytes = nextMaxBytes,
+                    paneOffsetX = offsetX + width,
+                    paneSelectedIndex = null,
+                    applyEntrance = false,
+                    applyLoadingWave = false
+                )
+            }
+
+            // Subtle dotted baseline
+            val dotRadius = 0.9.dp.toPx()
+            val dotGap = 6.dp.toPx()
+            val lineY = size.height - 1.5.dp.toPx()
+            var x = 0f
+            while (x < size.width) {
+                drawCircle(
+                    color = baselineDotColor,
+                    radius = dotRadius,
+                    center = Offset(x + dotRadius, lineY)
+                )
+                x += dotGap
+            }
+        }
+
+        // X-Axis Labels translating 1:1 with the bar canvas
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp)
+                .graphicsLayer { translationX = panOffsetPx.value }
         ) {
             buckets.forEachIndexed { index, bucket ->
-                val active = selectedIndex == null || selectedIndex == index
+                val active = isPanning || selectedIndex == null || selectedIndex == index
                 Text(
                     text = bucket.label,
                     modifier = Modifier.weight(1f),
@@ -581,8 +811,8 @@ fun InteractiveScrubBarChart(
                         fontSize = 8.5.sp,
                         letterSpacing = 0.sp
                     ),
-                    fontWeight = if (selectedIndex == index) FontWeight.Black else FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.8f else 0.3f),
+                    fontWeight = if (!isPanning && selectedIndex == index) FontWeight.Black else FontWeight.Medium,
+                    color = labelBaseColor.copy(alpha = if (active) 0.8f else 0.3f),
                     maxLines = 1,
                     softWrap = false
                 )
@@ -591,12 +821,6 @@ fun InteractiveScrubBarChart(
     }
 }
 
-/**
- * Compact semicircular gauge showing download (light) and upload (dark) shares.
- * Inside the arc the numeric value is centred in the semicircle with its unit
- * (KB/MB/GB/TB) on the line below — never a "Total" caption, and both lines stay
- * within the arc. Default size is 68x38dp; narrow Home rows pass 60x34dp.
- */
 @Composable
 fun UsageSemiGauge(
     downFraction: Float,
@@ -605,47 +829,109 @@ fun UsageSemiGauge(
     width: Dp = 86.dp,
     height: Dp = 48.dp,
     animationEpoch: Int = 0,
+    isLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val downColor = if (darkTheme) primary else lerp(primary, Color.White, 0.38f)
-    val upColor = if (darkTheme) lerp(primary, Color.Black, 0.3f) else primary
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+    val downColor = if (darkTheme) Color(0xFF00B4D8) else lerp(primary, Color.White, 0.25f)
+    val upColor = if (darkTheme) Color(0xFF9EF01A) else primary
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val sheenColor = Color.White
     val fraction = downFraction.coerceIn(0f, 1f)
 
-    // Same rule as the bar chart: the fill-up entrance plays only when the
-    // displayed view changes (open / period / network source), signalled by
-    // [animationEpoch]. Live ticks leave the epoch untouched, so the arc never
-    // empties and refills while on screen — it just glides to the new share.
-    val fillProgress = remember { Animatable(0f) }
-    LaunchedEffect(animationEpoch) {
-        fillProgress.snapTo(0f)
-        fillProgress.animateTo(targetValue = 1f, animationSpec = premiumSpring())
+    // Parse numeric value for smooth rolling counter (e.g. "173.30" -> 173.30f)
+    val parsedTarget = remember(totalValue) { totalValue.toFloatOrNull() }
+    val decimalPlaces = remember(totalValue) {
+        val dotIdx = totalValue.indexOf('.')
+        if (dotIdx >= 0) (totalValue.length - dotIdx - 1).coerceIn(0, 2) else 0
     }
+
+    // 1. Arc sweep + completion sheen triggered on load-complete or epoch change
+    val fillProgress = remember { Animatable(0f) }
+    val sheenProgress = remember { Animatable(0f) }
+    val settleScale = remember { Animatable(1f) }
+
+    LaunchedEffect(animationEpoch, isLoading) {
+        if (isLoading) {
+            fillProgress.snapTo(0f)
+            sheenProgress.snapTo(0f)
+        } else {
+            fillProgress.snapTo(0f)
+            sheenProgress.snapTo(0f)
+            settleScale.snapTo(0.92f)
+            launch {
+                fillProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing)
+                )
+                // Luminous completion sheen sweeps once across the 180° arc on finish
+                sheenProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                )
+            }
+            launch {
+                settleScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.62f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+        }
+    }
+
+    // 2. Indeterminate glowing scanner arc while loading / scrubbing
+    val loadingTransition = rememberInfiniteTransition(label = "semiGaugeLoading")
+    val loadingSweepPos by loadingTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "loadingSweepPos"
+    )
+    val loadingPulseAlpha by loadingTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "loadingPulseAlpha"
+    )
+
     val animatedFraction by animateFloatAsState(
         targetValue = fraction,
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "gaugeFraction"
     )
-    val fill = fillProgress.value
 
-    // The arc is the upper half of a circle whose centre sits at (width/2,
-    // width/2) with radius (width - stroke)/2. Its *inner* edge therefore has
-    // radius (width - 2*stroke)/2 and spans y = stroke .. width/2. The text
-    // block sits at the bottom of that inner half-disc: value with the unit
-    // directly below it, just above the base line and fully inside the arc.
+    val fill = fillProgress.value
+    val displayedValue = remember(parsedTarget, totalValue, fill, decimalPlaces, isLoading) {
+        if (isLoading) ""
+        else if (parsedTarget != null && fill < 0.999f) {
+            val current = parsedTarget * fill
+            when (decimalPlaces) {
+                2 -> String.format(java.util.Locale.ENGLISH, "%.2f", current)
+                1 -> String.format(java.util.Locale.ENGLISH, "%.1f", current)
+                else -> current.toInt().toString()
+            }
+        } else {
+            totalValue
+        }
+    }
+
     val compact = width <= 60.dp
     val strokeDp = when {
         compact -> 5.dp
         width >= 80.dp -> 7.dp
         else -> 6.dp
     }
-    val centerY = width / 2f
     val innerRadius = (width - strokeDp * 2f) / 2f
-    // The value + unit block hangs just above the arc's base line (the circle's
-    // centre line), which is where the eye expects it — centring it higher in
-    // the half-disc made both lines look pushed up against the curve.
     val bottomInset = 0.5.dp
     val gapDp = 1.dp
     val safetyDp = 1.5.dp
@@ -655,9 +941,6 @@ fun UsageSemiGauge(
         else -> 7.sp
     }
 
-    // Pick the largest font size whose measured width still fits the circle's
-    // chord at the top of the value line, so long values (e.g. 1023.99) never
-    // touch or cross the arc. Measuring also respects the user's font scale.
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val (valueSize, maxValueWidth) = remember(totalValue, width, compact, unitSize, density) {
@@ -673,12 +956,7 @@ fun UsageSemiGauge(
         }
         with(density) {
             val unitDp = unitSize.toDp()
-            // The whole block must stay between the arc's inner top edge and
-            // the base line, with a small safety margin at the top.
             val heightCap = innerRadius - bottomInset - safetyDp
-            // Chord of the inner circle at the top of the value line: the
-            // widest the number may be while staying inside the arc. The block
-            // is bottom-anchored, so its top is blockHeight above the base.
             fun chordFor(size: TextUnit): Dp {
                 val dy = bottomInset + size.toDp() + gapDp + unitDp
                 if (dy >= innerRadius) return 0.dp
@@ -692,7 +970,7 @@ fun UsageSemiGauge(
                 if (size.toDp() + gapDp + unitDp <= heightCap) {
                     val allowed = chordFor(size)
                     val measuredPx = textMeasurer.measure(
-                        text = totalValue,
+                        text = totalValue.ifBlank { "000.0" },
                         style = TextStyle(
                             fontSize = size,
                             fontWeight = FontWeight.Black,
@@ -708,58 +986,110 @@ fun UsageSemiGauge(
                 }
                 candidate -= 0.5f
             }
-            // Hard cap as well, so even at huge font scales the number is
-            // clipped inside the arc instead of spilling over its edge.
             Pair(chosen, chordFor(chosen).coerceAtLeast(0.dp))
         }
     }
 
-    Box(modifier = modifier.size(width = width, height = height)) {
+    Box(
+        modifier = modifier
+            .size(width = width, height = height)
+            .graphicsLayer {
+                scaleX = settleScale.value
+                scaleY = settleScale.value
+            }
+    ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = strokeDp.toPx()
             val inset = strokeWidth / 2f
-            // Derive both arc dimensions from the gauge width so the path stays
-            // a true semicircle even though the box is wider than it is tall.
             val diameter = size.width - strokeWidth
             val arcSize = Size(diameter, diameter)
             val topLeft = Offset(inset, inset)
 
+            // Base semicircle track
             drawArc(
                 color = trackColor,
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = false,
                 topLeft = topLeft,
-                size = Size(arcSize.width, arcSize.height),
+                size = arcSize,
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
             )
-            val downSweep = 180f * animatedFraction * fill
-            drawArc(
-                color = downColor,
-                startAngle = 180f,
-                sweepAngle = downSweep,
-                useCenter = false,
-                topLeft = topLeft,
-                size = Size(arcSize.width, arcSize.height),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-            val upSweep = 180f * (1f - animatedFraction) * fill
-            if (upSweep > 0.01f) {
+
+            if (isLoading) {
+                // Indeterminate glowing scanner arc gliding smoothly along the 180° semicircle
+                val sweepSpan = 56f
+                val startAngle = 180f + loadingSweepPos * (180f - sweepSpan)
+                // Soft outer halo
                 drawArc(
-                    color = upColor,
-                    startAngle = 180f + downSweep,
-                    sweepAngle = upSweep,
+                    color = downColor.copy(alpha = 0.22f),
+                    startAngle = startAngle,
+                    sweepAngle = sweepSpan,
                     useCenter = false,
                     topLeft = topLeft,
-                    size = Size(arcSize.width, arcSize.height),
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth * 1.55f, cap = StrokeCap.Round)
                 )
+                // Bright foreground loading arc
+                drawArc(
+                    brush = Brush.horizontalGradient(listOf(downColor, upColor)),
+                    startAngle = startAngle,
+                    sweepAngle = sweepSpan,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+            } else {
+                val downSweep = 180f * animatedFraction * fill
+                val upSweep = 180f * (1f - animatedFraction) * fill
+
+                if (downSweep > 0.01f) {
+                    drawArc(
+                        color = downColor,
+                        startAngle = 180f,
+                        sweepAngle = downSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                }
+                if (upSweep > 0.01f) {
+                    drawArc(
+                        color = upColor,
+                        startAngle = 180f + downSweep,
+                        sweepAngle = upSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(
+                            width = strokeWidth,
+                            cap = if (downSweep <= 0.01f) StrokeCap.Round else StrokeCap.Butt
+                        )
+                    )
+                }
+
+                // Luminous completion sheen that glides across the finished arc and fades out
+                val sp = sheenProgress.value
+                if (sp in 0.01f..0.99f) {
+                    val sheenAlpha = sin(sp * PI).toFloat() * 0.65f
+                    val sheenSpan = 34f
+                    val sheenStart = 180f + sp * (180f - sheenSpan)
+                    drawArc(
+                        color = sheenColor.copy(alpha = sheenAlpha),
+                        startAngle = sheenStart,
+                        sweepAngle = sheenSpan,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth * 1.15f, cap = StrokeCap.Round)
+                    )
+                }
             }
         }
 
-        // Only the numeric value and its unit live inside the semicircle:
-        // this box is exactly the inner half-disc, and the column is arranged
-        // at its bottom so the pair rests just above the arc's base line.
+        // Center value & unit (or pulsing shimmer pill while loading)
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -771,44 +1101,62 @@ fun UsageSemiGauge(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Bottom
         ) {
-            Text(
-                text = totalValue,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = valueSize,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.2).sp,
-                    lineHeight = valueSize,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both
-                    )
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = maxValueWidth)
-            )
-            Spacer(modifier = Modifier.height(gapDp))
-            Text(
-                text = totalUnit,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = unitSize,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = unitSize,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both
-                    )
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false
-            )
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .width((width * 0.44f).coerceAtLeast(24.dp))
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = loadingPulseAlpha * 0.45f))
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .width((width * 0.24f).coerceAtLeast(14.dp))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = loadingPulseAlpha * 0.30f))
+                )
+            } else {
+                Text(
+                    text = displayedValue,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = valueSize,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.2).sp,
+                        lineHeight = valueSize,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = maxValueWidth)
+                )
+                Spacer(modifier = Modifier.height(gapDp))
+                Text(
+                    text = totalUnit,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = unitSize,
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeight = unitSize,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }

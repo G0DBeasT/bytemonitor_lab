@@ -4,8 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,15 +13,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -91,60 +85,11 @@ fun AppDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
-                        if (appUsage.iconBitmap != null) {
-                            Image(
-                                bitmap = appUsage.iconBitmap,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                        } else if (appUsage.packageName == "tethering" || appUsage.packageName.startsWith("tethering")) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF00897B)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.WifiTethering,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        } else if (appUsage.packageName == "removed_apps" || appUsage.packageName.startsWith("removed")) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF78909C)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = appUsage.appName.take(1).uppercase(),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                        }
+                        AppIconSlot(
+                            appUsage = appUsage,
+                            iconSize = 32.dp,
+                            cornerRadius = 8.dp
+                        )
 
                         Spacer(modifier = Modifier.width(12.dp))
 
@@ -290,6 +235,11 @@ fun AppDetailScreen(
                             onScrubStateChanged = { /* active scrub state */ },
                             onSwipePreviousPeriod = { viewModel.shiftChartPeriod(-1) },
                             onSwipeNextPeriod = { viewModel.shiftChartPeriod(1) },
+                            canGoBack = viewModel.canGoBack(),
+                            canGoForward = viewModel.canGoForward(),
+                            isLoading = viewModel.isChartLoading,
+                            animationEpoch = viewModel.chartAnimationEpoch,
+                            maxLabel = viewModel.chartMaxLabel,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp)
@@ -347,7 +297,8 @@ fun AppDetailScreen(
                                     totalUnit = totalUnit,
                                     width = if (compact) 72.dp else 86.dp,
                                     height = if (compact) 40.dp else 48.dp,
-                                    animationEpoch = viewModel.chartAnimationEpoch
+                                    animationEpoch = viewModel.chartAnimationEpoch,
+                                    isLoading = viewModel.isChartLoading
                                 )
                                 HomeStatCell(
                                     icon = AppIcons.Mobile,

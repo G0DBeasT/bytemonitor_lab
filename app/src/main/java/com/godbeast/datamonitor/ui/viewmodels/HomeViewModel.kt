@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.LinkedHashMap
 import java.util.Locale
 import com.godbeast.datamonitor.utils.SizeFormatter
 
@@ -109,6 +110,16 @@ class HomeViewModel(
     /** Dual-colored interactive scrub buckets for the GlassWire-style bar chart. */
     var chartBuckets by mutableStateOf<List<UsageBarBucket>>(emptyList())
         private set
+
+    var prevChartBuckets by mutableStateOf<List<UsageBarBucket>>(emptyList())
+        private set
+    var nextChartBuckets by mutableStateOf<List<UsageBarBucket>>(emptyList())
+        private set
+    var isChartLoading by mutableStateOf(true)
+        private set
+
+    private var adjacentPrefetchJob: Job? = null
+    private val periodBucketsCache = LinkedHashMap<String, List<UsageBarBucket>>(16, 0.75f, true)
 
     /** Index of the tapped bar, -1 when the whole period is shown. */
     var chartSelectedIndex by mutableIntStateOf(-1)
@@ -292,14 +303,75 @@ class HomeViewModel(
     }
 
     /** Walks to the previous (-1) or next (+1) period. */
-    fun shiftChartPeriod(delta: Int) {
+    fun shiftChartPeriod(delta: Int, fromPan: Boolean = false) {
         val maxBack = CHART_MAX_BACK[chartRange] ?: 0
         val next = (chartPeriodOffset + delta).coerceIn(-maxBack, 0)
         if (next == chartPeriodOffset) return
+
+        val promotedBuckets = when {
+            fromPan && delta == -1 && prevChartBuckets.isNotEmpty() -> prevChartBuckets
+            fromPan && delta == 1 && nextChartBuckets.isNotEmpty() -> nextChartBuckets
+            else -> null
+        }
+
         chartPeriodOffset = next
         chartSelectedIndex = -1
-        seedInitialChartSkeleton()
+
+        if (promotedBuckets != null) {
+            // Seamless swap: keep the slid-in bars on screen with zero blank flash
+            val oldCurrent = chartBuckets
+            chartBuckets = promotedBuckets
+            if (delta == -1) {
+                nextChartBuckets = oldCurrent
+                prevChartBuckets = emptyList()
+            } else {
+                prevChartBuckets = oldCurrent
+                nextChartBuckets = emptyList()
+            }
+            // Update header title/subtitle synchronously without zeroing chartBuckets
+            updateHeaderSkeletonOnly()
+            // Mark viewKey as already revealed so bars don't collapse back to 0 after panning
+            lastChartViewKey = "$chartRange|$chartPeriodOffset|$chartCustomStartMillis|$chartCustomEndMillis|${_selectedChartType.value}"
+        } else {
+            prevChartBuckets = emptyList()
+            nextChartBuckets = emptyList()
+            seedInitialChartSkeleton()
+        }
         updateTotalUsage()
+    }
+
+    private fun updateHeaderSkeletonOnly() {
+        val calendar = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val now = System.currentTimeMillis()
+        var startDay = calendar.timeInMillis
+        if (now < startDay) { calendar.add(Calendar.DAY_OF_YEAR, -1); startDay = calendar.timeInMillis }
+        val monthCal = (calendar.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+            if (now < timeInMillis) {
+                add(Calendar.MONTH, -1)
+                set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+            }
+        }
+        val skeleton = buildSkeleton(
+            range = _chartRange,
+            customStart = chartCustomStartMillis,
+            customEnd = chartCustomEndMillis,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = startDay,
+            monthStart = monthCal.timeInMillis,
+            periodOffset = chartPeriodOffset
+        )
+        chartTitle = skeleton.title
+        chartSubtitle = skeleton.subtitle
+        chartRangeCaption = skeleton.caption
+        chartAxisLabels = skeleton.axisLabels
+        chartLabels = skeleton.labels
+        chartDates = skeleton.dates
     }
 
     fun canGoBack(): Boolean = -chartPeriodOffset < (CHART_MAX_BACK[chartRange] ?: 0)
@@ -357,7 +429,7 @@ class HomeViewModel(
 
     // Historical chart buckets never change, so cache them and only re-query the
     // live bucket on each refresh. This keeps a multi-second cadence cheap.
-    private val bucketCache = HashMap<String, LongArray>()
+    private val bucketCache = LinkedHashMap<String, LongArray>(64, 0.75f, true)
     private var bucketCachePeriodKey = ""
 
     // Refresh all usage statistics for the UI (full update, shows loading state).
@@ -383,6 +455,7 @@ class HomeViewModel(
             liveJob?.cancel()
             updateJob?.cancel()
             isHomeAppsLoading = true
+            isChartLoading = true
             // Play the grow-from-zero entrance only when the displayed view changes
             // (first open, period / offset / custom-range / network-source change).
             // Tapping a bar or refreshing the same view must NOT re-animate it.
@@ -491,13 +564,34 @@ class HomeViewModel(
                 chartSelectedIndex = index
 
                 chartBuckets = mapChartBuckets(chartData, metric)
+                val currentKey = "$range|$offset|$metric"
+                synchronized(periodBucketsCache) {
+                    if (periodBucketsCache.size > 12) periodBucketsCache.remove(periodBucketsCache.keys.first())
+                    periodBucketsCache[currentKey] = chartBuckets
+                }
 
                 periodDownBytes = totals.down
                 periodUpBytes = totals.up
                 periodWifiBytes = totals.wifi
                 periodMobileBytes = totals.mobile
                 periodTotalBytes = totals.total
+                isChartLoading = false
             }
+
+            // Adjacent-period pre-fetch for seamless 3-pane swiping
+            prefetchAdjacentPeriods(
+                manager = networkStatsManager,
+                range = range,
+                customStart = customStart,
+                customEnd = customEnd,
+                resetHour = resetHour,
+                resetMinute = resetMinute,
+                currentTime = currentTime,
+                todayStart = startTimeDay,
+                monthStart = startTimeMonth,
+                centerOffset = offset,
+                metric = metric
+            )
 
             // Stage 2: Resolve app breakdown list (PackageManager icon/label resolution)
             val appStart = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart
@@ -534,6 +628,67 @@ class HomeViewModel(
             }
         }
         if (isLive) liveJob = job else updateJob = job
+    }
+
+    private fun prefetchAdjacentPeriods(
+        manager: NetworkStatsManager,
+        range: ChartRange,
+        customStart: Long,
+        customEnd: Long,
+        resetHour: Int,
+        resetMinute: Int,
+        currentTime: Long,
+        todayStart: Long,
+        monthStart: Long,
+        centerOffset: Int,
+        metric: ChartType
+    ) {
+        if (range == ChartRange.CUSTOM) {
+            viewModelScope.launch(Dispatchers.Main) {
+                prevChartBuckets = emptyList()
+                nextChartBuckets = emptyList()
+            }
+            return
+        }
+        adjacentPrefetchJob?.cancel()
+        adjacentPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            val maxBack = CHART_MAX_BACK[range] ?: 0
+            val prevOffset = centerOffset - 1
+            val nextOffset = centerOffset + 1
+
+            val prevList = if (-prevOffset <= maxBack) {
+                val key = "$range|$prevOffset|$metric"
+                synchronized(periodBucketsCache) { periodBucketsCache[key] } ?: run {
+                    val d = buildChartData(manager, range, customStart, customEnd, resetHour, resetMinute, currentTime, todayStart, monthStart, prevOffset)
+                    val mapped = mapChartBuckets(d, metric)
+                    synchronized(periodBucketsCache) {
+                        if (periodBucketsCache.size > 12) periodBucketsCache.remove(periodBucketsCache.keys.first())
+                        periodBucketsCache[key] = mapped
+                    }
+                    mapped
+                }
+            } else emptyList()
+
+            val nextList = if (nextOffset <= 0) {
+                val key = "$range|$nextOffset|$metric"
+                synchronized(periodBucketsCache) { periodBucketsCache[key] } ?: run {
+                    val d = buildChartData(manager, range, customStart, customEnd, resetHour, resetMinute, currentTime, todayStart, monthStart, nextOffset)
+                    val mapped = mapChartBuckets(d, metric)
+                    synchronized(periodBucketsCache) {
+                        if (periodBucketsCache.size > 12) periodBucketsCache.remove(periodBucketsCache.keys.first())
+                        periodBucketsCache[key] = mapped
+                    }
+                    mapped
+                }
+            } else emptyList()
+
+            withContext(Dispatchers.Main) {
+                if (chartPeriodOffset == centerOffset && chartRange == range) {
+                    prevChartBuckets = prevList
+                    nextChartBuckets = nextList
+                }
+            }
+        }
     }
 
     private fun mapChartBuckets(chartData: ChartData, metric: ChartType): List<UsageBarBucket> {
@@ -1037,10 +1192,10 @@ class HomeViewModel(
         val windowStart = skeleton.windowStart
         val windowEnd = skeleton.windowEnd
 
-        val periodKey = "$range|$periodOffset|$customStart|$customEnd|$resetHour|$resetMinute|$todayStart"
-        if (periodKey != bucketCachePeriodKey) {
-            bucketCache.clear()
-            bucketCachePeriodKey = periodKey
+        val periodBaseKey = "$range|$customStart|$customEnd|$resetHour|$resetMinute|$todayStart"
+        if (periodBaseKey != bucketCachePeriodKey) {
+            synchronized(bucketCache) { bucketCache.clear() }
+            bucketCachePeriodKey = periodBaseKey
         }
         val bucketCount = starts.size
         val mobileBytes = LongArray(bucketCount)
@@ -1190,7 +1345,13 @@ class HomeViewModel(
             }
             split
         }
-        synchronized(bucketCache) { bucketCache[key] = value }
+        synchronized(bucketCache) {
+            if (bucketCache.size > 256) {
+                val eldest = bucketCache.keys.firstOrNull()
+                if (eldest != null) bucketCache.remove(eldest)
+            }
+            bucketCache[key] = value
+        }
         return value
     }
 

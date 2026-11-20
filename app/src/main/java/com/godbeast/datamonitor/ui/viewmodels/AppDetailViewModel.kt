@@ -104,6 +104,9 @@ class AppDetailViewModel(
     var chartAnimationEpoch by mutableIntStateOf(0)
         private set
 
+    var isChartLoading by mutableStateOf(true)
+        private set
+
     private var resetHour = 0
     private var resetMinute = 0
     private var uids: Set<Int> = emptySet()
@@ -229,6 +232,7 @@ class AppDetailViewModel(
 
     fun loadData() {
         loadJob?.cancel()
+        isChartLoading = true
         loadJob = viewModelScope.launch(Dispatchers.IO) {
             if (!uidsResolved) {
                 uids = resolveUidsForApp(applicationContext, appUsage)
@@ -272,6 +276,7 @@ class AppDetailViewModel(
 
                 updateChartBuckets(chartData)
                 applyChartTotals()
+                isChartLoading = false
             }
         }
     }

@@ -82,6 +82,7 @@ fun MainScreen(
     var widgetsOpen by remember { mutableStateOf(initialDestination == Destination.Widgets) }
     var selectedAppForDetail by remember { mutableStateOf<AppUsageInfo?>(null) }
     val isDetailOpen = selectedAppForDetail != null
+    var isGraphPanning by remember { mutableStateOf(false) }
 
     val activeLayoutDestination = if (widgetsOpen) {
         Destination.Widgets
@@ -252,7 +253,7 @@ fun MainScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
-                        userScrollEnabled = !appUsageViewModel.isViewingSystemApps && !widgetsOpen && !isDetailOpen
+                        userScrollEnabled = !appUsageViewModel.isViewingSystemApps && !widgetsOpen && !isDetailOpen && !isGraphPanning
                     ) { page ->
                         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                         val absOffset = kotlin.math.abs(pageOffset).coerceIn(0f, 1f)
@@ -286,6 +287,7 @@ fun MainScreen(
                                     onAppClick = { app ->
                                         selectedAppForDetail = app
                                     },
+                                    onGraphPanStateChanged = { isGraphPanning = it },
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(bottom = lastStablePadding.calculateBottomPadding())

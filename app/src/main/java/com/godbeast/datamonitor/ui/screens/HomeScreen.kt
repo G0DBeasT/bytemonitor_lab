@@ -62,6 +62,7 @@ fun HomeScreen(
     onNavigateToUsage: (Calendar, Offset?) -> Unit = { _, _ -> },
     onViewSystemApps: () -> Unit = {},
     onAppClick: (AppUsageInfo) -> Unit = {},
+    onGraphPanStateChanged: (Boolean) -> Unit = {},
 ) {
     val selectedChartType by viewModel.selectedChartType
 
@@ -279,11 +280,21 @@ fun HomeScreen(
                     // 3. Edge-to-Edge Graph Canvas Slot (Zero Card Wrapper, Full Bleed)
                     InteractiveScrubBarChart(
                         buckets = viewModel.chartBuckets,
+                        prevBuckets = viewModel.prevChartBuckets,
+                        nextBuckets = viewModel.nextChartBuckets,
+                        canGoBack = viewModel.canGoBack(),
+                        canGoForward = viewModel.canGoForward(),
+                        isLoading = viewModel.isChartLoading,
+                        animationEpoch = viewModel.chartAnimationEpoch,
+                        maxLabel = viewModel.chartMaxLabel,
                         selectedIndex = if (viewModel.chartSelectedIndex >= 0) viewModel.chartSelectedIndex else null,
                         onSelectIndex = { idx -> viewModel.selectChartBucket(idx ?: -1) },
-                        onScrubStateChanged = { isScrubbing = it },
-                        onSwipePreviousPeriod = { viewModel.shiftChartPeriod(-1) },
-                        onSwipeNextPeriod = { viewModel.shiftChartPeriod(1) },
+                        onScrubStateChanged = { panning ->
+                            isScrubbing = panning
+                            onGraphPanStateChanged(panning)
+                        },
+                        onSwipePreviousPeriod = { viewModel.shiftChartPeriod(-1, fromPan = true) },
+                        onSwipeNextPeriod = { viewModel.shiftChartPeriod(1, fromPan = true) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp)
@@ -341,7 +352,8 @@ fun HomeScreen(
                                 totalUnit = totalUnit,
                                 width = if (compact) 72.dp else 86.dp,
                                 height = if (compact) 40.dp else 48.dp,
-                                animationEpoch = viewModel.chartAnimationEpoch
+                                animationEpoch = viewModel.chartAnimationEpoch,
+                                isLoading = isScrubbing || viewModel.isChartLoading
                             )
                             HomeStatCell(
                                 icon = AppIcons.Mobile,

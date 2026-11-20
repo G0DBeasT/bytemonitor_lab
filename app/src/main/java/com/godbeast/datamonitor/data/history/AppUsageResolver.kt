@@ -8,9 +8,9 @@ import android.content.pm.PackageManager
 import android.net.NetworkCapabilities
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
+import com.godbeast.datamonitor.utils.toSquareAppIconBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -137,7 +137,7 @@ object AppUsageResolver {
                 val name = packageManager.getApplicationLabel(appInfo).toString()
 
                 val icon = iconCache.getOrPut(pkg) {
-                    packageManager.getApplicationIcon(appInfo).toBitmap(width = 96, height = 96).asImageBitmap()
+                    packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
                 }
 
                 ResolvedInfo(pkg, name, icon, isSystem)
@@ -214,7 +214,7 @@ object AppUsageResolver {
         val systemIcon = try {
             val appInfo = packageManager.getApplicationInfo("android", 0)
             iconCache.getOrPut("android") {
-                packageManager.getApplicationIcon(appInfo).toBitmap(width = 96, height = 96).asImageBitmap()
+                packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
             }
         } catch (_: Exception) {
             null
