@@ -225,9 +225,11 @@ fun MainScreen(
                                                 else -> ""
                                             },
                                             modifier = Modifier.weight(1f),
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            fontWeight = FontWeight.Black,
-                                            letterSpacing = (-0.5).sp,
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontSize = 22.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                letterSpacing = 0.sp
+                                            ),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

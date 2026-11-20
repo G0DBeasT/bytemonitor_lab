@@ -91,6 +91,8 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_light_palettes_title">Light Color Themes</string>
+    <string name="theme_dark_palettes_title">Dark Color Themes</string>
     <string name="settings_material_you">Material You</string>
     <string name="settings_material_you_desc">Use system accent colors</string>
     <string name="settings_accent_color">Accent Color</string>

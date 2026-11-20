@@ -31,6 +31,8 @@ class UserPreferencesRepository(private val context: Context) {
         val USE_MATERIAL_YOU = booleanPreferencesKey("use_material_you")
         val USE_AMOLED = booleanPreferencesKey("use_amoled")
         val ACCENT_COLOR = longPreferencesKey("accent_color")
+        val LIGHT_THEME_PALETTE = stringPreferencesKey("light_theme_palette")
+        val DARK_THEME_PALETTE = stringPreferencesKey("dark_theme_palette")
 
         val USAGE_TIME_FILTER = stringPreferencesKey("usage_time_filter")
         val USAGE_NETWORK_FILTER = stringPreferencesKey("usage_network_filter")
@@ -88,6 +90,16 @@ class UserPreferencesRepository(private val context: Context) {
     val accentColor: Flow<Long?> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.ACCENT_COLOR]
+        }.distinctUntilChanged()
+
+    val lightThemePalette: Flow<String> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.LIGHT_THEME_PALETTE] ?: "DEFAULT"
+        }.distinctUntilChanged()
+
+    val darkThemePalette: Flow<String> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.DARK_THEME_PALETTE] ?: "DEFAULT"
         }.distinctUntilChanged()
 
     val themeTransitionKind: Flow<String> = preferencesFlow
@@ -219,6 +231,18 @@ class UserPreferencesRepository(private val context: Context) {
             } else {
                 preferences[PreferencesKeys.ACCENT_COLOR] = color
             }
+        }
+    }
+
+    suspend fun saveLightThemePalette(paletteKey: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LIGHT_THEME_PALETTE] = paletteKey
+        }
+    }
+
+    suspend fun saveDarkThemePalette(paletteKey: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DARK_THEME_PALETTE] = paletteKey
         }
     }
 

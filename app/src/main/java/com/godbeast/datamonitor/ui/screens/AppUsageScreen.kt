@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.utils.SizeFormatter
 
@@ -106,6 +107,7 @@ fun AppIconSlot(
     val isSystem = appUsage.isSystemGroup || pkg == "system_group" ||
         (appUsage.iconBitmap == null && lowerName.contains("system"))
 
+    val extendedColors = LocalAppExtendedColors.current
     val symbolTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     val glyphSize = (iconSize.value * 0.80f).dp
 
@@ -128,7 +130,7 @@ fun AppIconSlot(
                 Icon(
                     imageVector = Icons.Outlined.WifiTethering,
                     contentDescription = null,
-                    tint = symbolTint,
+                    tint = extendedColors.tetheringBadge,
                     modifier = Modifier.size(glyphSize)
                 )
             }
@@ -136,7 +138,7 @@ fun AppIconSlot(
                 Icon(
                     imageVector = Icons.Outlined.Delete,
                     contentDescription = null,
-                    tint = symbolTint,
+                    tint = extendedColors.removedAppBadge,
                     modifier = Modifier.size(glyphSize)
                 )
             }
@@ -186,7 +188,7 @@ fun AppUsageItem(
     )
 
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)

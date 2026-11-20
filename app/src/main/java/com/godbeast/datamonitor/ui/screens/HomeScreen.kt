@@ -320,6 +320,7 @@ fun HomeScreen(
             val totalUnit = totalParts.getOrNull(1) ?: "B"
 
             StaggeredEntrance(index = 1) {
+                val extendedColors = com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors.current
                 Column(modifier = Modifier.fillMaxWidth()) {
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val compact = maxWidth < 340.dp
@@ -334,7 +335,7 @@ fun HomeScreen(
                                 icon = AppIcons.Download,
                                 label = stringResource(R.string.label_download),
                                 value = SizeFormatter.format(viewModel.periodDownBytes),
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                tint = extendedColors.statDownloadTint,
                                 compact = compact,
                                 modifier = Modifier.weight(1f)
                             )
@@ -342,7 +343,7 @@ fun HomeScreen(
                                 icon = AppIcons.Upload,
                                 label = stringResource(R.string.label_upload),
                                 value = SizeFormatter.format(viewModel.periodUpBytes),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = extendedColors.statUploadTint,
                                 compact = compact,
                                 modifier = Modifier.weight(1f)
                             )

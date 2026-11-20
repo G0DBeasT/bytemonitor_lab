@@ -21,7 +21,9 @@ class SettingsViewModel(
     initialTheme: String = ThemeMode.SYSTEM,
     initialMaterialYou: Boolean = true,
     initialAmoled: Boolean = false,
-    initialAccent: Long? = null
+    initialAccent: Long? = null,
+    initialLightPalette: String = "DEFAULT",
+    initialDarkPalette: String = "DEFAULT",
 ) : ViewModel() {
 
     init {
@@ -57,6 +59,12 @@ class SettingsViewModel(
     val useAmoled: StateFlow<Boolean> = repository.useAmoled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = initialAmoled)
 
+    val lightThemePalette: StateFlow<String> = repository.lightThemePalette
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialLightPalette)
+
+    val darkThemePalette: StateFlow<String> = repository.darkThemePalette
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialDarkPalette)
+
     val themeTransitionKind: StateFlow<String> = repository.themeTransitionKind
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "WIPE_RIGHT")
 
@@ -81,6 +89,18 @@ class SettingsViewModel(
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             repository.saveThemeMode(mode)
+        }
+    }
+
+    fun setLightThemePalette(paletteKey: String) {
+        viewModelScope.launch {
+            repository.saveLightThemePalette(paletteKey)
+        }
+    }
+
+    fun setDarkThemePalette(paletteKey: String) {
+        viewModelScope.launch {
+            repository.saveDarkThemePalette(paletteKey)
         }
     }
 

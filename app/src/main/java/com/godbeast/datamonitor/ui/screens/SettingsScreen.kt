@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,6 +55,8 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsState()
     val useMaterialYou by viewModel.useMaterialYou.collectAsState()
     val useAmoled by viewModel.useAmoled.collectAsState()
+    val lightThemePalette by viewModel.lightThemePalette.collectAsState()
+    val darkThemePalette by viewModel.darkThemePalette.collectAsState()
     val checkUpdatesAutomatically by viewModel.checkUpdatesAutomatically.collectAsState()
 
     val accentColor by viewModel.accentColor.collectAsState()
@@ -60,6 +66,21 @@ fun SettingsScreen(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         else -> isSystemInDark
+    }
+
+    val activeLightPalette = com.godbeast.datamonitor.ui.theme.LightThemePalette.fromKey(lightThemePalette)
+    val activeDarkPalette = com.godbeast.datamonitor.ui.theme.DarkThemePalette.fromKey(darkThemePalette)
+    val isDefaultPaletteActive = if (isDark) {
+        activeDarkPalette == com.godbeast.datamonitor.ui.theme.DarkThemePalette.DEFAULT
+    } else {
+        activeLightPalette == com.godbeast.datamonitor.ui.theme.LightThemePalette.DEFAULT
+    }
+
+    val activePaletteLabel = if (isDark) activeDarkPalette.displayName else activeLightPalette.displayName
+    val themeModeLabel = when (themeMode) {
+        ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+        ThemeMode.DARK -> stringResource(R.string.theme_dark)
+        else -> stringResource(R.string.theme_system)
     }
 
     val switchColors = if (useMaterialYou) {
@@ -142,207 +163,284 @@ fun SettingsScreen(
         }
     }
 
+    var lastBackupMs by remember { mutableStateOf(ArchiveBackup.lastAutoBackupTimeMillis(context)) }
+    val autoBackupSubtitle = remember(lastBackupMs) {
+        if (lastBackupMs != null && (lastBackupMs ?: 0L) > 0L) {
+            val fmt = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH)
+            "Auto-saved to Downloads/ByteMonitor (${fmt.format(java.util.Date(lastBackupMs!!))})"
+        } else {
+            "Automatically saves daily & monthly to Downloads/ByteMonitor"
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
     ) {
-        SettingsGroup(title = stringResource(R.string.settings_section_appearance), staggerIndex = 0) {
-            SettingsItem(
-                icon = Icons.Rounded.Palette,
-                title = stringResource(R.string.settings_app_theme),
-                subtitle = when (themeMode) {
-                    ThemeMode.LIGHT -> stringResource(R.string.theme_light)
-                    ThemeMode.DARK -> stringResource(R.string.theme_dark)
-                    else -> stringResource(R.string.theme_system)
-                },
-                onClick = { showThemeDialog = true }
-            )
+        SettingsGroup(
+            title = stringResource(R.string.settings_section_appearance),
+            icon = Icons.Outlined.Palette,
+            staggerIndex = 0,
+            isFirstGroup = true
+        ) {
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Palette,
+                    title = stringResource(R.string.settings_app_theme),
+                    subtitle = "$themeModeLabel · $activePaletteLabel",
+                    onClick = { showThemeDialog = true },
+                    position = position
+                )
+            }
 
-            SettingsItem(
-                icon = Icons.Rounded.Bolt,
-                title = stringResource(R.string.settings_material_you),
-                subtitle = stringResource(R.string.settings_material_you_desc),
-                trailingContent = {
-                    Switch(
-                        checked = useMaterialYou,
-                        onCheckedChange = { checked ->
+            if (isDefaultPaletteActive) {
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Bolt,
+                        title = stringResource(R.string.settings_material_you),
+                        subtitle = stringResource(R.string.settings_material_you_desc),
+                        onClick = {
                             themeTransition.startTransition {
-                                viewModel.setUseMaterialYou(checked)
+                                viewModel.setUseMaterialYou(!useMaterialYou)
                             }
                         },
-                        colors = switchColors,
-                        thumbContent = { thumbContent(useMaterialYou) }
+                        trailingContent = {
+                            Switch(
+                                checked = useMaterialYou,
+                                onCheckedChange = { checked ->
+                                    themeTransition.startTransition {
+                                        viewModel.setUseMaterialYou(checked)
+                                    }
+                                },
+                                colors = switchColors,
+                                thumbContent = { thumbContent(useMaterialYou) }
+                            )
+                        },
+                        position = position
                     )
                 }
-            )
 
-            if (!useMaterialYou) {
-                SettingsItem(
-                    icon = Icons.Rounded.ColorLens,
-                    title = stringResource(R.string.settings_accent_color),
-                    subtitle = stringResource(R.string.settings_accent_color_desc),
-                    onClick = { showAccentColorDialog = true },
-                    trailingContent = {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .background(
-                                    color = accentColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
-                                    shape = CircleShape
+                if (!useMaterialYou) {
+                    item { position ->
+                        SettingsItem(
+                            icon = Icons.Rounded.ColorLens,
+                            title = stringResource(R.string.settings_accent_color),
+                            subtitle = stringResource(R.string.settings_accent_color_desc),
+                            onClick = { showAccentColorDialog = true },
+                            trailingContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .background(
+                                            color = accentColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
+                                            shape = CircleShape
+                                        )
                                 )
+                            },
+                            position = position
                         )
                     }
-                )
+                }
             }
 
             if (isDark) {
-                SettingsItem(
-                    icon = Icons.Rounded.DarkMode,
-                    title = stringResource(R.string.settings_amoled_mode),
-                    subtitle = stringResource(R.string.settings_amoled_mode_desc),
-                    trailingContent = {
-                        Switch(
-                            checked = useAmoled,
-                            onCheckedChange = { checked ->
-                                themeTransition.startTransition {
-                                    viewModel.setUseAmoled(checked)
-                                }
-                            },
-                            colors = switchColors,
-                            thumbContent = { thumbContent(useAmoled) }
-                        )
-                    }
-                )
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.DarkMode,
+                        title = stringResource(R.string.settings_amoled_mode),
+                        subtitle = stringResource(R.string.settings_amoled_mode_desc),
+                        onClick = {
+                            themeTransition.startTransition {
+                                viewModel.setUseAmoled(!useAmoled)
+                            }
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = useAmoled,
+                                onCheckedChange = { checked ->
+                                    themeTransition.startTransition {
+                                        viewModel.setUseAmoled(checked)
+                                    }
+                                },
+                                colors = switchColors,
+                                thumbContent = { thumbContent(useAmoled) }
+                            )
+                        },
+                        position = position
+                    )
+                }
             }
-
         }
 
         // [Live Refresh]: Hardcoded to 3 seconds in LiveRefresh.kt (LIVE_REFRESH_INTERVAL_SECONDS)
-        // for optimal real-time fluidity and zero background battery cost. Re-add this group if
-        // user-configurable live refresh cadence is ever desired.
+        // for optimal real-time fluidity and zero background battery cost.
 
-        SettingsGroup(title = stringResource(R.string.settings_section_widget), staggerIndex = 1) {
-            SettingsItem(
-                icon = Icons.Rounded.Widgets,
-                title = stringResource(R.string.title_homescreen_widgets),
-                subtitle = stringResource(R.string.settings_home_widgets_desc),
-                onClick = onOpenWidgets
-            )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_section_history_backup), staggerIndex = 2) {
-            var lastBackupMs by remember { mutableStateOf(ArchiveBackup.lastAutoBackupTimeMillis(context)) }
-            val autoBackupSubtitle = remember(lastBackupMs) {
-                if (lastBackupMs != null && (lastBackupMs ?: 0L) > 0L) {
-                    val fmt = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH)
-                    "Auto-saved to Downloads/ByteMonitor (${fmt.format(java.util.Date(lastBackupMs!!))})"
-                } else {
-                    "Automatically saves daily & monthly to Downloads/ByteMonitor"
-                }
-            }
-
-            SettingsItem(
-                icon = Icons.Rounded.History,
-                title = stringResource(R.string.settings_retention_policy_title),
-                subtitle = stringResource(R.string.settings_retention_policy_desc)
-            )
-            if (horizonString != null) {
+        SettingsGroup(
+            title = stringResource(R.string.settings_section_widget),
+            icon = Icons.Outlined.Widgets,
+            staggerIndex = 1
+        ) {
+            item { position ->
                 SettingsItem(
-                    icon = Icons.Rounded.CalendarMonth,
-                    title = stringResource(R.string.settings_history_horizon_title),
-                    subtitle = horizonString
+                    icon = Icons.Rounded.Widgets,
+                    title = stringResource(R.string.title_homescreen_widgets),
+                    subtitle = stringResource(R.string.settings_home_widgets_desc),
+                    onClick = onOpenWidgets,
+                    position = position
                 )
             }
-            SettingsItem(
-                icon = Icons.Rounded.Sync,
-                title = stringResource(R.string.settings_auto_backup_title),
-                subtitle = autoBackupSubtitle,
-                onClick = {
-                    coroutineScope.launch {
-                        val ok = ArchiveBackup.syncAutoBackup(context, force = true)
-                        if (ok) {
-                            lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
-                        }
-                        Toast.makeText(
-                            context,
-                            if (ok) R.string.toast_auto_backup_success else R.string.toast_export_failed,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Upload,
-                title = stringResource(R.string.settings_backup_export),
-                subtitle = stringResource(R.string.settings_backup_export_desc),
-                onClick = {
-                    val dateStr = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"))
-                    exportLauncher.launch("bytemonitor-history-$dateStr.bmarchive")
-                }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Download,
-                title = stringResource(R.string.settings_backup_import),
-                subtitle = stringResource(R.string.settings_backup_import_desc),
-                onClick = {
-                    importLauncher.launch(arrayOf("*/*"))
-                }
-            )
         }
 
-        SettingsGroup(title = stringResource(R.string.settings_section_about), staggerIndex = 3) {
-            SettingsItem(
-                icon = painterResource(id = R.drawable.ic_github),
-                title = stringResource(R.string.settings_repo_link),
-                trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
-                onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, REPO_URL.toUri())
-                    val activity = context.findActivity()
-                    val targetContext = activity ?: context
-                    if (targetContext !is Activity) {
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        targetContext.startActivity(intent)
-                    } catch (_: Exception) {}
-                }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Sync,
-                title = stringResource(R.string.settings_auto_check_updates),
-                subtitle = stringResource(R.string.settings_auto_check_updates_desc),
-                trailingContent = {
-                    Switch(
-                        checked = checkUpdatesAutomatically,
-                        onCheckedChange = { viewModel.setCheckUpdatesAutomatically(it) },
-                        colors = switchColors,
-                        thumbContent = { thumbContent(checkUpdatesAutomatically) }
+        SettingsGroup(
+            title = stringResource(R.string.settings_section_history_backup),
+            icon = Icons.Outlined.CloudQueue,
+            staggerIndex = 2
+        ) {
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.History,
+                    title = stringResource(R.string.settings_retention_policy_title),
+                    subtitle = stringResource(R.string.settings_retention_policy_desc),
+                    position = position
+                )
+            }
+
+            if (horizonString != null) {
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.CalendarMonth,
+                        title = stringResource(R.string.settings_history_horizon_title),
+                        subtitle = horizonString,
+                        position = position
                     )
                 }
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Refresh,
-                title = stringResource(R.string.settings_check_updates),
-                subtitle = stringResource(R.string.settings_check_updates_desc),
-                onClick = onCheckForUpdates
-            )
-            SettingsItem(
-                icon = Icons.Rounded.Info,
-                title = stringResource(R.string.settings_version_label),
-                subtitle = versionName,
-                showChevron = true
-            )
+            }
+
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Sync,
+                    title = stringResource(R.string.settings_auto_backup_title),
+                    subtitle = autoBackupSubtitle,
+                    onClick = {
+                        coroutineScope.launch {
+                            val ok = ArchiveBackup.syncAutoBackup(context, force = true)
+                            if (ok) {
+                                lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+                            }
+                            Toast.makeText(
+                                context,
+                                if (ok) R.string.toast_auto_backup_success else R.string.toast_export_failed,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    position = position
+                )
+            }
+
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Upload,
+                    title = stringResource(R.string.settings_backup_export),
+                    subtitle = stringResource(R.string.settings_backup_export_desc),
+                    onClick = {
+                        val dateStr = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"))
+                        exportLauncher.launch("bytemonitor-history-$dateStr.bmarchive")
+                    },
+                    position = position
+                )
+            }
+
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Download,
+                    title = stringResource(R.string.settings_backup_import),
+                    subtitle = stringResource(R.string.settings_backup_import_desc),
+                    onClick = {
+                        importLauncher.launch(arrayOf("*/*"))
+                    },
+                    position = position
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(62.dp).navigationBarsPadding())
+        SettingsGroup(
+            title = stringResource(R.string.settings_section_about),
+            icon = Icons.Outlined.Info,
+            staggerIndex = 3
+        ) {
+            item { position ->
+                SettingsItem(
+                    icon = painterResource(id = R.drawable.ic_github),
+                    title = stringResource(R.string.settings_repo_link),
+                    trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, REPO_URL.toUri())
+                        val activity = context.findActivity()
+                        val targetContext = activity ?: context
+                        if (targetContext !is Activity) {
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        try {
+                            targetContext.startActivity(intent)
+                        } catch (_: Exception) {}
+                    },
+                    position = position
+                )
+            }
+
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Sync,
+                    title = stringResource(R.string.settings_auto_check_updates),
+                    subtitle = stringResource(R.string.settings_auto_check_updates_desc),
+                    onClick = { viewModel.setCheckUpdatesAutomatically(!checkUpdatesAutomatically) },
+                    trailingContent = {
+                        Switch(
+                            checked = checkUpdatesAutomatically,
+                            onCheckedChange = { viewModel.setCheckUpdatesAutomatically(it) },
+                            colors = switchColors,
+                            thumbContent = { thumbContent(checkUpdatesAutomatically) }
+                        )
+                    },
+                    position = position
+                )
+            }
+
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Refresh,
+                    title = stringResource(R.string.settings_check_updates),
+                    subtitle = stringResource(R.string.settings_check_updates_desc),
+                    onClick = onCheckForUpdates,
+                    position = position
+                )
+            }
+
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.settings_version_label),
+                    subtitle = versionName,
+                    showChevron = true,
+                    position = position
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(96.dp).navigationBarsPadding())
     }
 
     if (showThemeDialog) {
         ThemeDialog(
             currentTheme = themeMode,
+            currentLightPalette = lightThemePalette,
+            currentDarkPalette = darkThemePalette,
             onDismiss = { showThemeDialog = false },
-            onSelect = viewModel::setThemeMode
+            onSelectMode = viewModel::setThemeMode,
+            onSelectLightPalette = viewModel::setLightThemePalette,
+            onSelectDarkPalette = viewModel::setDarkThemePalette,
         )
     }
 

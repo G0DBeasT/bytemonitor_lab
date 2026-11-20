@@ -135,7 +135,9 @@ class MainActivity : ComponentActivity() {
                 val useMaterialYou = repository.useMaterialYou.first()
                 val useAmoled = repository.useAmoled.first()
                 val accentColor = repository.accentColor.first()
-                value = ThemeSettings(themeMode, useMaterialYou, useAmoled, accentColor)
+                val lightPalette = repository.lightThemePalette.first()
+                val darkPalette = repository.darkThemePalette.first()
+                value = ThemeSettings(themeMode, useMaterialYou, useAmoled, accentColor, lightPalette, darkPalette)
             }
 
             val settings = themeSettingsState.value
@@ -174,7 +176,9 @@ class MainActivity : ComponentActivity() {
                                     initialTheme = settings.themeMode,
                                     initialMaterialYou = settings.useMaterialYou,
                                     initialAmoled = settings.useAmoled,
-                                    initialAccent = settings.accentColor
+                                    initialAccent = settings.accentColor,
+                                    initialLightPalette = settings.lightPalette,
+                                    initialDarkPalette = settings.darkPalette,
                                 ) as T
                             }
                         },
@@ -209,6 +213,8 @@ class MainActivity : ComponentActivity() {
                 val useMaterialYou by settingsViewModel.useMaterialYou.collectAsState()
                 val useAmoled by settingsViewModel.useAmoled.collectAsState()
                 val accentColor by settingsViewModel.accentColor.collectAsState()
+                val lightThemePalette by settingsViewModel.lightThemePalette.collectAsState()
+                val darkThemePalette by settingsViewModel.darkThemePalette.collectAsState()
                 val onboardingCompleted by repository.onboardingCompleted.collectAsState(null)
 
                 // English-only app: no runtime locale switching, always LTR.
@@ -279,6 +285,8 @@ class MainActivity : ComponentActivity() {
                         ) {
                             FlowMeterTheme(
                                 themeMode = themeMode,
+                                lightPaletteKey = lightThemePalette,
+                                darkPaletteKey = darkThemePalette,
                                 useMaterialYou = useMaterialYou,
                                 useAmoled = useAmoled,
                                 accentColor = accentColor,
@@ -395,5 +403,7 @@ private data class ThemeSettings(
     val themeMode: String,
     val useMaterialYou: Boolean,
     val useAmoled: Boolean,
-    val accentColor: Long?
+    val accentColor: Long?,
+    val lightPalette: String,
+    val darkPalette: String,
 )

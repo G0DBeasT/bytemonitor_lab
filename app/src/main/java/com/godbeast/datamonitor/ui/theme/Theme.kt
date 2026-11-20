@@ -277,6 +277,8 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun FlowMeterTheme(
     themeMode: String = ThemeMode.SYSTEM,
+    lightPaletteKey: String = LightThemePalette.DEFAULT.key,
+    darkPaletteKey: String = DarkThemePalette.DEFAULT.key,
     useMaterialYou: Boolean = true,
     useAmoled: Boolean = false,
     accentColor: Long? = null,
@@ -291,7 +293,14 @@ fun FlowMeterTheme(
         else -> systemInDark
     }
 
+    val lightPalette = LightThemePalette.fromKey(lightPaletteKey)
+    val darkPalette = DarkThemePalette.fromKey(darkPaletteKey)
+
+    val curatedScheme = if (isDark) darkPalette.toColorScheme() else lightPalette.toColorScheme()
+    val isCustomCuratedPalette = curatedScheme != null
+
     var colorScheme = when {
+        curatedScheme != null -> curatedScheme
         useMaterialYou && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -299,12 +308,18 @@ fun FlowMeterTheme(
         else -> LightColorScheme
     }
 
-    if (!useMaterialYou && (accentColor != null)) {
+    if (!isCustomCuratedPalette && !useMaterialYou && (accentColor != null)) {
         colorScheme = deriveCustomColorScheme(Color(accentColor), isDark)
     }
 
     if (isDark && useAmoled) {
         colorScheme = colorScheme.toAmoled()
+    }
+
+    val extendedColors = if (isDark) {
+        darkPalette.toExtendedColors()
+    } else {
+        lightPalette.toExtendedColors()
     }
 
     val view = LocalView.current
@@ -320,11 +335,13 @@ fun FlowMeterTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalAppExtendedColors provides extendedColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            content = content
+        )
+    }
 }
 
 private fun ColorScheme.toAmoled(): ColorScheme {
@@ -332,12 +349,13 @@ private fun ColorScheme.toAmoled(): ColorScheme {
         background = Color.Black,
         surface = Color.Black,
         surfaceVariant = Color(0xFF0A0A0A),
-        surfaceContainer = Color(0xFF050505),
-        surfaceContainerLow = Color.Black,
-        surfaceContainerHigh = Color(0xFF0F0F0F),
-        surfaceContainerHighest = Color(0xFF141414),
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF080808),
+        surfaceContainer = Color(0xFF0E0E0E),
+        surfaceContainerHigh = Color(0xFF141414),
+        surfaceContainerHighest = Color(0xFF1B1B1B),
         surfaceDim = Color.Black,
-        surfaceBright = Color(0xFF1A1B1E)
+        surfaceBright = Color(0xFF222222)
     )
 }
 

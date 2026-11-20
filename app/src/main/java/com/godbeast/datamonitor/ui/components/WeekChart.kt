@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
+import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -443,8 +444,8 @@ fun InteractiveScrubBarChart(
     isLoading: Boolean = false,
     animationEpoch: Int = 0,
     maxLabel: String = "",
-    downloadColor: Color = Color(0xFF00B4D8), // GlassWire Cyan
-    uploadColor: Color = Color(0xFF9EF01A)    // GlassWire Lime
+    downloadColor: Color = LocalAppExtendedColors.current.chartDownload,
+    uploadColor: Color = LocalAppExtendedColors.current.chartUpload
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -506,6 +507,7 @@ fun InteractiveScrubBarChart(
     val baselineDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
     val labelBaseColor = MaterialTheme.colorScheme.onSurfaceVariant
     val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val zeroDotColor = MaterialTheme.colorScheme.outlineVariant
 
     fun resolveIndexFromX(x: Float, width: Float, count: Int): Int {
         if (count <= 0 || width <= 0f) return 0
@@ -551,7 +553,7 @@ fun InteractiveScrubBarChart(
 
             if (bucket.totalBytes <= 0L) {
                 drawCircle(
-                    color = Color.Gray.copy(alpha = 0.45f * alphaMultiplier),
+                    color = zeroDotColor.copy(alpha = 0.55f * alphaMultiplier),
                     radius = barWidth / 2.4f,
                     center = Offset(centerX, baselineY)
                 )
@@ -832,11 +834,10 @@ fun UsageSemiGauge(
     isLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val downColor = if (darkTheme) Color(0xFF00B4D8) else lerp(primary, Color.White, 0.25f)
-    val upColor = if (darkTheme) Color(0xFF9EF01A) else primary
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val extendedColors = LocalAppExtendedColors.current
+    val downColor = extendedColors.gaugeDownload
+    val upColor = extendedColors.gaugeUpload
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
     val sheenColor = Color.White
     val fraction = downFraction.coerceIn(0f, 1f)
 

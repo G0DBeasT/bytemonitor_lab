@@ -115,39 +115,25 @@ fun WidgetsScreen(
             }
 
             StaggeredEntrance(index = 1) {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        var showUpdateIntervalDialog by remember { mutableStateOf(false) }
-                        val intervalText = getIntervalText(widgetUpdateInterval)
-                        SettingsItem(
-                            icon = Icons.Rounded.Update,
-                            title = stringResource(R.string.label_update_interval),
-                            subtitle = stringResource(R.string.desc_update_interval_format, intervalText),
-                            onClick = { showUpdateIntervalDialog = true }
-                        )
+                var showUpdateIntervalDialog by remember { mutableStateOf(false) }
+                val intervalText = getIntervalText(widgetUpdateInterval)
+                SettingsItem(
+                    icon = Icons.Rounded.Update,
+                    title = stringResource(R.string.label_update_interval),
+                    subtitle = stringResource(R.string.desc_update_interval_format, intervalText),
+                    onClick = { showUpdateIntervalDialog = true }
+                )
 
-                        if (showUpdateIntervalDialog) {
-                            WidgetUpdateIntervalDialog(
-                                currentInterval = widgetUpdateInterval,
-                                onDismiss = { showUpdateIntervalDialog = false },
-                                onSelect = { selectedInterval ->
-                                    scope.launch {
-                                        repository.setWidgetUpdateInterval(selectedInterval)
-                                    }
-                                }
-                            )
+                if (showUpdateIntervalDialog) {
+                    WidgetUpdateIntervalDialog(
+                        currentInterval = widgetUpdateInterval,
+                        onDismiss = { showUpdateIntervalDialog = false },
+                        onSelect = { selectedInterval ->
+                            scope.launch {
+                                repository.setWidgetUpdateInterval(selectedInterval)
+                            }
                         }
-                    }
+                    )
                 }
             }
 
