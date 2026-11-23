@@ -19,9 +19,7 @@ object ThemeMode {
 class SettingsViewModel(
     private val repository: UserPreferencesRepository,
     initialTheme: String = ThemeMode.SYSTEM,
-    initialMaterialYou: Boolean = true,
     initialAmoled: Boolean = false,
-    initialAccent: Long? = null,
     initialLightPalette: String = "DEFAULT",
     initialDarkPalette: String = "DEFAULT",
 ) : ViewModel() {
@@ -30,31 +28,18 @@ class SettingsViewModel(
         // Migrate legacy configurations to modern options format where applicable.
         viewModelScope.launch {
             when (repository.themeMode.first()) {
-                "Material" -> {
-                    repository.saveThemeMode(ThemeMode.SYSTEM)
-                    repository.setUseMaterialYou(enabled = true)
-                }
+                "Material" -> repository.saveThemeMode(ThemeMode.SYSTEM)
                 "Amoled" -> {
                     repository.saveThemeMode(ThemeMode.DARK)
                     repository.setUseAmoled(enabled = true)
-                    repository.setUseMaterialYou(enabled = false)
                 }
-                "White" -> {
-                    repository.saveThemeMode(ThemeMode.LIGHT)
-                    repository.setUseMaterialYou(enabled = false)
-                }
+                "White" -> repository.saveThemeMode(ThemeMode.LIGHT)
             }
         }
     }
 
-    val accentColor: StateFlow<Long?> = repository.accentColor
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialAccent)
-
     val themeMode: StateFlow<String> = repository.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialTheme)
-
-    val useMaterialYou: StateFlow<Boolean> = repository.useMaterialYou
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = initialMaterialYou)
 
     val useAmoled: StateFlow<Boolean> = repository.useAmoled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = initialAmoled)
@@ -80,12 +65,6 @@ class SettingsViewModel(
     val liveRefreshSeconds: StateFlow<Int> = repository.liveRefreshSeconds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = 3)
 
-    fun setAccentColor(color: Long?) {
-        viewModelScope.launch {
-            repository.setAccentColor(color)
-        }
-    }
-
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             repository.saveThemeMode(mode)
@@ -101,12 +80,6 @@ class SettingsViewModel(
     fun setDarkThemePalette(paletteKey: String) {
         viewModelScope.launch {
             repository.saveDarkThemePalette(paletteKey)
-        }
-    }
-
-    fun setUseMaterialYou(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setUseMaterialYou(enabled)
         }
     }
 

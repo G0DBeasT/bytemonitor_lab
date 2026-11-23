@@ -41,11 +41,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.LinkedHashMap
 import java.util.Locale
 import com.godbeast.datamonitor.utils.SizeFormatter
+import com.godbeast.datamonitor.utils.DateFormats
 
 /** How many periods back the ‹ arrow can walk, per range. */
 private val CHART_MAX_BACK = mapOf(
@@ -264,8 +264,7 @@ class HomeViewModel(
             homeAppsScope = if (newIndex >= 0) {
                 if (chartRange == ChartRange.TODAY) data.labels.getOrNull(newIndex) ?: data.title
                 else {
-                    val scopeFormat = SimpleDateFormat("d MMM", Locale.ENGLISH)
-                    data.dates.getOrNull(newIndex)?.let { scopeFormat.format(it.time) } ?: data.title
+                    data.dates.getOrNull(newIndex)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: data.title
                 }
             } else {
                 data.title
@@ -432,6 +431,10 @@ class HomeViewModel(
     private val bucketCache = LinkedHashMap<String, LongArray>(64, 0.75f, true)
     private var bucketCachePeriodKey = ""
 
+    // Cooldown trackers to prevent excessive background widget updates and app-list resolutions
+    private var lastWidgetRefreshTime = 0L
+    private var lastAppListResolveTime = 0L
+
     // Refresh all usage statistics for the UI (full update, shows loading state).
     fun updateTotalUsage() {
         launchUpdate(isLive = false)
@@ -442,6 +445,7 @@ class HomeViewModel(
     // (past) windows, and relies on the bucket cache so only the live bucket and the
     // summary counters are re-read. Skipped while another update is in flight.
     fun refreshLive() {
+        if (chartPeriodOffset < 0) return
         if (updateJob?.isActive == true || liveJob?.isActive == true) return
         launchUpdate(isLive = true)
     }
@@ -475,19 +479,23 @@ class HomeViewModel(
             val resetHour = repository.resetTimeHour.first()
             val resetMinute = repository.resetTimeMinute.first()
 
+            val currentTime = System.currentTimeMillis()
+
             // A full open/period change heals recent closed hours asynchronously in the background.
             // Live ticks skip this; the periodic WorkManager recorder owns background ticks.
+            // Throttled to 5 minutes so filter taps and swiping don't spam widget re-renders.
             if (!isLive) {
-                viewModelScope.launch(Dispatchers.IO) {
-                    AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute)
-                    com.godbeast.datamonitor.receiver.refreshAllWidgets(applicationContext)
+                if (currentTime - lastWidgetRefreshTime >= 5 * 60 * 1000L) {
+                    lastWidgetRefreshTime = currentTime
+                    viewModelScope.launch(Dispatchers.IO) {
+                        AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute)
+                        com.godbeast.datamonitor.receiver.refreshAllWidgets(applicationContext)
+                    }
                 }
             }
 
             val networkStatsManager = applicationContext.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
             val calendar = Calendar.getInstance()
-
-            val currentTime = System.currentTimeMillis()
 
             calendar[Calendar.HOUR_OF_DAY] = resetHour
             calendar[Calendar.MINUTE] = resetMinute
@@ -578,30 +586,33 @@ class HomeViewModel(
                 isChartLoading = false
             }
 
-            // Adjacent-period pre-fetch for seamless 3-pane swiping
-            prefetchAdjacentPeriods(
-                manager = networkStatsManager,
-                range = range,
-                customStart = customStart,
-                customEnd = customEnd,
-                resetHour = resetHour,
-                resetMinute = resetMinute,
-                currentTime = currentTime,
-                todayStart = startTimeDay,
-                monthStart = startTimeMonth,
-                centerOffset = offset,
-                metric = metric
-            )
+            // Adjacent-period pre-fetch for seamless 3-pane swiping (skip during live ticks)
+            if (!isLive) {
+                prefetchAdjacentPeriods(
+                    manager = networkStatsManager,
+                    range = range,
+                    customStart = customStart,
+                    customEnd = customEnd,
+                    resetHour = resetHour,
+                    resetMinute = resetMinute,
+                    currentTime = currentTime,
+                    todayStart = startTimeDay,
+                    monthStart = startTimeMonth,
+                    centerOffset = offset,
+                    metric = metric
+                )
+            }
 
             // Stage 2: Resolve app breakdown list (PackageManager icon/label resolution)
             val appStart = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart
             val appEnd = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd
             // A window that ends before "now" is historical and never changes, so a
             // live tick keeps the already-loaded list instead of re-querying it.
-            // UsageArchive.appSlicesForWindow queries historical archives merged with live stats.
-            val (apps, resolvedSystemApps) = if (isLive && appEnd < currentTime && homeApps.isNotEmpty()) {
+            // Throttle live app-list resolution to every 15 seconds to avoid CPU/IPC churn.
+            val (apps, resolvedSystemApps) = if (isLive && (appEnd < currentTime || (currentTime - lastAppListResolveTime < 15_000L)) && homeApps.isNotEmpty()) {
                 homeApps to systemApps
             } else {
+                lastAppListResolveTime = currentTime
                 val result = AppUsageResolver.resolveAppUsageList(
                     context = applicationContext,
                     startTime = appStart,
@@ -618,8 +629,7 @@ class HomeViewModel(
                 homeAppsScope = if (index >= 0) {
                     if (range == ChartRange.TODAY) chartData.labels.getOrNull(index) ?: chartData.title
                     else {
-                        val scopeFormat = SimpleDateFormat("d MMM", Locale.ENGLISH)
-                        chartData.dates.getOrNull(index)?.let { scopeFormat.format(it.time) } ?: chartData.title
+                        chartData.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: chartData.title
                     }
                 } else {
                     chartData.title
@@ -1028,16 +1038,6 @@ class HomeViewModel(
         if (starts.isEmpty()) starts.add(todayStart)
 
         val locale = Locale.ENGLISH
-        val hourFormat = SimpleDateFormat("h a", locale)
-        val weekdayFormat = SimpleDateFormat("EEE", locale)
-        val dayNumberFormat = SimpleDateFormat("d", locale)
-        val dayMonthFormat = SimpleDateFormat("d MMM", locale)
-        val monthFormat = SimpleDateFormat("MMM", locale)
-        val monthNameFormat = SimpleDateFormat("MMMM", locale)
-        val monthFullYearFormat = SimpleDateFormat("MMM yyyy", locale)
-        val monthNameYearFormat = SimpleDateFormat("MMMM yyyy", locale)
-        val fullFormat = SimpleDateFormat("d MMM yyyy", locale)
-        val yearFormat = SimpleDateFormat("yyyy", locale)
         val todayLabel = applicationContext.getString(R.string.label_today)
 
         val dates = starts.map { millis ->
@@ -1047,24 +1047,24 @@ class HomeViewModel(
         val labels = dates.mapIndexed { index, cal ->
             when (range) {
                 ChartRange.TODAY ->
-                    hourFormat.format(cal.time)
+                    DateFormats.format(DateFormats.HOUR, cal)
                         .replace(" ", "")
                         .removeSuffix("M")
                         .lowercase(locale)
                 ChartRange.WEEK -> if (index == dates.lastIndex && periodOffset == 0) todayLabel
-                else weekdayFormat.format(cal.time)
-                ChartRange.MONTH -> if (index == 0) monthFormat.format(cal.time)
-                else dayNumberFormat.format(cal.time)
+                else DateFormats.format(DateFormats.WEEKDAY, cal)
+                ChartRange.MONTH -> if (index == 0) DateFormats.format(DateFormats.MONTH, cal)
+                else DateFormats.format(DateFormats.DAY_NUMBER, cal)
 
-                ChartRange.YEAR -> monthFormat.format(cal.time)
+                ChartRange.YEAR -> DateFormats.format(DateFormats.MONTH, cal)
 
                 ChartRange.CUSTOM -> when (unit) {
-                    BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
-                    BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
-                    BucketUnit.MONTHLY -> monthFormat.format(cal.time)
+                    BucketUnit.DAILY -> DateFormats.format(DateFormats.DAY_NUMBER, cal)
+                    BucketUnit.WEEKLY -> DateFormats.format(DateFormats.DAY_MONTH, cal)
+                    BucketUnit.MONTHLY -> DateFormats.format(DateFormats.MONTH, cal)
 
                     BucketUnit.HOURLY ->
-                        hourFormat.format(cal.time)
+                        DateFormats.format(DateFormats.HOUR, cal)
                             .replace(" ", "")
                             .removeSuffix("M")
                             .lowercase(locale)
@@ -1100,52 +1100,52 @@ class HomeViewModel(
         val lastDate = dates.last().time
         val title = when (range) {
             ChartRange.TODAY ->
-                if (periodOffset == 0) todayLabel else dayMonthFormat.format(firstDate)
+                if (periodOffset == 0) todayLabel else DateFormats.format(DateFormats.DAY_MONTH, firstDate)
 
-            ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
+            ChartRange.WEEK -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.DAY_MONTH, lastDate)}"
 
             ChartRange.MONTH ->
                 if (dates.first().get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)) {
-                    monthNameFormat.format(firstDate)
+                    DateFormats.format(DateFormats.MONTH_NAME, firstDate)
                 } else {
-                    monthNameYearFormat.format(firstDate)
+                    DateFormats.format(DateFormats.MONTH_NAME_YEAR, firstDate)
                 }
 
-            ChartRange.YEAR -> yearFormat.format(firstDate)
+            ChartRange.YEAR -> DateFormats.format(DateFormats.YEAR, firstDate)
 
-            ChartRange.CUSTOM -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
+            ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.DAY_MONTH, lastDate)}"
         }
 
         val subtitle = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
-            ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
-            ChartRange.MONTH -> monthNameYearFormat.format(firstDate)
+            ChartRange.TODAY -> DateFormats.format(DateFormats.FULL, firstDate)
+            ChartRange.WEEK -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.FULL, lastDate)}"
+            ChartRange.MONTH -> DateFormats.format(DateFormats.MONTH_NAME_YEAR, firstDate)
             ChartRange.YEAR -> if (dates.size < 12) {
-                "${monthFormat.format(firstDate)} – ${monthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+                "${DateFormats.format(DateFormats.MONTH, firstDate)} – ${DateFormats.format(DateFormats.MONTH, lastDate)} ${DateFormats.format(DateFormats.YEAR, firstDate)}"
             } else {
-                yearFormat.format(firstDate)
+                DateFormats.format(DateFormats.YEAR, firstDate)
             }
 
-            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${
-                fullFormat.format(customRangeEndMillis ?: lastDate)
+            ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
+                DateFormats.format(DateFormats.FULL, customRangeEndMillis ?: lastDate)
             }"
         }
 
         val caption = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
+            ChartRange.TODAY -> DateFormats.format(DateFormats.FULL, firstDate)
             ChartRange.WEEK, ChartRange.MONTH ->
-                "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
+                "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.FULL, lastDate)}"
 
             ChartRange.YEAR -> if (dates.size < 12) {
-                "${monthFormat.format(firstDate)} – ${monthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+                "${DateFormats.format(DateFormats.MONTH, firstDate)} – ${DateFormats.format(DateFormats.MONTH, lastDate)} ${DateFormats.format(DateFormats.YEAR, firstDate)}"
             } else {
-                "${monthFullYearFormat.format(firstDate)} – ${monthFullYearFormat.format(lastDate)}"
+                "${DateFormats.format(DateFormats.MONTH_FULL_YEAR, firstDate)} – ${DateFormats.format(DateFormats.MONTH_FULL_YEAR, lastDate)}"
             }
 
             ChartRange.CUSTOM ->
-                if (dates.size == 1) fullFormat.format(firstDate)
-                else "${fullFormat.format(firstDate)} – ${
-                    fullFormat.format(customRangeEndMillis ?: lastDate)
+                if (dates.size == 1) DateFormats.format(DateFormats.FULL, firstDate)
+                else "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
+                    DateFormats.format(DateFormats.FULL, customRangeEndMillis ?: lastDate)
                 }"
         }
 

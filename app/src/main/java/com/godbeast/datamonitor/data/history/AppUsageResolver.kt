@@ -28,11 +28,18 @@ data class AppUsageResult(
 )
 
 object AppUsageResolver {
-    private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val iconCache = object : LinkedHashMap<String, ImageBitmap>(100, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
+            return size > 100
+        }
+    }
     private val resolvedUidCache = ConcurrentHashMap<Int, ResolvedInfo>()
+    private val WHITESPACE_REGEX = Regex("\\s+")
 
     fun clearCache() {
-        iconCache.clear()
+        synchronized(iconCache) {
+            iconCache.clear()
+        }
         resolvedUidCache.clear()
     }
 
@@ -45,7 +52,7 @@ object AppUsageResolver {
     )
 
     fun cleanAppName(name: String): String {
-        return name.replace(Regex("\\s+"), " ").trim()
+        return name.replace(WHITESPACE_REGEX, " ").trim()
     }
 
     private fun resolveUidToInfo(
@@ -136,8 +143,14 @@ object AppUsageResolver {
                 val appInfo = packageManager.getApplicationInfo(pkg, 0)
                 val name = packageManager.getApplicationLabel(appInfo).toString()
 
-                val icon = iconCache.getOrPut(pkg) {
-                    packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
+                val icon = synchronized(iconCache) {
+                    iconCache.get(pkg)
+                } ?: run {
+                    val bmp = packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
+                    synchronized(iconCache) {
+                        iconCache.put(pkg, bmp)
+                    }
+                    bmp
                 }
 
                 ResolvedInfo(pkg, name, icon, isSystem)
@@ -213,8 +226,14 @@ object AppUsageResolver {
 
         val systemIcon = try {
             val appInfo = packageManager.getApplicationInfo("android", 0)
-            iconCache.getOrPut("android") {
-                packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
+            synchronized(iconCache) {
+                iconCache["android"]
+            } ?: run {
+                val bmp = packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
+                synchronized(iconCache) {
+                    iconCache["android"] = bmp
+                }
+                bmp
             }
         } catch (_: Exception) {
             null

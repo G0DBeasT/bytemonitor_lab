@@ -85,12 +85,8 @@ class MonitoringBootstrapWorker(context: Context, params: WorkerParameters) : Co
 class WidgetUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         NotificationCleanup.removeLegacyNotifications(applicationContext)
-        val repository = UserPreferencesRepository(applicationContext)
-        val resetHour = repository.resetTimeHour.first()
-        val resetMinute = repository.resetTimeMinute.first()
-        val recorded = AppUsageArchive.onTick(applicationContext, resetHour, resetMinute)
         refreshAllWidgets(applicationContext)
-        return if (recorded) Result.success() else Result.retry()
+        return Result.success()
     }
 }
 
@@ -119,10 +115,13 @@ object UsageHistoryScheduler {
 
     /** Independent of the widget interval, so Widgets → Off cannot stop history. */
     fun schedule(context: Context) {
-        val request = PeriodicWorkRequestBuilder<UsageHistoryWorker>(15, TimeUnit.MINUTES).build()
+        val request = PeriodicWorkRequestBuilder<UsageHistoryWorker>(
+            60, TimeUnit.MINUTES,
+            15, TimeUnit.MINUTES
+        ).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             PERIODIC_WORK,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
     }
@@ -160,7 +159,7 @@ internal fun refreshAllWidgets(context: Context) {
 
 // Helper to manage widget background periodic updates scheduler.
 object WidgetUpdateScheduler {
-    fun schedule(context: Context, intervalMinutes: Int) {
+    fun schedule(context: Context, intervalMinutes: Int, updateExisting: Boolean = false) {
         val workManager = WorkManager.getInstance(context)
         if (intervalMinutes <= 0) {
             workManager.cancelUniqueWork("WidgetUpdateWorker")
@@ -173,7 +172,7 @@ object WidgetUpdateScheduler {
 
         workManager.enqueueUniquePeriodicWork(
             "WidgetUpdateWorker",
-            ExistingPeriodicWorkPolicy.UPDATE,
+            if (updateExisting) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
             widgetWorkRequest
         )
     }

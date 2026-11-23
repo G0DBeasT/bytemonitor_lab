@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.BuildConfig
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
+import com.godbeast.datamonitor.ui.theme.LocalIsDarkTheme
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.utils.AppReleaseInfo
 import com.godbeast.datamonitor.utils.AppUpdateHelper
@@ -173,7 +174,7 @@ fun UpdateDialog(
         versionClean = tagName.removePrefix("v"),
         publishedDate = "",
         isPreRelease = false,
-        htmlUrl = "https://github.com/G0DBeasT/ByteMonitor/releases/tag/$tagName",
+        htmlUrl = "https://github.com/G0DBeasT/bytemonitor/releases/tag/$tagName",
         apkDownloadUrl = null,
         apkSizeBytes = 0L,
         sections = emptyList(),
@@ -198,6 +199,8 @@ fun UpdateDialog(
         derivedStateOf { listState.firstVisibleItemIndex > 2 }
     }
 
+    val isDark = LocalIsDarkTheme.current
+
     ModalBottomSheet(
         onDismissRequest = {
             appUpdateHelper?.resetDownloadState()
@@ -207,7 +210,11 @@ fun UpdateDialog(
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = false,
+            isAppearanceLightStatusBars = !isDark,
+            isAppearanceLightNavigationBars = !isDark,
+        )
     ) {
         AnimatedDialogContent(onBack = {
             appUpdateHelper?.resetDownloadState()

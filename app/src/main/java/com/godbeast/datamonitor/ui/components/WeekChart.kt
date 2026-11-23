@@ -232,7 +232,6 @@ fun UsageBarChart(
 
     val selectedColor = selectedType.getColor()
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
-    val gridColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val barWidth = barWidthFor(bucketCount)
 
@@ -372,26 +371,6 @@ fun UsageBarChart(
                 }
             }
 
-            // Dotted baseline, directly under the bars.
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .padding(horizontal = 8.dp)
-            ) {
-                val dot = 1.dp.toPx()
-                val gap = 6.dp.toPx()
-                var x = 0f
-                while (x < size.width) {
-                    drawCircle(
-                        color = gridColor,
-                        radius = dot,
-                        center = Offset(x + dot, size.height / 2f)
-                    )
-                    x += gap
-                }
-            }
-
             Spacer(modifier = Modifier.height(6.dp))
 
             Row(
@@ -483,16 +462,21 @@ fun InteractiveScrubBarChart(
 
     // 2. Smooth shimmer wave while loading (when buckets are still empty/zero)
     val showLoadingWave = isLoading && !hasRealData
-    val infiniteTransition = rememberInfiniteTransition(label = "chartLoadingWave")
-    val loadingPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1150, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "loadingPhase"
-    )
+    val loadingPhase = if (showLoadingWave) {
+        val infiniteTransition = rememberInfiniteTransition(label = "chartLoadingWave")
+        val phase by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1150, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "loadingPhase"
+        )
+        phase
+    } else {
+        0f
+    }
 
     val currentMaxBytes = remember(buckets) {
         (buckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L)
@@ -504,10 +488,8 @@ fun InteractiveScrubBarChart(
         (nextBuckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L)
     }
 
-    val baselineDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
     val labelBaseColor = MaterialTheme.colorScheme.onSurfaceVariant
     val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val zeroDotColor = MaterialTheme.colorScheme.outlineVariant
 
     fun resolveIndexFromX(x: Float, width: Float, count: Int): Int {
         if (count <= 0 || width <= 0f) return 0
@@ -551,47 +533,41 @@ fun InteractiveScrubBarChart(
             val isFocused = paneSelectedIndex == null || paneSelectedIndex == index
             val alphaMultiplier = if (isFocused) 1f else 0.28f
 
-            if (bucket.totalBytes <= 0L) {
-                drawCircle(
-                    color = zeroDotColor.copy(alpha = 0.55f * alphaMultiplier),
-                    radius = barWidth / 2.4f,
-                    center = Offset(centerX, baselineY)
-                )
+            if (bucket.totalBytes <= 0L) return@forEachIndexed
+
+            // Staggered left-to-right rise from baseline
+            val barReveal = if (applyEntrance) {
+                val staggerFraction = if (count > 1) (index.toFloat() / (count - 1)) * 0.30f else 0f
+                ((entranceProgress.value - staggerFraction) / (1f - staggerFraction)).coerceIn(0f, 1f)
             } else {
-                // Staggered left-to-right rise from baseline
-                val barReveal = if (applyEntrance) {
-                    val staggerFraction = if (count > 1) (index.toFloat() / (count - 1)) * 0.30f else 0f
-                    ((entranceProgress.value - staggerFraction) / (1f - staggerFraction)).coerceIn(0f, 1f)
-                } else {
-                    1f
-                }
+                1f
+            }
 
-                val targetHeight = ((bucket.totalBytes.toFloat() / paneMaxBytes.toFloat()) * maxBarHeight)
-                    .coerceAtLeast(barWidth)
-                val animatedHeight = (targetHeight * barReveal).coerceAtLeast(if (barReveal > 0.02f) barWidth else 0f)
-                if (animatedHeight <= 0f) return@forEachIndexed
+            val targetHeight = ((bucket.totalBytes.toFloat() / paneMaxBytes.toFloat()) * maxBarHeight)
+                .coerceAtLeast(barWidth)
+            val animatedHeight = (targetHeight * barReveal).coerceAtLeast(if (barReveal > 0.02f) barWidth else 0f)
+            if (animatedHeight <= 0f) return@forEachIndexed
 
-                val uploadRatio = (bucket.uploadBytes.toFloat() / bucket.totalBytes.toFloat()).coerceIn(0f, 1f)
-                val uploadHeight = animatedHeight * uploadRatio
-                val topY = baselineY - animatedHeight
+            val uploadRatio = (bucket.uploadBytes.toFloat() / bucket.totalBytes.toFloat()).coerceIn(0f, 1f)
+            val uploadHeight = animatedHeight * uploadRatio
+            val topY = baselineY - animatedHeight
 
-                // Download segment (Cyan pill)
+            // Download segment (Cyan pill)
+            drawRoundRect(
+                color = downloadColor.copy(alpha = alphaMultiplier),
+                topLeft = Offset(centerX - barWidth / 2f, topY),
+                size = Size(barWidth, animatedHeight),
+                cornerRadius = corner
+            )
+
+            // Upload segment (Lime bottom stack)
+            if (uploadHeight > 1.dp.toPx()) {
                 drawRoundRect(
-                    color = downloadColor.copy(alpha = alphaMultiplier),
-                    topLeft = Offset(centerX - barWidth / 2f, topY),
-                    size = Size(barWidth, animatedHeight),
+                    color = uploadColor.copy(alpha = alphaMultiplier),
+                    topLeft = Offset(centerX - barWidth / 2f, baselineY - uploadHeight),
+                    size = Size(barWidth, uploadHeight),
                     cornerRadius = corner
                 )
-
-                // Upload segment (Lime bottom stack)
-                if (uploadHeight > 1.dp.toPx()) {
-                    drawRoundRect(
-                        color = uploadColor.copy(alpha = alphaMultiplier),
-                        topLeft = Offset(centerX - barWidth / 2f, baselineY - uploadHeight),
-                        size = Size(barWidth, uploadHeight),
-                        cornerRadius = corner
-                    )
-                }
             }
         }
     }
@@ -780,20 +756,6 @@ fun InteractiveScrubBarChart(
                     applyLoadingWave = false
                 )
             }
-
-            // Subtle dotted baseline
-            val dotRadius = 0.9.dp.toPx()
-            val dotGap = 6.dp.toPx()
-            val lineY = size.height - 1.5.dp.toPx()
-            var x = 0f
-            while (x < size.width) {
-                drawCircle(
-                    color = baselineDotColor,
-                    radius = dotRadius,
-                    center = Offset(x + dotRadius, lineY)
-                )
-                x += dotGap
-            }
         }
 
         // X-Axis Labels translating 1:1 with the bar canvas
@@ -885,25 +847,30 @@ fun UsageSemiGauge(
     }
 
     // 2. Indeterminate glowing scanner arc while loading / scrubbing
-    val loadingTransition = rememberInfiniteTransition(label = "semiGaugeLoading")
-    val loadingSweepPos by loadingTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "loadingSweepPos"
-    )
-    val loadingPulseAlpha by loadingTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "loadingPulseAlpha"
-    )
+    val (loadingSweepPos, loadingPulseAlpha) = if (isLoading) {
+        val loadingTransition = rememberInfiniteTransition(label = "semiGaugeLoading")
+        val sweepPos by loadingTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "loadingSweepPos"
+        )
+        val pulseAlpha by loadingTransition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.65f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "loadingPulseAlpha"
+        )
+        Pair(sweepPos, pulseAlpha)
+    } else {
+        Pair(0f, 0f)
+    }
 
     val animatedFraction by animateFloatAsState(
         targetValue = fraction,
@@ -1005,6 +972,8 @@ fun UsageSemiGauge(
             val diameter = size.width - strokeWidth
             val arcSize = Size(diameter, diameter)
             val topLeft = Offset(inset, inset)
+            val radius = diameter / 2f
+            val center = Offset(inset + radius, inset + radius)
 
             // Base semicircle track
             drawArc(
@@ -1044,31 +1013,76 @@ fun UsageSemiGauge(
             } else {
                 val downSweep = 180f * animatedFraction * fill
                 val upSweep = 180f * (1f - animatedFraction) * fill
+                val hasDownload = downSweep > 0.01f
+                val hasUpload = upSweep > 0.01f
 
-                if (downSweep > 0.01f) {
-                    drawArc(
-                        color = downColor,
-                        startAngle = 180f,
-                        sweepAngle = downSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-                }
-                if (upSweep > 0.01f) {
-                    drawArc(
-                        color = upColor,
-                        startAngle = 180f + downSweep,
-                        sweepAngle = upSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(
-                            width = strokeWidth,
-                            cap = if (downSweep <= 0.01f) StrokeCap.Round else StrokeCap.Butt
+                when {
+                    hasDownload && hasUpload -> {
+                        // Left outer rounded cap (Download at 180° -> exact left end)
+                        drawCircle(
+                            color = downColor,
+                            radius = inset,
+                            center = Offset(center.x - radius, center.y)
                         )
-                    )
+
+                        // Download arc body (180° -> 180° + downSweep) with Butt for razor-sharp seam
+                        drawArc(
+                            color = downColor,
+                            startAngle = 180f,
+                            sweepAngle = downSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                        )
+
+                        // Upload arc body (180° + downSweep -> 180° + downSweep + upSweep) with Butt
+                        drawArc(
+                            color = upColor,
+                            startAngle = 180f + downSweep,
+                            sweepAngle = upSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                        )
+
+                        // Right outer rounded cap (Upload tip at end angle; at 1f -> center.x + radius, center.y)
+                        val endAngleRad = Math.toRadians((180f + downSweep + upSweep).toDouble())
+                        val rightCapCenter = Offset(
+                            x = center.x + (radius * kotlin.math.cos(endAngleRad)).toFloat(),
+                            y = center.y + (radius * kotlin.math.sin(endAngleRad)).toFloat()
+                        )
+                        drawCircle(
+                            color = upColor,
+                            radius = inset,
+                            center = rightCapCenter
+                        )
+                    }
+
+                    hasDownload -> {
+                        drawArc(
+                            color = downColor,
+                            startAngle = 180f,
+                            sweepAngle = downSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
+
+                    hasUpload -> {
+                        drawArc(
+                            color = upColor,
+                            startAngle = 180f,
+                            sweepAngle = upSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
                 }
 
                 // Luminous completion sheen that glides across the finished arc and fades out

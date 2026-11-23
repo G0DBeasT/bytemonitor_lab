@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.ThemeTransitionKind
+import com.godbeast.datamonitor.ui.theme.LocalIsDarkTheme
 import com.godbeast.datamonitor.ui.theme.bounceClick
 
 data class TransitionOption(
@@ -35,6 +36,7 @@ fun ThemeTransitionDialog(
     onSelect: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = LocalIsDarkTheme.current
 
     val options = remember {
         listOf(
@@ -61,7 +63,11 @@ fun ThemeTransitionDialog(
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = false,
+            isAppearanceLightStatusBars = !isDark,
+            isAppearanceLightNavigationBars = !isDark,
+        )
     ) {
         AnimatedDialogContent(onBack = onDismiss) {
             Column(

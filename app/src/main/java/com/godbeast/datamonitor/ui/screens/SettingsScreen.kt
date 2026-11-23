@@ -10,9 +10,10 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.CloudQueue
@@ -22,12 +23,15 @@ import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.history.ArchiveBackup
@@ -53,13 +57,10 @@ fun SettingsScreen(
 
     val themeTransition = LocalThemeTransition.current
     val themeMode by viewModel.themeMode.collectAsState()
-    val useMaterialYou by viewModel.useMaterialYou.collectAsState()
     val useAmoled by viewModel.useAmoled.collectAsState()
     val lightThemePalette by viewModel.lightThemePalette.collectAsState()
     val darkThemePalette by viewModel.darkThemePalette.collectAsState()
     val checkUpdatesAutomatically by viewModel.checkUpdatesAutomatically.collectAsState()
-
-    val accentColor by viewModel.accentColor.collectAsState()
 
     val isSystemInDark = isSystemInDarkTheme()
     val isDark = when (themeMode) {
@@ -70,30 +71,19 @@ fun SettingsScreen(
 
     val activeLightPalette = com.godbeast.datamonitor.ui.theme.LightThemePalette.fromKey(lightThemePalette)
     val activeDarkPalette = com.godbeast.datamonitor.ui.theme.DarkThemePalette.fromKey(darkThemePalette)
-    val isDefaultPaletteActive = if (isDark) {
-        activeDarkPalette == com.godbeast.datamonitor.ui.theme.DarkThemePalette.DEFAULT
-    } else {
-        activeLightPalette == com.godbeast.datamonitor.ui.theme.LightThemePalette.DEFAULT
-    }
 
-    val activePaletteLabel = if (isDark) activeDarkPalette.displayName else activeLightPalette.displayName
+    val activePaletteLabel = when (themeMode) {
+        ThemeMode.LIGHT -> activeLightPalette.displayName
+        ThemeMode.DARK -> activeDarkPalette.displayName
+        else -> com.godbeast.datamonitor.ui.theme.LightThemePalette.DEFAULT.displayName
+    }
     val themeModeLabel = when (themeMode) {
         ThemeMode.LIGHT -> stringResource(R.string.theme_light)
         ThemeMode.DARK -> stringResource(R.string.theme_dark)
         else -> stringResource(R.string.theme_system)
     }
 
-    val switchColors = if (useMaterialYou) {
-        SwitchDefaults.colors()
-    } else {
-        SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-            checkedTrackColor = MaterialTheme.colorScheme.primary,
-            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            uncheckedBorderColor = Color.Transparent,
-        )
-    }
+    val switchColors = SwitchDefaults.colors()
 
     val thumbContent: @Composable (Boolean) -> Unit = { checked ->
         Icon(
@@ -103,8 +93,6 @@ fun SettingsScreen(
             tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
         )
     }
-
-    var showAccentColorDialog by remember { mutableStateOf(value = false) }
 
     val versionName = remember {
         try {
@@ -166,19 +154,65 @@ fun SettingsScreen(
     var lastBackupMs by remember { mutableStateOf(ArchiveBackup.lastAutoBackupTimeMillis(context)) }
     val autoBackupSubtitle = remember(lastBackupMs) {
         if (lastBackupMs != null && (lastBackupMs ?: 0L) > 0L) {
-            val fmt = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH)
-            "Auto-saved to Downloads/ByteMonitor (${fmt.format(java.util.Date(lastBackupMs!!))})"
+            val formatted = com.godbeast.datamonitor.utils.DateFormats.format(
+                com.godbeast.datamonitor.utils.DateFormats.BACKUP_TIMESTAMP,
+                lastBackupMs!!
+            )
+            "Auto-saved to Downloads/ByteMonitor ($formatted)"
         } else {
             "Automatically saves daily & monthly to Downloads/ByteMonitor"
         }
     }
 
+    val isScrolled by remember { derivedStateOf { scrollState.value > 0 } }
+    val headerContainerColor by animateColorAsState(
+        targetValue = if (isScrolled) {
+            MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = tween(durationMillis = 250),
+        label = "SettingsTopBarColorAnimation",
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        SettingsGroup(
+        Surface(
+            color = headerContainerColor,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.title_settings),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+        ) {
+            SettingsGroup(
             title = stringResource(R.string.settings_section_appearance),
             icon = Icons.Outlined.Palette,
             staggerIndex = 0,
@@ -192,56 +226,6 @@ fun SettingsScreen(
                     onClick = { showThemeDialog = true },
                     position = position
                 )
-            }
-
-            if (isDefaultPaletteActive) {
-                item { position ->
-                    SettingsItem(
-                        icon = Icons.Rounded.Bolt,
-                        title = stringResource(R.string.settings_material_you),
-                        subtitle = stringResource(R.string.settings_material_you_desc),
-                        onClick = {
-                            themeTransition.startTransition {
-                                viewModel.setUseMaterialYou(!useMaterialYou)
-                            }
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = useMaterialYou,
-                                onCheckedChange = { checked ->
-                                    themeTransition.startTransition {
-                                        viewModel.setUseMaterialYou(checked)
-                                    }
-                                },
-                                colors = switchColors,
-                                thumbContent = { thumbContent(useMaterialYou) }
-                            )
-                        },
-                        position = position
-                    )
-                }
-
-                if (!useMaterialYou) {
-                    item { position ->
-                        SettingsItem(
-                            icon = Icons.Rounded.ColorLens,
-                            title = stringResource(R.string.settings_accent_color),
-                            subtitle = stringResource(R.string.settings_accent_color_desc),
-                            onClick = { showAccentColorDialog = true },
-                            trailingContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .background(
-                                            color = accentColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
-                                            shape = CircleShape
-                                        )
-                                )
-                            },
-                            position = position
-                        )
-                    }
-                }
             }
 
             if (isDark) {
@@ -430,6 +414,7 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(96.dp).navigationBarsPadding())
+        }
     }
 
     if (showThemeDialog) {
@@ -442,13 +427,6 @@ fun SettingsScreen(
             onSelectLightPalette = viewModel::setLightThemePalette,
             onSelectDarkPalette = viewModel::setDarkThemePalette,
         )
-    }
-
-    if (showAccentColorDialog) {
-        AccentColorDialog(
-            currentColor = accentColor,
-            onDismiss = { showAccentColorDialog = false },
-        ) { viewModel.setAccentColor(it) }
     }
 }
 

@@ -20,7 +20,7 @@ import com.godbeast.datamonitor.ui.components.ChartRange
 import com.godbeast.datamonitor.ui.components.ChartType
 import com.godbeast.datamonitor.ui.components.UsageBarBucket
 import com.godbeast.datamonitor.utils.SizeFormatter
-import java.text.SimpleDateFormat
+import com.godbeast.datamonitor.utils.DateFormats
 import java.time.LocalDate
 import java.util.Calendar
 import java.util.Locale
@@ -191,8 +191,7 @@ class AppDetailViewModel(
             if (_chartRange == ChartRange.TODAY) {
                 data.labels.getOrNull(index) ?: ""
             } else {
-                val fmt = SimpleDateFormat("d MMM", Locale.ENGLISH)
-                data.dates.getOrNull(index)?.let { fmt.format(it.time) } ?: ""
+                data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: ""
             }
         } else {
             ""
@@ -507,16 +506,6 @@ class AppDetailViewModel(
         if (starts.isEmpty()) starts.add(todayStart)
 
         val locale = Locale.ENGLISH
-        val hourFormat = SimpleDateFormat("h a", locale)
-        val weekdayFormat = SimpleDateFormat("EEE", locale)
-        val dayNumberFormat = SimpleDateFormat("d", locale)
-        val dayMonthFormat = SimpleDateFormat("d MMM", locale)
-        val monthFormat = SimpleDateFormat("MMM", locale)
-        val monthNameFormat = SimpleDateFormat("MMMM", locale)
-        val monthFullYearFormat = SimpleDateFormat("MMM yyyy", locale)
-        val monthNameYearFormat = SimpleDateFormat("MMMM yyyy", locale)
-        val fullFormat = SimpleDateFormat("d MMM yyyy", locale)
-        val yearFormat = SimpleDateFormat("yyyy", locale)
         val todayLabel = applicationContext.getString(R.string.label_today)
 
         val dates = starts.map { millis ->
@@ -526,24 +515,24 @@ class AppDetailViewModel(
         val labels = dates.mapIndexed { index, cal ->
             when (range) {
                 ChartRange.TODAY ->
-                    hourFormat.format(cal.time)
+                    DateFormats.format(DateFormats.HOUR, cal)
                         .replace(" ", "")
                         .removeSuffix("M")
                         .lowercase(locale)
                 ChartRange.WEEK -> if (index == dates.lastIndex && periodOffset == 0) todayLabel
-                else weekdayFormat.format(cal.time)
-                ChartRange.MONTH -> if (index == 0) monthFormat.format(cal.time)
-                else dayNumberFormat.format(cal.time)
+                else DateFormats.format(DateFormats.WEEKDAY, cal)
+                ChartRange.MONTH -> if (index == 0) DateFormats.format(DateFormats.MONTH, cal)
+                else DateFormats.format(DateFormats.DAY_NUMBER, cal)
 
-                ChartRange.YEAR -> monthFormat.format(cal.time)
+                ChartRange.YEAR -> DateFormats.format(DateFormats.MONTH, cal)
 
                 ChartRange.CUSTOM -> when (unit) {
-                    BucketUnit.DAILY -> dayNumberFormat.format(cal.time)
-                    BucketUnit.WEEKLY -> dayMonthFormat.format(cal.time)
-                    BucketUnit.MONTHLY -> monthFormat.format(cal.time)
+                    BucketUnit.DAILY -> DateFormats.format(DateFormats.DAY_NUMBER, cal)
+                    BucketUnit.WEEKLY -> DateFormats.format(DateFormats.DAY_MONTH, cal)
+                    BucketUnit.MONTHLY -> DateFormats.format(DateFormats.MONTH, cal)
 
                     BucketUnit.HOURLY ->
-                        hourFormat.format(cal.time)
+                        DateFormats.format(DateFormats.HOUR, cal)
                             .replace(" ", "")
                             .removeSuffix("M")
                             .lowercase(locale)
@@ -579,48 +568,48 @@ class AppDetailViewModel(
         val lastDate = dates.last().time
         val title = when (range) {
             ChartRange.TODAY ->
-                if (periodOffset == 0) todayLabel else dayMonthFormat.format(firstDate)
+                if (periodOffset == 0) todayLabel else DateFormats.format(DateFormats.DAY_MONTH, firstDate)
 
-            ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
+            ChartRange.WEEK -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.DAY_MONTH, lastDate)}"
 
             ChartRange.MONTH ->
                 if (dates.first().get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)) {
-                    monthNameFormat.format(firstDate)
+                    DateFormats.format(DateFormats.MONTH_NAME, firstDate)
                 } else {
-                    monthNameYearFormat.format(firstDate)
+                    DateFormats.format(DateFormats.MONTH_NAME_YEAR, firstDate)
                 }
 
-            ChartRange.YEAR -> yearFormat.format(firstDate)
+            ChartRange.YEAR -> DateFormats.format(DateFormats.YEAR, firstDate)
 
-            ChartRange.CUSTOM -> "${dayMonthFormat.format(firstDate)} – ${dayMonthFormat.format(lastDate)}"
+            ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.DAY_MONTH, lastDate)}"
         }
 
         val subtitle = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
-            ChartRange.WEEK -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
-            ChartRange.MONTH -> monthNameYearFormat.format(firstDate)
+            ChartRange.TODAY -> DateFormats.format(DateFormats.FULL, firstDate)
+            ChartRange.WEEK -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.FULL, lastDate)}"
+            ChartRange.MONTH -> DateFormats.format(DateFormats.MONTH_NAME_YEAR, firstDate)
             ChartRange.YEAR -> if (dates.size < 12) {
-                "${monthFormat.format(firstDate)} – ${monthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+                "${DateFormats.format(DateFormats.MONTH, firstDate)} – ${DateFormats.format(DateFormats.MONTH, lastDate)} ${DateFormats.format(DateFormats.YEAR, firstDate)}"
             } else {
-                yearFormat.format(firstDate)
+                DateFormats.format(DateFormats.YEAR, firstDate)
             }
 
-            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${
-                fullFormat.format(customRangeEndMillis ?: lastDate)
+            ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
+                DateFormats.format(DateFormats.FULL, customRangeEndMillis ?: lastDate)
             }"
         }
 
         val caption = when (range) {
-            ChartRange.TODAY -> fullFormat.format(firstDate)
-            ChartRange.WEEK, ChartRange.MONTH -> "${dayMonthFormat.format(firstDate)} – ${fullFormat.format(lastDate)}"
+            ChartRange.TODAY -> DateFormats.format(DateFormats.FULL, firstDate)
+            ChartRange.WEEK, ChartRange.MONTH -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.FULL, lastDate)}"
             ChartRange.YEAR -> if (dates.size < 12) {
-                "${monthFormat.format(firstDate)} – ${monthFormat.format(lastDate)} ${yearFormat.format(firstDate)}"
+                "${DateFormats.format(DateFormats.MONTH, firstDate)} – ${DateFormats.format(DateFormats.MONTH, lastDate)} ${DateFormats.format(DateFormats.YEAR, firstDate)}"
             } else {
-                "${monthFullYearFormat.format(firstDate)} – ${monthFullYearFormat.format(lastDate)}"
+                "${DateFormats.format(DateFormats.MONTH_FULL_YEAR, firstDate)} – ${DateFormats.format(DateFormats.MONTH_FULL_YEAR, lastDate)}"
             }
 
-            ChartRange.CUSTOM -> "${fullFormat.format(firstDate)} – ${
-                fullFormat.format(customRangeEndMillis ?: lastDate)
+            ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
+                DateFormats.format(DateFormats.FULL, customRangeEndMillis ?: lastDate)
             }"
         }
 
@@ -1002,6 +991,10 @@ class AppDetailViewModel(
 
     companion object {
         private val appUidsCache = java.util.concurrent.ConcurrentHashMap<String, Set<Int>>()
+
+        fun clearUidsCache() {
+            appUidsCache.clear()
+        }
 
         fun resolveUidsForApp(context: Context, appUsage: AppUsageInfo): Set<Int> {
             val pkg = appUsage.packageName

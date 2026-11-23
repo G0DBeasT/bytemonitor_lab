@@ -20,6 +20,7 @@ import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.HourBlob
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
+import com.godbeast.datamonitor.ui.theme.WidgetThemeResolver
 import com.godbeast.datamonitor.utils.WidgetBitmaps
 import java.time.LocalDate
 import java.util.Calendar
@@ -124,7 +125,16 @@ class DailyUsageWidget : AppWidgetProvider() {
                 val hourly = todayHourlyTotals(context)
                 val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                 val (barWidth, barHeight) = widgetImageSizePx(context, options)
-                val barsBitmap: Bitmap = WidgetBitmaps.hourlyBars(hourly, currentHour, barWidth, barHeight)
+                val density = context.resources.displayMetrics.density
+                val theme = WidgetThemeResolver.resolve(context)
+                val barsBitmap: Bitmap = WidgetBitmaps.hourlyBars(
+                    values = hourly,
+                    currentHour = currentHour,
+                    widthPx = barWidth,
+                    heightPx = barHeight,
+                    density = density,
+                    theme = theme,
+                )
 
                 views.setImageViewBitmap(R.id.widget_bars, barsBitmap)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
@@ -225,12 +235,16 @@ class MonthlyUsageWidget : AppWidgetProvider() {
 
                 val (values, elapsedDay) = currentMonthDailyTotals(context)
                 val (heatWidth, heatHeight) = widgetImageSizePx(context, options)
+                val density = context.resources.displayMetrics.density
+                val theme = WidgetThemeResolver.resolve(context)
                 val heatBitmap: Bitmap = WidgetBitmaps.monthHeatmap(
                     values = values,
                     daysInMonth = values.size,
                     elapsedDay = elapsedDay,
                     widthPx = heatWidth,
-                    heightPx = heatHeight
+                    heightPx = heatHeight,
+                    density = density,
+                    theme = theme,
                 )
 
                 views.setImageViewBitmap(R.id.widget_heatmap, heatBitmap)
@@ -349,6 +363,15 @@ internal fun todayHourlyTotals(context: Context): LongArray {
     }
 
     // 2. Supplement uncaptured hours and the live current hour in a single OS pass per transport
+    var firstUnarchivedHour = currentHour
+    for (h in 0 until currentHour) {
+        if ((coveredMask and (1L shl h)) == 0L) {
+            firstUnarchivedHour = h
+            break
+        }
+    }
+    val queryStart = todayStart + firstUnarchivedHour * 3_600_000L
+
     val manager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager ?: return values
     val liveHours = LongArray(24)
 
@@ -358,7 +381,7 @@ internal fun todayHourlyTotals(context: Context): LongArray {
         var hasUidAll = false
         var stats: NetworkStats? = null
         try {
-            stats = manager.querySummary(transport, null, todayStart, nowMs)
+            stats = manager.querySummary(transport, null, queryStart, nowMs)
             val bucket = NetworkStats.Bucket()
             while (stats.hasNextBucket()) {
                 stats.getNextBucket(bucket)
@@ -376,7 +399,7 @@ internal fun todayHourlyTotals(context: Context): LongArray {
                     perUidHours
                 }
 
-                for (hour in 0..currentHour) {
+                for (hour in firstUnarchivedHour..currentHour) {
                     val hStart = todayStart + hour * 3_600_000L
                     val hEnd = minOf(hStart + 3_600_000L, nowMs)
                     val overlap = minOf(bEnd, hEnd) - maxOf(bStart, hStart)
@@ -391,14 +414,14 @@ internal fun todayHourlyTotals(context: Context): LongArray {
         }
 
         val chosen = if (hasUidAll && uidAllHours.sum() > 0L) uidAllHours else perUidHours
-        for (hour in 0..currentHour) {
+        for (hour in firstUnarchivedHour..currentHour) {
             liveHours[hour] += chosen[hour]
         }
     }
 
     for (hour in 0..currentHour) {
         val isArchived = (coveredMask and (1L shl hour)) != 0L
-        if (hour == currentHour || !isArchived || values[hour] == 0L) {
+        if (hour == currentHour || !isArchived) {
             values[hour] = maxOf(values[hour], liveHours[hour])
         }
     }
@@ -418,6 +441,7 @@ internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
     val year = now.get(Calendar.YEAR)
     val month = now.get(Calendar.MONTH) + 1
     val values = LongArray(daysInMonth)
+    val archivedDays = BooleanArray(daysInMonth)
 
     val startEpoch = LocalDate.of(year, month, 1).toEpochDay()
     val endEpoch = LocalDate.of(year, month, elapsedDay).toEpochDay()
@@ -429,6 +453,7 @@ internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
             val dom = LocalDate.ofEpochDay(dayUsage.day).dayOfMonth
             if (dom in 1..daysInMonth) {
                 values[dom - 1] = maxOf(values[dom - 1], dayUsage.total)
+                archivedDays[dom - 1] = true
             }
         }
         // Also check per-app daily tier in case daily_usage wasn't populated yet
@@ -438,6 +463,7 @@ internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
             if (dom in 1..daysInMonth) {
                 val sum = rows.sumOf { it.total }
                 if (sum > values[dom - 1]) values[dom - 1] = sum
+                archivedDays[dom - 1] = true
             }
         }
     } catch (_: Exception) {
@@ -447,7 +473,7 @@ internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
     val nowMs = System.currentTimeMillis()
 
     for (dayIndex in 0 until elapsedDay) {
-        if (dayIndex == elapsedDay - 1 || values[dayIndex] <= 0L) {
+        if (dayIndex == elapsedDay - 1 || !archivedDays[dayIndex]) {
             val dayCal = Calendar.getInstance().apply {
                 set(Calendar.YEAR, year)
                 set(Calendar.MONTH, month - 1)
@@ -489,10 +515,7 @@ internal fun widgetImageSizePx(context: Context, options: Bundle): Pair<Int, Int
         ?: 75
 
     val density = context.resources.displayMetrics.density
-    val innerWidthDp = (rawWidth - 16f).coerceAtLeast(60f)
-    val innerHeightDp = (rawHeight - 16f).coerceAtLeast(40f)
-
-    val widthPx = maxOf(1, (innerWidthDp * density).toInt())
-    val heightPx = maxOf(1, (innerHeightDp * density).toInt())
+    val widthPx = maxOf(1, (rawWidth.coerceAtLeast(60) * density).toInt())
+    val heightPx = maxOf(1, (rawHeight.coerceAtLeast(40) * density).toInt())
     return widthPx to heightPx
 }

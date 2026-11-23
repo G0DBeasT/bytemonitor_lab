@@ -93,10 +93,6 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_light_palettes_title">Light Color Themes</string>
     <string name="theme_dark_palettes_title">Dark Color Themes</string>
-    <string name="settings_material_you">Material You</string>
-    <string name="settings_material_you_desc">Use system accent colors</string>
-    <string name="settings_accent_color">Accent Color</string>
-    <string name="settings_accent_color_desc">Choose a custom primary color</string>
     <string name="settings_theme_transition">Theme Animation</string>
     <string name="settings_theme_transition_desc">Transition effect when changing app themes</string>
     <string name="dialog_select_theme_transition_title">Select Theme Animation</string>
@@ -134,7 +130,6 @@
     <string name="btn_done">Done</string>
     <string name="btn_not_now">Not Now</string>
     <string name="btn_continue">Continue</string>
-    <string name="title_custom_color">Customize Color</string>
     <string name="btn_apply">Apply</string>
     <string name="btn_get_started">Get Started</string>
     <string name="btn_skip_for_now">Skip for now</string>
@@ -153,8 +148,6 @@
     <!-- Badges -->
     <string name="option_off">Off</string>
     <string name="option_on">On</string>
-
-    <!-- App Review Dialog -->
 
     <string name="whats_new_no_notification_title">No Permanent Notification</string>
     <string name="whats_new_no_notification_desc">Monitoring now runs quietly in the background. The ongoing notification is gone — only occasional alerts remain.</string>

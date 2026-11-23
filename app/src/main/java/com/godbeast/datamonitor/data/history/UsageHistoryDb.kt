@@ -108,6 +108,17 @@ class UsageHistoryDb private constructor(context: Context) :
         setWriteAheadLoggingEnabled(true)
     }
 
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.enableWriteAheadLogging()
+    }
+
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tier_hour_uid_day ON $TABLE_TIER_HOUR (uid, day)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tier_day_uid_day ON $TABLE_TIER_DAY (uid, day)")
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         createTotals(db)
         createAppTiers(db)

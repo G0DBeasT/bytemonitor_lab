@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Update
 import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.components.DayGraphWidgetPreview
 import com.godbeast.datamonitor.ui.components.MonthHeatmapWidgetPreview
+import com.godbeast.datamonitor.ui.theme.LocalIsDarkTheme
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 
@@ -295,6 +296,7 @@ fun WidgetUpdateIntervalDialog(
     onSelect: (Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = LocalIsDarkTheme.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -302,7 +304,11 @@ fun WidgetUpdateIntervalDialog(
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = false,
+            isAppearanceLightStatusBars = !isDark,
+            isAppearanceLightNavigationBars = !isDark,
+        )
     ) {
         com.godbeast.datamonitor.ui.dialogs.AnimatedDialogContent(onBack = onDismiss) {
             Column(

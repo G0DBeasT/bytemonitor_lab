@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
+import com.godbeast.datamonitor.utils.DateFormats
 import kotlin.time.Duration.Companion.milliseconds
 import java.util.Calendar
 import java.util.Locale
@@ -274,7 +274,7 @@ class AppUsageViewModel(
             ) {
                 ""
             } else {
-                SimpleDateFormat("MMM d, yyyy", Locale.ENGLISH).format(cal.time)
+                DateFormats.format(DateFormats.MONTH_DAY_YEAR, cal)
             }
 
             val start = cal.timeInMillis
@@ -384,7 +384,7 @@ class AppUsageViewModel(
             ) {
                 ""
             } else {
-                SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(cal.time)
+                DateFormats.format(DateFormats.MONTH_NAME_YEAR, cal)
             }
 
             repository.saveUsageTimeFilter("month")
@@ -407,8 +407,7 @@ class AppUsageViewModel(
     }
 
     private fun formatRange(start: Long, end: Long): String {
-        val sdf = SimpleDateFormat("MMM d", Locale.ENGLISH)
-        return "${sdf.format(start)} - ${sdf.format(end)}"
+        return "${DateFormats.format(DateFormats.MONTH_DAY, start)} - ${DateFormats.format(DateFormats.MONTH_DAY, end)}"
     }
 
     fun moveDate(backwards: Boolean) {

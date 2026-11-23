@@ -3,7 +3,6 @@ package com.godbeast.datamonitor.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.receiver.currentMonthDailyTotals
 import com.godbeast.datamonitor.receiver.todayHourlyTotals
+import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
+import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
+import com.godbeast.datamonitor.ui.theme.WidgetThemeResolver
 import com.godbeast.datamonitor.utils.PermissionHelper
 import com.godbeast.datamonitor.utils.WidgetBitmaps
 import java.time.LocalDate
@@ -43,35 +45,18 @@ import kotlin.math.pow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class WidgetPalette(
-    val card: Color,
-    val border: Color,
-    val futureCell: Color,
-    val levels: List<Color>,
-)
-
 @Composable
-private fun widgetPalette(): WidgetPalette {
-    val dark = isSystemInDarkTheme()
-    val amoled = dark && MaterialTheme.colorScheme.surface == Color.Black
-    return when {
-        amoled -> WidgetPalette(
-            card = Color(0xFF000000),
-            border = Color(0xFF1C2128),
-            futureCell = Color(0x0AFFFFFF),
-            levels = listOf(Color(0xFF161B22), Color(0xFF0E3A6B), Color(0xFF155FA8), Color(0xFF2F8AE0), Color(0xFF6CB6FF)),
-        )
-        dark -> WidgetPalette(
-            card = Color(0xFF0D1117),
-            border = Color(0xFF21262D),
-            futureCell = Color(0x0AFFFFFF),
-            levels = listOf(Color(0xFF161B22), Color(0xFF0E3A6B), Color(0xFF155FA8), Color(0xFF2F8AE0), Color(0xFF6CB6FF)),
-        )
-        else -> WidgetPalette(
-            card = Color(0xFFFFFFFF),
-            border = Color(0xFFD0D7DE),
-            futureCell = Color(0xFFF3F4F6),
-            levels = listOf(Color(0xFFEBEDF0), Color(0xFFB6D3F7), Color(0xFF7AA7EC), Color(0xFF3B78D8), Color(0xFF0B4FC0)),
+private fun rememberWidgetThemeColors(): WidgetThemeColors {
+    val scheme = MaterialTheme.colorScheme
+    val extended = LocalAppExtendedColors.current
+    val isDark = scheme.background.luminance() < 0.5f
+    val isAmoled = isDark && scheme.surface == Color.Black
+    return remember(scheme, extended, isDark, isAmoled) {
+        WidgetThemeResolver.fromScheme(
+            colorScheme = scheme,
+            extendedColors = extended,
+            isDark = isDark,
+            isAmoled = isAmoled,
         )
     }
 }
@@ -81,14 +66,14 @@ fun WidgetPreviewShell(
     height: Dp,
     content: @Composable () -> Unit,
 ) {
-    val palette = widgetPalette()
+    val theme = rememberWidgetThemeColors()
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(22.dp))
-            .background(palette.card)
-            .border(1.dp, palette.border, RoundedCornerShape(22.dp)),
+            .background(Color(theme.cardBackground))
+            .border(1.dp, Color(theme.cardBorder), RoundedCornerShape(22.dp)),
     ) {
         content()
     }
@@ -104,7 +89,7 @@ private val SAMPLE_HOUR_SHAPE = doubleArrayOf(
 @Composable
 fun DayGraphWidgetPreview() {
     val context = LocalContext.current
-    val primary = MaterialTheme.colorScheme.primary
+    val theme = rememberWidgetThemeColors()
     val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
 
     var hourlyBytes by remember { mutableStateOf(LongArray(24)) }
@@ -142,18 +127,10 @@ fun DayGraphWidgetPreview() {
                 val baselineStroke = 1.dp.toPx()
                 val baselineY = plotH - baselineStroke
 
-                drawLine(
-                    color = Color.White.copy(alpha = 0.20f),
-                    start = Offset(padX, baselineY),
-                    end = Offset(size.width - padX, baselineY),
-                    strokeWidth = baselineStroke,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
-                )
-
                 for (i in 0 until count) {
                     val left = padX + i * cellW + (cellW - barW) / 2f
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.10f),
+                        color = Color(theme.barTrack),
                         topLeft = Offset(left, 0f),
                         size = Size(barW, baselineY),
                         cornerRadius = CornerRadius(radius, radius),
@@ -168,7 +145,7 @@ fun DayGraphWidgetPreview() {
                     val barH = max(radius * 1.5f, (baselineY * visualRatio).toFloat()).coerceAtMost(baselineY)
                     val left = padX + i * cellW + (cellW - barW) / 2f
                     drawRoundRect(
-                        color = if (i == currentHour) primary else primary.copy(alpha = 0.85f),
+                        color = if (i == currentHour) Color(theme.barActive) else Color(theme.barIdle),
                         topLeft = Offset(left, baselineY - barH),
                         size = Size(barW, barH),
                         cornerRadius = CornerRadius(radius, radius),
@@ -196,7 +173,7 @@ fun DayGraphWidgetPreview() {
                         modifier = Modifier.weight(1f),
                         fontSize = 7.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = Color(theme.labelText),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -208,7 +185,7 @@ fun DayGraphWidgetPreview() {
 @Composable
 fun MonthHeatmapWidgetPreview() {
     val context = LocalContext.current
-    val palette = widgetPalette()
+    val theme = rememberWidgetThemeColors()
     val today = remember { LocalDate.now() }
     val defaultDays = today.lengthOfMonth()
     val defaultElapsed = today.dayOfMonth
@@ -272,9 +249,9 @@ fun MonthHeatmapWidgetPreview() {
                     val col = index % cols
                     val level = if (index < daysInMonth) levels.getOrElse(index) { 0 } else -1
                     val cellColor = if (level < 0) {
-                        palette.futureCell
+                        Color(theme.futureCell)
                     } else {
-                        palette.levels[level.coerceIn(0, palette.levels.lastIndex)]
+                        Color(theme.heatmapLevels[level.coerceIn(0, theme.heatmapLevels.lastIndex)])
                     }
                     drawRoundRect(
                         color = cellColor,

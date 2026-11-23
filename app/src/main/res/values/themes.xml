@@ -1,10 +1,13 @@
 <resources>
 
-    <style name="Theme.FlowMeter" parent="Theme.MaterialComponents.Light.NoActionBar">
+    <style name="Theme.ByteMonitor" parent="Theme.Material3Expressive.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 
     <!-- Light Mode Splash Screen Theme -->
@@ -14,6 +17,6 @@
         <!-- ByteMonitor custom vector brand icon -->
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <!-- Post splash theme -->
-        <item name="postSplashScreenTheme">@style/Theme.FlowMeter</item>
+        <item name="postSplashScreenTheme">@style/Theme.ByteMonitor</item>
     </style>
 </resources>

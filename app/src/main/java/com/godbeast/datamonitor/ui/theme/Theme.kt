@@ -2,7 +2,12 @@
 package com.godbeast.datamonitor.ui.theme
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -22,7 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -33,8 +37,15 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.godbeast.datamonitor.MainActivity
 import android.graphics.Color as AndroidColor
 import kotlinx.coroutines.delay
+
+private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> baseContext.findComponentActivity()
+    else -> null
+}
 
 val PrimaryLight = Color(0xFF0056D2)
 val OnPrimaryLight = Color(0xFFFFFFFF)
@@ -206,7 +217,9 @@ object ThemeMode {
     const val LIGHT = "Light"
 }
 
-private val DarkColorScheme = darkColorScheme(
+val LocalIsDarkTheme = compositionLocalOf { false }
+
+internal val DarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
     onPrimary = OnPrimaryDark,
     primaryContainer = PrimaryContainerDark,
@@ -240,7 +253,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceBright = Color(0xFF38393C),
 )
 
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     primary = PrimaryLight,
     onPrimary = OnPrimaryLight,
     primaryContainer = PrimaryContainerLight,
@@ -274,14 +287,13 @@ private val LightColorScheme = lightColorScheme(
     surfaceBright = Color(0xFFFDFBFF)
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun FlowMeterTheme(
+fun ByteMonitorTheme(
     themeMode: String = ThemeMode.SYSTEM,
     lightPaletteKey: String = LightThemePalette.DEFAULT.key,
     darkPaletteKey: String = DarkThemePalette.DEFAULT.key,
-    useMaterialYou: Boolean = true,
     useAmoled: Boolean = false,
-    accentColor: Long? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -293,23 +305,29 @@ fun FlowMeterTheme(
         else -> systemInDark
     }
 
-    val lightPalette = LightThemePalette.fromKey(lightPaletteKey)
-    val darkPalette = DarkThemePalette.fromKey(darkPaletteKey)
+    val isSystem = themeMode.equals(ThemeMode.SYSTEM, ignoreCase = true)
 
-    val curatedScheme = if (isDark) darkPalette.toColorScheme() else lightPalette.toColorScheme()
-    val isCustomCuratedPalette = curatedScheme != null
+    val effectiveLightPalette = if (isSystem) {
+        LightThemePalette.DEFAULT
+    } else {
+        LightThemePalette.fromKey(lightPaletteKey)
+    }
+
+    val effectiveDarkPalette = if (isSystem) {
+        DarkThemePalette.DEFAULT
+    } else {
+        DarkThemePalette.fromKey(darkPaletteKey)
+    }
+
+    val curatedScheme = if (isDark) effectiveDarkPalette.toColorScheme() else effectiveLightPalette.toColorScheme()
 
     var colorScheme = when {
         curatedScheme != null -> curatedScheme
-        useMaterialYou && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) -> {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         isDark -> DarkColorScheme
         else -> LightColorScheme
-    }
-
-    if (!isCustomCuratedPalette && !useMaterialYou && (accentColor != null)) {
-        colorScheme = deriveCustomColorScheme(Color(accentColor), isDark)
     }
 
     if (isDark && useAmoled) {
@@ -317,34 +335,34 @@ fun FlowMeterTheme(
     }
 
     val extendedColors = if (isDark) {
-        darkPalette.toExtendedColors()
+        effectiveDarkPalette.toExtendedColors()
     } else {
-        lightPalette.toExtendedColors()
+        effectiveLightPalette.toExtendedColors()
     }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            window?.let {
-                WindowCompat.getInsetsController(it, view).apply {
-                    isAppearanceLightStatusBars = !isDark
-                    isAppearanceLightNavigationBars = !isDark
-                }
-            }
+        DisposableEffect(isDark, view) {
+            val activity = view.context.findComponentActivity()
+            (activity as? MainActivity)?.applySystemBarAppearance(isDark)
+            onDispose { }
         }
     }
 
-    CompositionLocalProvider(LocalAppExtendedColors provides extendedColors) {
-        MaterialTheme(
+    CompositionLocalProvider(
+        LocalAppExtendedColors provides extendedColors,
+        LocalIsDarkTheme provides isDark,
+    ) {
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
             typography = AppTypography,
             content = content
         )
     }
 }
 
-private fun ColorScheme.toAmoled(): ColorScheme {
+internal fun ColorScheme.toAmoled(): ColorScheme {
     return copy(
         background = Color.Black,
         surface = Color.Black,
@@ -357,50 +375,6 @@ private fun ColorScheme.toAmoled(): ColorScheme {
         surfaceDim = Color.Black,
         surfaceBright = Color(0xFF222222)
     )
-}
-
-private fun deriveCustomColorScheme(accent: Color, isDark: Boolean): ColorScheme {
-    val hsv = FloatArray(3)
-    AndroidColor.colorToHSV(accent.toArgb(), hsv)
-    val hue = hsv[0]
-    val sat = hsv[1]
-
-    val secondary = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat * 0.4f, if (isDark) 0.8f else 0.4f)))
-    val tertiary = Color(AndroidColor.HSVToColor(floatArrayOf((hue + 340) % 360, sat * 0.6f, if (isDark) 0.8f else 0.5f)))
-
-    val base = if (isDark) DarkColorScheme else LightColorScheme
-
-    return if (isDark) {
-        base.copy(
-            primary = accent,
-            onPrimary = Color.Black,
-            primaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat * 0.8f, 0.3f))),
-            onPrimaryContainer = Color.White,
-            secondary = secondary,
-            onSecondary = Color.Black,
-            secondaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat * 0.3f, 0.2f))),
-            onSecondaryContainer = Color.White,
-            tertiary = tertiary,
-            onTertiary = Color.Black,
-            tertiaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf((hue + 340) % 360, sat * 0.4f, 0.2f))),
-            onTertiaryContainer = Color.White,
-        )
-    } else {
-        base.copy(
-            primary = accent,
-            onPrimary = Color.White,
-            primaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat * 0.2f, 0.95f))),
-            onPrimaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat, 0.3f))),
-            secondary = secondary,
-            onSecondary = Color.White,
-            secondaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat * 0.1f, 0.97f))),
-            onSecondaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat * 0.6f, 0.2f))),
-            tertiary = tertiary,
-            onTertiary = Color.White,
-            tertiaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf((hue + 340) % 360, sat * 0.15f, 0.95f))),
-            onTertiaryContainer = Color(AndroidColor.HSVToColor(floatArrayOf((hue + 340) % 360, sat, 0.3f))),
-        )
-    }
 }
 
 fun <T> premiumSpring(): SpringSpec<T> = spring(

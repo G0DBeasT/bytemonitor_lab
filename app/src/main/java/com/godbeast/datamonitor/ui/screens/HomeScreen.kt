@@ -63,6 +63,7 @@ fun HomeScreen(
     onViewSystemApps: () -> Unit = {},
     onAppClick: (AppUsageInfo) -> Unit = {},
     onGraphPanStateChanged: (Boolean) -> Unit = {},
+    isHomeVisible: Boolean = true,
 ) {
     val selectedChartType by viewModel.selectedChartType
 
@@ -91,10 +92,9 @@ fun HomeScreen(
         }
     }
 
-    // Live refresh: while this screen is visible, re-pull usage counters every 3s
-    // (hardcoded in LIVE_REFRESH_INTERVAL_SECONDS) so the gauge and graph stay live.
-    // The loop suspends automatically on ON_STOP when backgrounded or navigated away.
-    LiveRefreshEffect(enabled = hasUsageAccess) {
+    // Live refresh: while this screen is visible and on active period, re-pull usage counters every 3s.
+    // Suspended when looking at other tabs/overlays, scrubbing, or historical periods.
+    LiveRefreshEffect(enabled = hasUsageAccess && isHomeVisible && !isScrubbing && viewModel.chartPeriodOffset >= 0) {
         viewModel.refreshLive()
     }
 
@@ -249,20 +249,11 @@ fun HomeScreen(
                             )
                         }
 
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = viewModel.chartTitle,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (viewModel.chartSubtitle.isNotBlank()) {
-                                Text(
-                                    text = viewModel.chartSubtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                        Text(
+                            text = viewModel.chartTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
 
                         IconButton(
                             onClick = { viewModel.shiftChartPeriod(1) },

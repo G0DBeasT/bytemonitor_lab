@@ -1,11 +1,21 @@
 package com.godbeast.datamonitor
 
+import android.app.UiModeManager
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,18 +40,14 @@ import com.godbeast.datamonitor.utils.NotificationCleanup
 import com.godbeast.datamonitor.ui.dialogs.ChangelogDialog
 import android.net.Uri
 import android.widget.Toast
-import com.google.android.play.core.appupdate.AppUpdateManager
-import com.google.android.play.core.appupdate.AppUpdateManagerFactory
-import com.google.android.play.core.install.InstallStateUpdatedListener
-import com.google.android.play.core.install.model.AppUpdateType
-import com.google.android.play.core.install.model.InstallStatus
 import android.util.Log
 import com.godbeast.datamonitor.utils.AppUpdateHelper
 import com.godbeast.datamonitor.utils.UpdateResult
 import com.godbeast.datamonitor.ui.dialogs.UpdateDialog
 import com.godbeast.datamonitor.ui.screens.MainScreen
 import com.godbeast.datamonitor.ui.screens.OnboardingScreen
-import com.godbeast.datamonitor.ui.theme.FlowMeterTheme
+import com.godbeast.datamonitor.ui.theme.ByteMonitorTheme
+import com.godbeast.datamonitor.ui.theme.ThemeMode
 import com.godbeast.datamonitor.ui.theme.ThemeTransitionContainer
 import com.godbeast.datamonitor.ui.theme.ThemeTransitionKind
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
@@ -62,23 +68,99 @@ import androidx.compose.foundation.layout.fillMaxSize
 class MainActivity : ComponentActivity() {
 
     private lateinit var appUpdateHelper: AppUpdateHelper
-    private var appUpdateManager: AppUpdateManager? = null
+    private var lastIsDarkTheme: Boolean? = null
+    private var lastThemeMode: String? = null // "system", "light", "dark"
 
-    private val installStateUpdatedListener = InstallStateUpdatedListener { state ->
-        if (state.installStatus() == InstallStatus.DOWNLOADED) {
-            showUpdateCompletedToast()
+    /**
+     * Syncs Android's per-app night mode (API 31+) so WindowManagerService & OEM SystemUI
+     * (ColorOS / OxygenOS / Realme UI / HyperOS) recognize Light mode even when System is Dark.
+     */
+    fun syncAppNightMode(themeMode: String) {
+        if (lastThemeMode == themeMode) return
+        lastThemeMode = themeMode
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager ?: return
+            val targetMode = when (themeMode.lowercase()) {
+                "light" -> UiModeManager.MODE_NIGHT_NO
+                "dark" -> UiModeManager.MODE_NIGHT_YES
+                else -> UiModeManager.MODE_NIGHT_AUTO
+            }
+            try {
+                uiModeManager.setApplicationNightMode(targetMode)
+            } catch (_: Throwable) {
+                // Safe fallback on restricted ROMs
+            }
         }
     }
 
-    private fun showUpdateCompletedToast() {
-        Toast.makeText(
-            this,
-            "An update has been downloaded. Restarting app in 3 seconds to complete install...",
-            Toast.LENGTH_LONG
-        ).show()
-        lifecycleScope.launch {
-            delay(3000)
-            appUpdateManager?.completeUpdate()
+    /**
+     * Applies transparent edge-to-edge bars and forces dark/light system bar icons across
+     * both WindowCompat and direct platform WindowInsetsController (API 30+).
+     */
+    fun applySystemBarAppearance(isDark: Boolean) {
+        lastIsDarkTheme = isDark
+        val isLightBars = !isDark
+
+        // 1. Update EdgeToEdge SystemBarStyle
+        val barStyle = if (isDark) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+
+        val win = window ?: return
+        val decor = win.decorView
+
+        // 2. Disable system contrast scrims
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            win.isStatusBarContrastEnforced = false
+            win.isNavigationBarContrastEnforced = false
+        }
+
+        // 3. Apply via WindowCompat
+        val compatController = WindowCompat.getInsetsController(win, decor)
+        compatController.isAppearanceLightStatusBars = isLightBars
+        compatController.isAppearanceLightNavigationBars = isLightBars
+
+        // 4. Directly invoke platform WindowInsetsController on API 30+
+        // (Bypasses androidx.core Impl30 early-return that skips setSystemBarsAppearance)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            val appearance = if (isLightBars) mask else 0
+            win.insetsController?.setSystemBarsAppearance(appearance, mask)
+        } else {
+            @Suppress("DEPRECATION")
+            var flags = decor.systemUiVisibility
+            @Suppress("DEPRECATION")
+            flags = if (isLightBars) {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            } else {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            }
+            @Suppress("DEPRECATION")
+            decor.systemUiVisibility = flags
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            lastIsDarkTheme?.let { isDark ->
+                applySystemBarAppearance(isDark)
+                // Re-assert on next frame after ModalBottomSheet / Dialog window transition finishes
+                window?.decorView?.post {
+                    lastIsDarkTheme?.let { applySystemBarAppearance(it) }
+                }
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        lastIsDarkTheme?.let { isDark ->
+            window?.decorView?.post { applySystemBarAppearance(isDark) }
         }
     }
 
@@ -90,6 +172,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         // Remove any ongoing usage notification left over from older versions.
         NotificationCleanup.removeLegacyNotifications(this)
@@ -112,38 +195,29 @@ class MainActivity : ComponentActivity() {
                 .setInterpolator(android.view.animation.AccelerateInterpolator())
                 .withEndAction {
                     splashScreenViewProvider.remove()
+                    lastIsDarkTheme?.let(::applySystemBarAppearance)
                 }
                 .start()
         }
 
-        // Lay out UI components edge-to-edge behind system status/navigation bars.
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-
         val repository = UserPreferencesRepository(applicationContext)
         appUpdateHelper = AppUpdateHelper(this, repository)
-        if (appUpdateHelper.getInstallerPackageName(this) == "com.android.vending") {
-            val manager = AppUpdateManagerFactory.create(this)
-            appUpdateManager = manager
-            manager.registerListener(installStateUpdatedListener)
-        }
 
         setContent {
             val (gitHubUpdate, setGitHubUpdate) = remember { mutableStateOf<UpdateResult.GitHubUpdateAvailable?>(null) }
-            // Load user theme preferences asynchronously before rendering the app theme.
-            val themeSettingsState = produceState<ThemeSettings?>(initialValue = null) {
-                val themeMode = repository.themeMode.first()
-                val useMaterialYou = repository.useMaterialYou.first()
-                val useAmoled = repository.useAmoled.first()
-                val accentColor = repository.accentColor.first()
-                val lightPalette = repository.lightThemePalette.first()
-                val darkPalette = repository.darkThemePalette.first()
-                value = ThemeSettings(themeMode, useMaterialYou, useAmoled, accentColor, lightPalette, darkPalette)
+            // Load user theme preferences in a single snapshot before rendering the app theme.
+            val themeSettingsState = produceState<com.godbeast.datamonitor.data.ThemeSettings?>(initialValue = null) {
+                value = repository.getInitialThemeSettings()
             }
 
             val settings = themeSettingsState.value
             if (settings == null) {
                 // Show a matching blank background during the brief preference loading phase to prevent screen flash.
                 val isDark = isSystemInDarkTheme()
+                DisposableEffect(isDark) {
+                    applySystemBarAppearance(isDark)
+                    onDispose {}
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -174,9 +248,7 @@ class MainActivity : ComponentActivity() {
                                 return SettingsViewModel(
                                     repository = repository,
                                     initialTheme = settings.themeMode,
-                                    initialMaterialYou = settings.useMaterialYou,
                                     initialAmoled = settings.useAmoled,
-                                    initialAccent = settings.accentColor,
                                     initialLightPalette = settings.lightPalette,
                                     initialDarkPalette = settings.darkPalette,
                                 ) as T
@@ -210,9 +282,20 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val themeMode by settingsViewModel.themeMode.collectAsState()
-                val useMaterialYou by settingsViewModel.useMaterialYou.collectAsState()
+                val systemInDark = isSystemInDarkTheme()
+                val isDark = when {
+                    themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> true
+                    themeMode.equals(ThemeMode.LIGHT, ignoreCase = true) -> false
+                    else -> systemInDark
+                }
+                LaunchedEffect(themeMode) {
+                    syncAppNightMode(themeMode)
+                }
+                DisposableEffect(isDark) {
+                    applySystemBarAppearance(isDark)
+                    onDispose {}
+                }
                 val useAmoled by settingsViewModel.useAmoled.collectAsState()
-                val accentColor by settingsViewModel.accentColor.collectAsState()
                 val lightThemePalette by settingsViewModel.lightThemePalette.collectAsState()
                 val darkThemePalette by settingsViewModel.darkThemePalette.collectAsState()
                 val onboardingCompleted by repository.onboardingCompleted.collectAsState(null)
@@ -238,15 +321,6 @@ class MainActivity : ComponentActivity() {
                                 repository.setLastUpdateCheckTime(now)
                                 appUpdateHelper.checkForUpdates { result ->
                                     when (result) {
-                                        is UpdateResult.PlayStoreUpdateAvailable -> {
-                                            @Suppress("DEPRECATION")
-                                            appUpdateManager?.startUpdateFlowForResult(
-                                                result.appUpdateInfo,
-                                                AppUpdateType.FLEXIBLE,
-                                                this@MainActivity,
-                                                UPDATE_REQUEST_CODE
-                                            )
-                                        }
                                         is UpdateResult.GitHubUpdateAvailable -> {
                                             setGitHubUpdate(result)
                                         }
@@ -283,14 +357,16 @@ class MainActivity : ComponentActivity() {
                         ThemeTransitionContainer(
                             defaultKind = ThemeTransitionKind.WIPE_RIGHT
                         ) {
-                            FlowMeterTheme(
+                            ByteMonitorTheme(
                                 themeMode = themeMode,
                                 lightPaletteKey = lightThemePalette,
                                 darkPaletteKey = darkThemePalette,
-                                useMaterialYou = useMaterialYou,
                                 useAmoled = useAmoled,
-                                accentColor = accentColor,
                             ) {
+                                val systemDark = isSystemInDarkTheme()
+                                LaunchedEffect(systemDark) {
+                                    com.godbeast.datamonitor.receiver.refreshAllWidgets(applicationContext)
+                                }
                                 androidx.compose.material3.Surface(
                                     modifier = Modifier.fillMaxSize(),
                                     color = androidx.compose.material3.MaterialTheme.colorScheme.background
@@ -304,15 +380,6 @@ class MainActivity : ComponentActivity() {
                                                 Toast.makeText(this@MainActivity, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
                                                 appUpdateHelper.checkForUpdates(forceGitHubCheck = true) { result ->
                                                     when (result) {
-                                                        is UpdateResult.PlayStoreUpdateAvailable -> {
-                                                            @Suppress("DEPRECATION")
-                                                            appUpdateManager?.startUpdateFlowForResult(
-                                                                result.appUpdateInfo,
-                                                                AppUpdateType.FLEXIBLE,
-                                                                this@MainActivity,
-                                                                UPDATE_REQUEST_CODE
-                                                            )
-                                                        }
                                                         is UpdateResult.GitHubUpdateAvailable -> {
                                                             setGitHubUpdate(result)
                                                         }
@@ -371,39 +438,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        appUpdateManager?.appUpdateInfo?.addOnSuccessListener { appUpdateInfo ->
-            if (appUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
-                showUpdateCompletedToast()
-            }
-        }
-    }
-
     override fun onDestroy() {
         super.onDestroy()
-        appUpdateManager?.unregisterListener(installStateUpdatedListener)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION")
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == UPDATE_REQUEST_CODE) {
-            if (resultCode != RESULT_OK) {
-                Log.e("MainActivity", "Update flow failed! Result code: $resultCode")
-            }
-        }
+        appUpdateHelper.cleanup()
     }
 }
-
-private const val UPDATE_REQUEST_CODE = 9999
-
-private data class ThemeSettings(
-    val themeMode: String,
-    val useMaterialYou: Boolean,
-    val useAmoled: Boolean,
-    val accentColor: Long?,
-    val lightPalette: String,
-    val darkPalette: String,
-)

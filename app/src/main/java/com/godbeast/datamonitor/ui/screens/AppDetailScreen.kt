@@ -196,20 +196,11 @@ fun AppDetailScreen(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                val displaySubtitle = if (viewModel.selectedBucketLabel.isNotBlank()) {
-                                    viewModel.selectedBucketLabel
-                                } else {
-                                    viewModel.chartSubtitle
-                                }
-                                if (displaySubtitle.isNotBlank()) {
+                                if (viewModel.selectedBucketLabel.isNotBlank()) {
                                     Text(
-                                        text = displaySubtitle,
+                                        text = viewModel.selectedBucketLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (viewModel.selectedBucketLabel.isNotBlank()) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }

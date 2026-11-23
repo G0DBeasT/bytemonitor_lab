@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.google.devtools.ksp)
 }
 
 val appVersionName = "2.4.0"
@@ -58,6 +57,7 @@ android {
             if (releaseSigning.storeFile != null) {
                 signingConfig = releaseSigning
             } else {
+                logger.warn("WARNING: RELEASE_STORE_FILE not configured in local.properties. Falling back to debug keystore — do not distribute this APK publicly.")
                 signingConfig = signingConfigs.getByName("debug")
             }
             ndk {
@@ -81,7 +81,9 @@ android {
         }
     }
 
-
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -95,28 +97,17 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
-    implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.navigation3.ui)
-    implementation(libs.androidx.navigation3.runtime)
-    implementation(libs.androidx.compose.material3.adaptive.navigation3)
     implementation(libs.androidx.compose.material3.adaptive.layout)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.material.icons.extended)
-    implementation(libs.retrofit)
-    implementation(libs.converter.moshi)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.accompanist.permissions)
-    implementation(libs.logging.interceptor)
     implementation(libs.okhttp)
-    implementation(libs.moshi.kotlin)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.material)
-    implementation(libs.play.app.update)
-    implementation(libs.play.app.update.ktx)
-    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.work.runtime.ktx)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -128,7 +119,6 @@ dependencies {
     androidTestImplementation(libs.androidx.runner)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
-    "ksp"(libs.moshi.kotlin.codegen)
 }
 tasks.register<Copy>("copyReleaseOutputs") {
     description = "Copies the release APK and AAB files to a single directory for easier access."

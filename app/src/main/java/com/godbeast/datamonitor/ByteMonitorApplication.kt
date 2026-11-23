@@ -13,4 +13,12 @@ class ByteMonitorApplication : Application() {
         super.onCreate()
         NotificationCleanup.removeLegacyNotifications(this)
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_MODERATE) {
+            com.godbeast.datamonitor.data.history.AppUsageResolver.clearCache()
+            com.godbeast.datamonitor.ui.viewmodels.AppDetailViewModel.clearUidsCache()
+        }
+    }
 }

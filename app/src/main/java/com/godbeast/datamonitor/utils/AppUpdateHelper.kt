@@ -7,13 +7,10 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import com.godbeast.datamonitor.BuildConfig
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.google.android.play.core.appupdate.AppUpdateInfo
-import com.google.android.play.core.appupdate.AppUpdateManagerFactory
-import com.google.android.play.core.install.model.AppUpdateType
-import com.google.android.play.core.install.model.UpdateAvailability
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,7 +61,6 @@ sealed interface UpdateDownloadState {
 
 sealed class UpdateResult {
     object NoUpdateAvailable : UpdateResult()
-    data class PlayStoreUpdateAvailable(val appUpdateInfo: AppUpdateInfo) : UpdateResult()
     data class GitHubUpdateAvailable(
         val tag: String,
         val downloadUrl: String,
@@ -118,7 +114,7 @@ object ReleaseChangelogParser {
     suspend fun fetchAllReleases(
         context: Context,
         repoOwner: String = "G0DBeasT",
-        repoName: String = "ByteMonitor"
+        repoName: String = "bytemonitor"
     ): List<AppReleaseInfo> = withContext(Dispatchers.IO) {
         val cacheFile = File(context.filesDir, "releases_cache.json")
         val etagFile = File(context.filesDir, "releases_etag.txt")
@@ -233,7 +229,7 @@ object ReleaseChangelogParser {
                 versionClean = tag.removePrefix("v"),
                 publishedDate = publishedDateStr,
                 isPreRelease = obj.optBoolean("prerelease", false),
-                htmlUrl = obj.optString("html_url", "https://github.com/G0DBeasT/ByteMonitor/releases"),
+                htmlUrl = obj.optString("html_url", "https://github.com/G0DBeasT/bytemonitor/releases"),
                 apkDownloadUrl = apkUrl,
                 apkSizeBytes = apkSize,
                 sections = sections,
@@ -247,10 +243,24 @@ object ReleaseChangelogParser {
 }
 
 class AppUpdateHelper(
-    private val context: Context,
+    context: Context,
     private val preferencesRepository: UserPreferencesRepository
 ) {
+    private val context: Context = context.applicationContext
     private val scope = CoroutineScope(Dispatchers.IO)
+
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    fun cleanup() {
+        scope.cancel()
+    }
 
     private val _downloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     val downloadState: StateFlow<UpdateDownloadState> = _downloadState.asStateFlow()
@@ -267,35 +277,7 @@ class AppUpdateHelper(
         forceGitHubCheck: Boolean = false,
         callback: (UpdateResult) -> Unit
     ) {
-        val installer = getInstallerPackageName(context)
-        Log.d("AppUpdateHelper", "Detected installer package: $installer")
-
-        if (installer == "com.android.vending" && !forceGitHubCheck) {
-            checkPlayStore(callback)
-        } else {
-            checkGitHub(forceGitHubCheck, callback)
-        }
-    }
-
-    private fun checkPlayStore(callback: (UpdateResult) -> Unit) {
-        try {
-            val appUpdateManager = AppUpdateManagerFactory.create(context)
-            appUpdateManager.appUpdateInfo.addOnSuccessListener { appUpdateInfo ->
-                if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                    appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
-                ) {
-                    callback(UpdateResult.PlayStoreUpdateAvailable(appUpdateInfo))
-                } else {
-                    callback(UpdateResult.NoUpdateAvailable)
-                }
-            }.addOnFailureListener { e ->
-                Log.e("AppUpdateHelper", "Play Store update check failed", e)
-                callback(UpdateResult.Error(e))
-            }
-        } catch (e: Exception) {
-            Log.e("AppUpdateHelper", "Play Store AppUpdateManager instantiation failed", e)
-            callback(UpdateResult.Error(e))
-        }
+        checkGitHub(forceGitHubCheck, callback)
     }
 
     private fun checkGitHub(forceCheck: Boolean, callback: (UpdateResult) -> Unit) {
@@ -377,19 +359,12 @@ class AppUpdateHelper(
                 val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
                 val targetFile = File(updatesDir, "bytemonitor-${release.versionClean}.apk")
 
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(60, TimeUnit.SECONDS)
-                    .followRedirects(true)
-                    .followSslRedirects(true)
-                    .build()
-
                 val request = Request.Builder()
                     .url(downloadUrl)
                     .header("User-Agent", "ByteMonitor-Android-App")
                     .build()
 
-                client.newCall(request).execute().use { response ->
+                httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         throw IOException("Server returned HTTP ${response.code}")
                     }
@@ -500,19 +475,6 @@ class AppUpdateHelper(
                 if (cmp != 0) return cmp
             }
             return 0
-        }
-    }
-
-    internal fun getInstallerPackageName(context: Context): String? {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getInstallerPackageName(context.packageName)
-            }
-        } catch (e: Exception) {
-            null
         }
     }
 }
