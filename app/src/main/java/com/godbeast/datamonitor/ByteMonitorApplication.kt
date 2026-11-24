@@ -1,6 +1,7 @@
 package com.godbeast.datamonitor
 
 import android.app.Application
+import com.godbeast.datamonitor.di.AppContainer
 import com.godbeast.datamonitor.utils.NotificationCleanup
 
 /**
@@ -9,8 +10,12 @@ import com.godbeast.datamonitor.utils.NotificationCleanup
  * because the user has not opened MainActivity yet.
  */
 class ByteMonitorApplication : Application() {
+    lateinit var container: AppContainer
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        container = AppContainer(this)
         NotificationCleanup.removeLegacyNotifications(this)
     }
 

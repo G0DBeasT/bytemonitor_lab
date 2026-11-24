@@ -1,5 +1,7 @@
 package com.godbeast.datamonitor.utils
 
+import com.godbeast.datamonitor.data.update.AppUpdateHelper
+import com.godbeast.datamonitor.data.update.ReleaseChangelogParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

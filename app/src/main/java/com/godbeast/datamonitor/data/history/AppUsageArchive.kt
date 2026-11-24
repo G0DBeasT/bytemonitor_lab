@@ -6,6 +6,12 @@ import android.content.Context
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.db.AppDayRow
+import com.godbeast.datamonitor.data.history.db.AppHourRow
+import com.godbeast.datamonitor.data.history.db.AppIdentity
+import com.godbeast.datamonitor.data.history.db.AppMonthRow
+import com.godbeast.datamonitor.data.history.db.AppWeekRow
+import com.godbeast.datamonitor.data.history.db.AppYearRow
 import com.godbeast.datamonitor.utils.PermissionHelper
 import java.io.ByteArrayOutputStream
 import java.time.DayOfWeek

@@ -12,13 +12,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
@@ -31,19 +27,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.ui.components.ChartType
 import com.godbeast.datamonitor.ui.components.FloatingCapsuleNavigationBar
-import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
@@ -75,8 +67,6 @@ fun MainScreen(
     initialDestination: Destination = Destination.Home,
     onCheckForUpdates: () -> Unit = {},
 ) {
-    val systemAppsScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-
     val initialPage = if (initialDestination == Destination.Settings) 1 else 0
     val pagerState = rememberPagerState(initialPage = initialPage) { 2 }
     val coroutineScope = rememberCoroutineScope()
@@ -92,7 +82,7 @@ fun MainScreen(
         Destination.Settings
     }
 
-    BackHandler(enabled = !appUsageViewModel.isViewingSystemApps && !widgetsOpen && !isDetailOpen && pagerState.currentPage != 0) {
+    BackHandler(enabled = !widgetsOpen && !isDetailOpen && pagerState.currentPage != 0) {
         coroutineScope.launch {
             pagerState.animateScrollToPage(0)
         }
@@ -167,15 +157,15 @@ fun MainScreen(
                 modifier = Modifier.weight(1f),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            ) { _ ->
-                Box(modifier = Modifier.fillMaxSize()) {
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                     // Swipeable Page Container between Home and Settings
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
-                        userScrollEnabled = !appUsageViewModel.isViewingSystemApps && !widgetsOpen && !isDetailOpen && !isGraphPanning
+                        userScrollEnabled = !widgetsOpen && !isDetailOpen && !isGraphPanning
                     ) { page ->
                         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                         val absOffset = kotlin.math.abs(pageOffset).coerceIn(0f, 1f)
@@ -196,21 +186,11 @@ fun MainScreen(
                                 0 -> HomeScreen(
                                     viewModel = homeViewModel,
                                     onNavigateToUsage = { _, _ -> },
-                                    onViewSystemApps = {
-                                        appUsageViewModel.setSystemAppUsageList(homeViewModel.systemApps)
-                                        val netFilter = when (homeViewModel.selectedChartType.value) {
-                                            ChartType.MOBILE -> "mobile"
-                                            ChartType.WIFI -> "wifi"
-                                            else -> "all"
-                                        }
-                                        appUsageViewModel.setNetworkFilter(netFilter)
-                                        appUsageViewModel.isViewingSystemApps = true
-                                    },
                                     onAppClick = { app ->
                                         selectedAppForDetail = app
                                     },
                                     onGraphPanStateChanged = { isGraphPanning = it },
-                                    isHomeVisible = pagerState.currentPage == 0 && !widgetsOpen && !isDetailOpen && !appUsageViewModel.isViewingSystemApps,
+                                    isHomeVisible = pagerState.currentPage == 0 && !widgetsOpen && !isDetailOpen,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 1 -> SettingsScreen(
@@ -266,117 +246,6 @@ fun MainScreen(
                 onBack = { widgetsOpen = false },
                 modifier = Modifier.fillMaxSize()
             )
-        }
-
-        val isViewingSystemApps = appUsageViewModel.isViewingSystemApps
-        val filteredSystemAppList by appUsageViewModel.filteredSystemAppUsageList.collectAsState()
-        val systemListState = rememberLazyListState()
-
-        AnimatedVisibility(
-            visible = isViewingSystemApps,
-            enter = fadeIn(animationSpec = tween(300)),
-            exit = fadeOut(animationSpec = tween(300))
-        ) {
-            BackHandler {
-                appUsageViewModel.isViewingSystemApps = false
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .nestedScroll(systemAppsScrollBehavior.nestedScrollConnection)
-            ) {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = stringResource(R.string.title_system_data_usage),
-                                    fontWeight = FontWeight.Black,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            navigationIcon = {
-                                IconButton(onClick = { appUsageViewModel.isViewingSystemApps = false }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = stringResource(R.string.cd_back)
-                                    )
-                                }
-                            },
-                            scrollBehavior = systemAppsScrollBehavior,
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-                            )
-                        )
-                    }
-                ) { padding ->
-                    val networkFilter by appUsageViewModel.networkFilter.collectAsState()
-
-                    val maxUsageBytes = if (filteredSystemAppList.isNotEmpty()) {
-                        filteredSystemAppList.maxOf {
-                            when (networkFilter) {
-                                "mobile" -> it.cellUsage
-                                "wifi" -> it.wifiUsage
-                                else -> it.totalUsage
-                            }
-                        }.coerceAtLeast(1L)
-                    } else {
-                        1L
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .background(MaterialTheme.colorScheme.background),
-                        state = systemListState,
-                        contentPadding = PaddingValues(bottom = 16.dp),
-                        verticalArrangement = Arrangement.Top
-                    ) {
-                        if (filteredSystemAppList.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.msg_no_usage_data),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        } else {
-                            itemsIndexed(
-                                items = filteredSystemAppList,
-                                key = { _, it -> it.packageName }
-                            ) { _, appUsage ->
-                                val displayUsage = when (networkFilter) {
-                                    "mobile" -> appUsage.cellUsage
-                                    "wifi" -> appUsage.wifiUsage
-                                    else -> appUsage.totalUsage
-                                }
-
-                                StaggeredEntrance {
-                                    AppUsageItem(
-                                        appUsage = appUsage,
-                                        displayUsage = displayUsage,
-                                        maxUsageBytes = maxUsageBytes,
-                                        modifier = Modifier.animateItem(),
-                                        onClick = { selectedAppForDetail = appUsage }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         // App Detail Page Overlay (same layout as Home's chart & summary for an individual app)

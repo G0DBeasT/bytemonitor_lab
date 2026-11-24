@@ -47,7 +47,7 @@ data class AppUsageInfo(
     val wifiUp: Long,
     val cellDown: Long,
     val cellUp: Long,
-    val isSystemGroup: Boolean = false,
+    val uids: Set<Int> = emptySet(),
 )
 
 // ViewModel that processes and caches per-app traffic data and structures app categories.
@@ -58,8 +58,6 @@ class AppUsageViewModel(
 
     private val _appUsageList = MutableStateFlow<List<AppUsageInfo>>(emptyList())
     private var monthlyResetDay = 1
-
-    private val _systemAppUsageList = MutableStateFlow<List<AppUsageInfo>>(emptyList())
 
     val timeFilter: StateFlow<String> = repository.usageTimeFilter
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "day")
@@ -73,13 +71,6 @@ class AppUsageViewModel(
 
     val filteredAppUsageList: StateFlow<List<AppUsageInfo>> = combine(
         _appUsageList,
-        networkFilter,
-    ) { list, filter ->
-        filterAndSort(list, filter)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val filteredSystemAppUsageList: StateFlow<List<AppUsageInfo>> = combine(
-        _systemAppUsageList,
         networkFilter,
     ) { list, filter ->
         filterAndSort(list, filter)
@@ -118,8 +109,6 @@ class AppUsageViewModel(
         return currentViewDate.timeInMillis >= fiveYearsAgoMillis
     }
 
-    var isViewingSystemApps by mutableStateOf(false)
-
     private var loadJob: Job? = null
 
     init {
@@ -150,10 +139,6 @@ class AppUsageViewModel(
         viewModelScope.launch {
             repository.saveUsageNetworkFilter(filter)
         }
-    }
-
-    fun setSystemAppUsageList(list: List<AppUsageInfo>) {
-        _systemAppUsageList.value = list
     }
 
     // Periodic foreground refresh. Only re-queries when the displayed window is
@@ -435,13 +420,12 @@ class AppUsageViewModel(
         )
 
         withContext(Dispatchers.Main) {
-            _systemAppUsageList.value = result.systemList
             globalWifiDown = result.wifiDown
             globalWifiUp = result.wifiUp
             globalCellDown = result.cellDown
             globalCellUp = result.cellUp
         }
 
-        return@withContext result.userList
+        return@withContext result.apps
     }
 }

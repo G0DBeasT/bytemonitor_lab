@@ -27,15 +27,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.domain.chart.ChartRange
+import com.godbeast.datamonitor.domain.chart.ChartType
 import com.godbeast.datamonitor.ui.components.AppIcons
 import com.godbeast.datamonitor.ui.components.AppUsageSkeletonShimmer
-import com.godbeast.datamonitor.ui.components.ChartNetworkSelector
-import com.godbeast.datamonitor.ui.components.ChartRange
-import com.godbeast.datamonitor.ui.components.ChartRangeSelector
-import com.godbeast.datamonitor.ui.components.ChartType
-import com.godbeast.datamonitor.ui.components.InteractiveScrubBarChart
-import com.godbeast.datamonitor.ui.components.UsageBarChart
-import com.godbeast.datamonitor.ui.components.UsageSemiGauge
+import com.godbeast.datamonitor.ui.components.charts.ChartNetworkSelector
+import com.godbeast.datamonitor.ui.components.charts.ChartRangeSelector
+import com.godbeast.datamonitor.ui.components.charts.InteractiveScrubBarChart
+import com.godbeast.datamonitor.ui.components.charts.UsageBarChart
+import com.godbeast.datamonitor.ui.components.charts.UsageSemiGauge
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.shimmer
@@ -60,7 +60,6 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
     onNavigateToUsage: (Calendar, Offset?) -> Unit = { _, _ -> },
-    onViewSystemApps: () -> Unit = {},
     onAppClick: (AppUsageInfo) -> Unit = {},
     onGraphPanStateChanged: (Boolean) -> Unit = {},
     isHomeVisible: Boolean = true,
@@ -442,13 +441,7 @@ fun HomeScreen(
                             appUsage = appUsage,
                             displayUsage = displayUsage,
                             maxUsageBytes = maxUsageBytes,
-                            onClick = {
-                                if (appUsage.isSystemGroup) {
-                                    onViewSystemApps()
-                                } else {
-                                    onAppClick(appUsage)
-                                }
-                            }
+                            onClick = { onAppClick(appUsage) }
                         )
                     }
                 }

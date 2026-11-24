@@ -104,7 +104,8 @@ fun AppIconSlot(
         lowerName.contains("tethering") || lowerName.contains("hotspot")
     val isRemoved = pkg == "removed_apps" || pkg.startsWith("removed") ||
         lowerName.contains("removed")
-    val isSystem = appUsage.isSystemGroup || pkg == "system_group" ||
+    val isSystem = pkg == "android.system" || pkg.startsWith("sys_") ||
+        pkg.startsWith("android.") || pkg == "root_0" ||
         (appUsage.iconBitmap == null && lowerName.contains("system"))
 
     val extendedColors = LocalAppExtendedColors.current

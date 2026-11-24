@@ -4,6 +4,7 @@ import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.net.NetworkCapabilities
+import com.godbeast.datamonitor.data.history.db.DayUsage
 import com.godbeast.datamonitor.utils.PermissionHelper
 import java.time.Instant
 import java.time.LocalDate

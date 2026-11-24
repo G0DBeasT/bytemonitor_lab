@@ -211,12 +211,6 @@ val AppTypography = Typography(
     )
 )
 
-object ThemeMode {
-    const val SYSTEM = "System"
-    const val DARK = "Dark"
-    const val LIGHT = "Light"
-}
-
 val LocalIsDarkTheme = compositionLocalOf { false }
 
 internal val DarkColorScheme = darkColorScheme(

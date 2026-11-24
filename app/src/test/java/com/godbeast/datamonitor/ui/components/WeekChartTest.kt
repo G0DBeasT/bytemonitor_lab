@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.ui.components
 
+import com.godbeast.datamonitor.ui.components.charts.UsageBarBucket
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

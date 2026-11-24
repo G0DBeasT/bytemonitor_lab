@@ -26,14 +26,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.godbeast.datamonitor.ByteMonitorApplication
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.di.viewModelFactory
+import com.godbeast.datamonitor.domain.chart.ChartRange
+import com.godbeast.datamonitor.domain.chart.ChartType
 import com.godbeast.datamonitor.ui.components.AppIcons
-import com.godbeast.datamonitor.ui.components.ChartNetworkSelector
-import com.godbeast.datamonitor.ui.components.ChartRange
-import com.godbeast.datamonitor.ui.components.ChartRangeSelector
-import com.godbeast.datamonitor.ui.components.ChartType
-import com.godbeast.datamonitor.ui.components.InteractiveScrubBarChart
-import com.godbeast.datamonitor.ui.components.UsageSemiGauge
+import com.godbeast.datamonitor.ui.components.charts.ChartNetworkSelector
+import com.godbeast.datamonitor.ui.components.charts.ChartRangeSelector
+import com.godbeast.datamonitor.ui.components.charts.InteractiveScrubBarChart
+import com.godbeast.datamonitor.ui.components.charts.UsageSemiGauge
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.viewmodels.AppDetailViewModel
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
@@ -52,19 +54,19 @@ fun AppDetailScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val container = (context.applicationContext as ByteMonitorApplication).container
     val viewModel: AppDetailViewModel = viewModel(
         key = "AppDetail_${appUsage.packageName}_${initialRange}_${initialPeriodOffset}_${initialChartType}",
-        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                return AppDetailViewModel(
-                    applicationContext = context.applicationContext,
-                    appUsage = appUsage,
-                    initialRange = initialRange,
-                    initialChartType = initialChartType,
-                    initialPeriodOffset = initialPeriodOffset
-                ) as T
-            }
+        factory = viewModelFactory {
+            AppDetailViewModel(
+                applicationContext = container.appContext,
+                appUsage = appUsage,
+                initialRange = initialRange,
+                initialChartType = initialChartType,
+                initialPeriodOffset = initialPeriodOffset,
+                repository = container.preferencesRepository,
+                networkStatsDataSource = container.networkStatsDataSource,
+            )
         }
     )
 

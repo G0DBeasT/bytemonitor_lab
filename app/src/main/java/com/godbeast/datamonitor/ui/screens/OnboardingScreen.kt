@@ -2,10 +2,8 @@
 package com.godbeast.datamonitor.ui.screens
 
 import android.annotation.SuppressLint
-import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,31 +31,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import androidx.compose.ui.res.stringResource
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
+import com.godbeast.datamonitor.utils.PermissionHelper
 
 @SuppressLint("BatteryLife")
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun OnboardingScreen(
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var usageAccessGranted by remember { mutableStateOf(hasUsageAccess(context)) }
-
-    // Optional notification permission (Android 13+): only for occasional alerts,
-    // never for a permanent/ongoing notification.
-    val notificationPermissionState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        rememberPermissionState(android.Manifest.permission.POST_NOTIFICATIONS)
-    } else {
-        null
-    }
+    var usageAccessGranted by remember { mutableStateOf(PermissionHelper.hasUsageAccess(context)) }
 
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var isIgnoringBatteryOptimizations by remember {
@@ -69,7 +55,7 @@ fun OnboardingScreen(
     val usageAccessLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
-        usageAccessGranted = hasUsageAccess(context)
+        usageAccessGranted = PermissionHelper.hasUsageAccess(context)
     }
 
     val batteryOptimizationLauncher = rememberLauncherForActivityResult(
@@ -207,23 +193,9 @@ fun OnboardingScreen(
                 }
             }
 
-            if (notificationPermissionState != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                StaggeredEntrance(index = 4) {
-                    PermissionItem(
-                        title = stringResource(R.string.label_notifications),
-                        description = stringResource(R.string.desc_notifications),
-                        icon = Icons.Rounded.Notifications,
-                        isGranted = notificationPermissionState.status.isGranted
-                    ) {
-                        notificationPermissionState.launchPermissionRequest()
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(12.dp))
 
-            StaggeredEntrance(index = 5) {
+            StaggeredEntrance(index = 4) {
                 PermissionItem(
                     title = stringResource(R.string.label_battery_optimization),
                     description = stringResource(R.string.desc_battery_optimization),
@@ -329,8 +301,4 @@ fun PermissionItem(
             }
         }
     }
-}
-
-private fun hasUsageAccess(context: Context): Boolean {
-    return com.godbeast.datamonitor.utils.PermissionHelper.hasUsageAccess(context)
 }

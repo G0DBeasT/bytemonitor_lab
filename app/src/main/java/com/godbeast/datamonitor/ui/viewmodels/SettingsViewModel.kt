@@ -3,17 +3,12 @@ package com.godbeast.datamonitor.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-object ThemeMode {
-    const val SYSTEM = "System"
-    const val LIGHT = "Light"
-    const val DARK = "Dark"
-}
 
 // ViewModel that exposes user settings and coordinates configuration modifications (Theme, colours, refresh).
 class SettingsViewModel(

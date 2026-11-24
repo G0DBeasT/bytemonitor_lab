@@ -1,0 +1,230 @@
+package com.godbeast.datamonitor.domain.chart
+
+import java.util.Calendar
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChartSkeletonBuilderTest {
+
+    private fun fixedTimestamps(): Triple<Long, Long, Long> {
+        val cal = Calendar.getInstance().apply {
+            set(2026, Calendar.MARCH, 15, 14, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val currentTime = cal.timeInMillis
+        val todayStart = (cal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+        }.timeInMillis
+        val monthStart = (cal.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+        }.timeInMillis
+        return Triple(currentTime, todayStart, monthStart)
+    }
+
+    @Test
+    fun testTodaySkeletonHas24HourlyBuckets() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val skeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.TODAY,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals(24, skeleton.starts.size)
+        assertEquals(BucketUnit.HOURLY, skeleton.unit)
+        assertEquals(14, skeleton.highlightIndex)
+    }
+
+    @Test
+    fun testWeekSkeletonHas7DailyBuckets() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val skeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.WEEK,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals(7, skeleton.starts.size)
+        assertEquals(BucketUnit.DAILY, skeleton.unit)
+        assertEquals(6, skeleton.highlightIndex)
+        assertEquals("Today", skeleton.labels.last())
+    }
+
+    @Test
+    fun testMonthSkeletonHandles28To31Days() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        // March 2026 -> 31 days
+        val marchSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.MONTH,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals(31, marchSkeleton.starts.size)
+
+        // February 2026 (periodOffset = -1) -> 28 days
+        val febSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.MONTH,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = -1,
+        )
+        assertEquals(28, febSkeleton.starts.size)
+        assertEquals(-1, febSkeleton.highlightIndex)
+    }
+
+    @Test
+    fun testYearSkeletonHas12MonthsForPreviousYear() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val currentYearSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.YEAR,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals(3, currentYearSkeleton.starts.size) // Jan, Feb, Mar
+        assertEquals(BucketUnit.MONTHLY, currentYearSkeleton.unit)
+
+        val prevYearSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.YEAR,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = -1,
+        )
+        assertEquals(12, prevYearSkeleton.starts.size)
+        assertEquals(BucketUnit.MONTHLY, prevYearSkeleton.unit)
+    }
+
+    @Test
+    fun testCustomSkeletonAdaptsUnitToRangeSpan() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val dayMs = 86_400_000L
+
+        val shortCustom = ChartSkeletonBuilder.build(
+            range = ChartRange.CUSTOM,
+            customStart = todayStart - 9L * dayMs,
+            customEnd = todayStart,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals(BucketUnit.DAILY, shortCustom.unit)
+        assertEquals(10, shortCustom.starts.size)
+
+        val mediumCustom = ChartSkeletonBuilder.build(
+            range = ChartRange.CUSTOM,
+            customStart = todayStart - 60L * dayMs,
+            customEnd = todayStart,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals(BucketUnit.WEEKLY, mediumCustom.unit)
+        assertTrue(mediumCustom.starts.size in 8..10)
+
+        val longCustom = ChartSkeletonBuilder.build(
+            range = ChartRange.CUSTOM,
+            customStart = todayStart - 200L * dayMs,
+            customEnd = todayStart,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals(BucketUnit.MONTHLY, longCustom.unit)
+    }
+
+    @Test
+    fun testChartSeriesDataTotalsForWholePeriodAndSingleBucket() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val skeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.WEEK,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        val count = skeleton.starts.size
+        val mobile = LongArray(count) { if (it == 0) 300L else 100L }
+        val wifi = LongArray(count) { if (it == 0) 700L else 100L }
+        val down = LongArray(count) { if (it == 0) 800L else 150L }
+        val up = LongArray(count) { if (it == 0) 200L else 50L }
+
+        val series = ChartSeriesData(
+            skeleton = skeleton,
+            mobile = List(count) { 0f },
+            wifi = List(count) { 0f },
+            yLabels = listOf("1 KB", "0 B"),
+            maxLabel = "1 KB",
+            mobileBytes = mobile,
+            wifiBytes = wifi,
+            downBytes = down,
+            upBytes = up,
+        )
+
+        val wholeCombined = series.totalsFor(-1, ChartType.COMBINED)
+        assertEquals(800L + 6 * 150L, wholeCombined.down)
+        assertEquals(200L + 6 * 50L, wholeCombined.up)
+        assertEquals(300L + 6 * 100L, wholeCombined.mobile)
+        assertEquals(700L + 6 * 100L, wholeCombined.wifi)
+        assertEquals(2200L, wholeCombined.total)
+
+        val bucket0Wifi = series.totalsFor(0, ChartType.WIFI)
+        assertEquals(700L, bucket0Wifi.wifi)
+        assertEquals(0L, bucket0Wifi.mobile)
+        assertEquals(560L, bucket0Wifi.down)
+        assertEquals(140L, bucket0Wifi.up)
+
+        val bucket0Mobile = series.totalsFor(0, ChartType.MOBILE)
+        assertEquals(300L, bucket0Mobile.mobile)
+        assertEquals(0L, bucket0Mobile.wifi)
+        assertEquals(240L, bucket0Mobile.down)
+        assertEquals(60L, bucket0Mobile.up)
+    }
+}

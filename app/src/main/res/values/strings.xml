@@ -64,8 +64,6 @@
     <string name="msg_no_usage_data">No usage data found for the selected filter.</string>
     <string name="label_wifi_usage">Wi-Fi</string>
     <string name="label_mobile_usage">Mobile</string>
-    <string name="label_system_apps">System apps</string>
-    <string name="title_system_data_usage">System data usage</string>
     <string name="label_system_processes">System processes</string>
     <string name="label_tethering">Tethering</string>
     <string name="label_removed_apps">Removed</string>
@@ -73,6 +71,7 @@
     <string name="label_android_system">Android System</string>
     <string name="label_dns_resolver">DNS Resolver</string>
     <string name="label_mdns_responder">mDNS Responder</string>
+    <string name="label_gps_service">GPS Service</string>
     <string name="label_media_service">Media Service</string>
     <string name="label_system_update">System Update</string>
 

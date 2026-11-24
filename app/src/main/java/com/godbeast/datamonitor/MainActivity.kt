@@ -28,9 +28,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
-import com.godbeast.datamonitor.data.UserPreferencesRepository
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.godbeast.datamonitor.di.viewModelFactory
 import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.data.history.ArchiveBackup
 import com.godbeast.datamonitor.data.history.UsageArchive
@@ -41,9 +41,9 @@ import com.godbeast.datamonitor.ui.dialogs.ChangelogDialog
 import android.net.Uri
 import android.widget.Toast
 import android.util.Log
-import com.godbeast.datamonitor.utils.AppUpdateHelper
-import com.godbeast.datamonitor.utils.UpdateResult
-import com.godbeast.datamonitor.ui.dialogs.UpdateDialog
+import com.godbeast.datamonitor.data.update.AppUpdateHelper
+import com.godbeast.datamonitor.data.update.UpdateResult
+import com.godbeast.datamonitor.ui.dialogs.update.UpdateDialog
 import com.godbeast.datamonitor.ui.screens.MainScreen
 import com.godbeast.datamonitor.ui.screens.OnboardingScreen
 import com.godbeast.datamonitor.ui.theme.ByteMonitorTheme
@@ -200,7 +200,8 @@ class MainActivity : ComponentActivity() {
                 .start()
         }
 
-        val repository = UserPreferencesRepository(applicationContext)
+        val container = (application as ByteMonitorApplication).container
+        val repository = container.preferencesRepository
         appUpdateHelper = AppUpdateHelper(this, repository)
 
         setContent {
@@ -224,62 +225,31 @@ class MainActivity : ComponentActivity() {
                         .background(if (isDark) Color(0xFF1A1B1E) else Color(0xFFFDFBFF))
                 )
             } else {
-                // --- ViewModel Provisioning ---
-                // ViewModels are created with custom factories to inject repositories and application contexts.
-                
-                val onboardingViewModel = remember {
-                    ViewModelProvider(
-                        this@MainActivity,
-                        object : ViewModelProvider.Factory {
-                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                                @Suppress("UNCHECKED_CAST")
-                                return OnboardingViewModel(repository) as T
-                            }
-                        },
-                    )[OnboardingViewModel::class.java]
-                }
-
-                val settingsViewModel = remember(settings) {
-                    ViewModelProvider(
-                        this@MainActivity,
-                        object : ViewModelProvider.Factory {
-                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                                @Suppress("UNCHECKED_CAST")
-                                return SettingsViewModel(
-                                    repository = repository,
-                                    initialTheme = settings.themeMode,
-                                    initialAmoled = settings.useAmoled,
-                                    initialLightPalette = settings.lightPalette,
-                                    initialDarkPalette = settings.darkPalette,
-                                ) as T
-                            }
-                        },
-                    )[SettingsViewModel::class.java]
-                }
-
-                val homeViewModel = remember {
-                    ViewModelProvider(
-                        this@MainActivity,
-                        object : ViewModelProvider.Factory {
-                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                                @Suppress("UNCHECKED_CAST")
-                                return HomeViewModel(applicationContext, repository) as T
-                            }
-                        },
-                    )[HomeViewModel::class.java]
-                }
-
-                val appUsageViewModel = remember {
-                    ViewModelProvider(
-                        this@MainActivity,
-                        object : ViewModelProvider.Factory {
-                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                                @Suppress("UNCHECKED_CAST")
-                                return AppUsageViewModel(repository, applicationContext) as T
-                            }
-                        },
-                    )[AppUsageViewModel::class.java]
-                }
+                val onboardingViewModel: OnboardingViewModel = viewModel(
+                    factory = viewModelFactory { OnboardingViewModel(repository) },
+                )
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    key = "Settings_${settings.themeMode}_${settings.useAmoled}_${settings.lightPalette}_${settings.darkPalette}",
+                    factory = viewModelFactory {
+                        SettingsViewModel(
+                            repository = repository,
+                            initialTheme = settings.themeMode,
+                            initialAmoled = settings.useAmoled,
+                            initialLightPalette = settings.lightPalette,
+                            initialDarkPalette = settings.darkPalette,
+                        )
+                    },
+                )
+                val homeViewModel: HomeViewModel = viewModel(
+                    factory = viewModelFactory {
+                        HomeViewModel(container.appContext, repository, container.networkStatsDataSource)
+                    },
+                )
+                val appUsageViewModel: AppUsageViewModel = viewModel(
+                    factory = viewModelFactory {
+                        AppUsageViewModel(repository, container.appContext)
+                    },
+                )
 
                 val themeMode by settingsViewModel.themeMode.collectAsState()
                 val systemInDark = isSystemInDarkTheme()

@@ -15,3 +15,9 @@ __pycache__/
 *.py[cod]
 *.patch
 
+# Release signing keys & credentials
+*.jks
+*.keystore
+*.p12
+keystore.properties
+

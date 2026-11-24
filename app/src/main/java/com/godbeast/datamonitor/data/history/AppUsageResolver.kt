@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.godbeast.datamonitor.R
@@ -16,11 +18,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 data class AppUsageResult(
-    val userList: List<AppUsageInfo>,
-    val systemList: List<AppUsageInfo>,
+    val apps: List<AppUsageInfo>,
     val wifiDown: Long,
     val wifiUp: Long,
     val cellDown: Long,
@@ -28,28 +28,34 @@ data class AppUsageResult(
 )
 
 object AppUsageResolver {
-    private val iconCache = object : LinkedHashMap<String, ImageBitmap>(100, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
-            return size > 100
-        }
-    }
-    private val resolvedUidCache = ConcurrentHashMap<Int, ResolvedInfo>()
+    private val iconCache = LruCache<String, ImageBitmap>(100)
+    private val resolvedUidCache = LruCache<Int, ResolvedInfo>(256)
     private val WHITESPACE_REGEX = Regex("\\s+")
 
     fun clearCache() {
-        synchronized(iconCache) {
-            iconCache.clear()
-        }
-        resolvedUidCache.clear()
+        iconCache.evictAll()
+        resolvedUidCache.evictAll()
     }
 
     private data class ResolvedInfo(
         val packageName: String,
         val appName: String,
         val icon: ImageBitmap?,
-        val isSystem: Boolean,
-        val isProcess: Boolean = false,
     )
+
+    private fun getAppInfoCompat(packageManager: PackageManager, pkg: String): ApplicationInfo {
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getApplicationInfo(pkg, flags)
+            }
+        } catch (_: Exception) {
+            packageManager.getApplicationInfo(pkg, 0)
+        }
+    }
 
     fun cleanAppName(name: String): String {
         return name.replace(WHITESPACE_REGEX, " ").trim()
@@ -61,9 +67,9 @@ object AppUsageResolver {
         packageManager: PackageManager,
         systemIcon: ImageBitmap?
     ): ResolvedInfo {
-        resolvedUidCache[uid]?.let { return it }
+        resolvedUidCache.get(uid)?.let { return it }
         val info = resolveUidToInfoInternal(context, uid, packageManager, systemIcon)
-        resolvedUidCache[uid] = info
+        resolvedUidCache.put(uid, info)
         return info
     }
 
@@ -74,14 +80,15 @@ object AppUsageResolver {
         systemIcon: ImageBitmap?
     ): ResolvedInfo {
         when (uid) {
-            -2, -4 -> return ResolvedInfo("removed_apps", context.getString(R.string.label_removed_apps), null, isSystem = false, isProcess = false)
-            -3, -5 -> return ResolvedInfo("tethering", context.getString(R.string.label_tethering), null, isSystem = false, isProcess = false)
-            0 -> return ResolvedInfo("root_0", context.getString(R.string.label_root), systemIcon, isSystem = true, isProcess = true)
-            1000 -> return ResolvedInfo("android.system", context.getString(R.string.label_android_system), systemIcon, isSystem = true, isProcess = true)
-            1051, 1052 -> return ResolvedInfo("android.dns", context.getString(R.string.label_dns_resolver), systemIcon, isSystem = true, isProcess = true)
-            1020 -> return ResolvedInfo("android.mdns", context.getString(R.string.label_mdns_responder), systemIcon, isSystem = true, isProcess = true)
-            1013 -> return ResolvedInfo("android.media", context.getString(R.string.label_media_service), systemIcon, isSystem = true, isProcess = true)
-            1061, 2904 -> return ResolvedInfo("android.ota", context.getString(R.string.label_system_update), systemIcon, isSystem = true, isProcess = true)
+            -2, -4 -> return ResolvedInfo("removed_apps", context.getString(R.string.label_removed_apps), null)
+            -3, -5 -> return ResolvedInfo("tethering", context.getString(R.string.label_tethering), null)
+            0 -> return ResolvedInfo("root_0", context.getString(R.string.label_root), systemIcon)
+            1000 -> return ResolvedInfo("android.system", context.getString(R.string.label_android_system), systemIcon)
+            1051, 1052 -> return ResolvedInfo("android.dns", context.getString(R.string.label_dns_resolver), systemIcon)
+            1020 -> return ResolvedInfo("android.mdns", context.getString(R.string.label_mdns_responder), systemIcon)
+            1021 -> return ResolvedInfo("android.gps", context.getString(R.string.label_gps_service), systemIcon)
+            1013 -> return ResolvedInfo("android.media", context.getString(R.string.label_media_service), systemIcon)
+            1061, 2904 -> return ResolvedInfo("android.ota", context.getString(R.string.label_system_update), systemIcon)
         }
 
         val packages = try {
@@ -103,64 +110,53 @@ object AppUsageResolver {
 
             val lower = nameForUid?.lowercase() ?: ""
             if (lower.contains("tethering") || lower.contains("hotspot") || lower.contains("nat")) {
-                return ResolvedInfo("tethering", context.getString(R.string.label_tethering), null, isSystem = false, isProcess = false)
+                return ResolvedInfo("tethering", context.getString(R.string.label_tethering), null)
             }
             if (lower.contains("removed") || lower.contains("deleted")) {
-                return ResolvedInfo("removed_apps", context.getString(R.string.label_removed_apps), null, isSystem = false, isProcess = false)
+                return ResolvedInfo("removed_apps", context.getString(R.string.label_removed_apps), null)
             }
 
             // UIDs >= 10000 belong to user-installed apps. If no package is present, the app was uninstalled.
             if (uid >= 10000) {
-                return ResolvedInfo("removed_apps", context.getString(R.string.label_removed_apps), null, isSystem = false, isProcess = false)
+                return ResolvedInfo("removed_apps", context.getString(R.string.label_removed_apps), null)
             }
 
-            // UIDs < 10000 are OS system processes / kernel threads
-            val systemName = nameForUid ?: (context.getString(R.string.label_system_processes) + " ($uid)")
-            return ResolvedInfo("sys_$uid", systemName, systemIcon, isSystem = true, isProcess = true)
-        }
-
-        var isSystem = uid < 10000
-        if (!isSystem) {
-            var isUserApp = false
-            for (pkg in packages) {
-                try {
-                    val appInfo = packageManager.getApplicationInfo(pkg, 0)
-                    val isSystemPkg = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                    val isUpdatedSystem = (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-                    val hasLaunchIntent = packageManager.getLaunchIntentForPackage(pkg) != null
-
-                    if (!isSystemPkg || isUpdatedSystem || hasLaunchIntent) {
-                        isUserApp = true
-                        break
-                    }
-                } catch (_: Exception) {}
+            // Merge all unnamed OS/kernel/OEM UIDs (< 10000) into a single "System processes" row
+            // so their bytes and UIDs accumulate into one row and one combined AppDetailScreen graph.
+            return if (!nameForUid.isNullOrBlank()) {
+                ResolvedInfo("sys_$uid", nameForUid, systemIcon)
+            } else {
+                ResolvedInfo("sys_processes", context.getString(R.string.label_system_processes), systemIcon)
             }
-            isSystem = !isUserApp
         }
 
-        for (pkg in packages) {
+        val orderedPackages = if (packages.size > 1) {
+            packages.sortedByDescending { pkg ->
+                try { packageManager.getLaunchIntentForPackage(pkg) != null } catch (_: Exception) { false }
+            }
+        } else {
+            packages.toList()
+        }
+
+        for (pkg in orderedPackages) {
             val info = try {
-                val appInfo = packageManager.getApplicationInfo(pkg, 0)
+                val appInfo = getAppInfoCompat(packageManager, pkg)
                 val name = packageManager.getApplicationLabel(appInfo).toString()
 
-                val icon = synchronized(iconCache) {
-                    iconCache.get(pkg)
-                } ?: run {
+                val icon = iconCache.get(pkg) ?: run {
                     val bmp = packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
-                    synchronized(iconCache) {
-                        iconCache.put(pkg, bmp)
-                    }
+                    iconCache.put(pkg, bmp)
                     bmp
                 }
 
-                ResolvedInfo(pkg, name, icon, isSystem)
+                ResolvedInfo(pkg, name, icon)
             } catch (_: Exception) {
                 null
             }
             info?.let { return it }
         }
 
-        return ResolvedInfo(packages[0], packages[0], if (uid < 10000) systemIcon else null, isSystem)
+        return ResolvedInfo(orderedPackages[0], orderedPackages[0], if (uid < 10000) systemIcon else null)
     }
 
     private fun collectLiveDetailed(
@@ -201,7 +197,7 @@ object AppUsageResolver {
         resetMinute: Int
     ): AppUsageResult = withContext(Dispatchers.IO) {
         if (endTime <= startTime || endTime <= 0L) {
-            return@withContext AppUsageResult(emptyList(), emptyList(), 0L, 0L, 0L, 0L)
+            return@withContext AppUsageResult(emptyList(), 0L, 0L, 0L, 0L)
         }
 
         val networkStatsManager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
@@ -226,13 +222,9 @@ object AppUsageResolver {
 
         val systemIcon = try {
             val appInfo = packageManager.getApplicationInfo("android", 0)
-            synchronized(iconCache) {
-                iconCache["android"]
-            } ?: run {
+            iconCache.get("android") ?: run {
                 val bmp = packageManager.getApplicationIcon(appInfo).toSquareAppIconBitmap(96).asImageBitmap()
-                synchronized(iconCache) {
-                    iconCache["android"] = bmp
-                }
+                iconCache.put("android", bmp)
                 bmp
             }
         } catch (_: Exception) {
@@ -245,12 +237,10 @@ object AppUsageResolver {
                 async {
                     val current = resolveUidToInfo(context, uid, packageManager, systemIcon)
                     val remembered = knownApps[uid]
-                    val resolved = if (current.packageName.startsWith("sys_") && remembered != null) {
+                    val resolved = if (current.packageName.startsWith("sys_") && current.packageName != "sys_processes" && remembered != null) {
                         current.copy(
                             packageName = remembered.packageName,
                             appName = remembered.label ?: remembered.packageName,
-                            isSystem = false,
-                            isProcess = false
                         )
                     } else {
                         current
@@ -260,9 +250,7 @@ object AppUsageResolver {
             }.awaitAll().toMap()
         }
 
-        val userAppsMap = mutableMapOf<String, AppUsageInfo>()
-        val systemAppsMap = mutableMapOf<String, AppUsageInfo>()
-        val systemProcessesMap = mutableMapOf<String, AppUsageInfo>()
+        val allAppsMap = mutableMapOf<String, AppUsageInfo>()
 
         allUids.forEach { uid ->
             val wifiDown = wifiDownMap[uid] ?: 0L
@@ -272,23 +260,15 @@ object AppUsageResolver {
 
             val totalDownForApp = wifiDown + cellDown
             val totalUpForApp = wifiUp + cellUp
-
             val totalWifi = wifiDown + wifiUp
             val totalCell = cellDown + cellUp
             val absoluteTotal = totalWifi + totalCell
 
             if (absoluteTotal > 0) {
                 val info = resolvedInfos[uid] ?: return@forEach
-
-                val targetMap = when {
-                    !info.isSystem -> userAppsMap
-                    info.isProcess -> systemProcessesMap
-                    else -> systemAppsMap
-                }
-
-                val existing = targetMap[info.packageName]
-                if (existing == null) {
-                    val item = AppUsageInfo(
+                val existing = allAppsMap[info.packageName]
+                allAppsMap[info.packageName] = if (existing == null) {
+                    AppUsageInfo(
                         packageName = info.packageName,
                         appName = cleanAppName(info.appName),
                         iconBitmap = info.icon,
@@ -301,11 +281,10 @@ object AppUsageResolver {
                         wifiUp = wifiUp,
                         cellDown = cellDown,
                         cellUp = cellUp,
-                        isSystemGroup = false,
+                        uids = setOf(uid),
                     )
-                    targetMap[info.packageName] = item
                 } else {
-                    val updated = existing.copy(
+                    existing.copy(
                         totalUsage = existing.totalUsage + absoluteTotal,
                         downUsage = existing.downUsage + totalDownForApp,
                         upUsage = existing.upUsage + totalUpForApp,
@@ -315,52 +294,21 @@ object AppUsageResolver {
                         wifiUp = existing.wifiUp + wifiUp,
                         cellDown = existing.cellDown + cellDown,
                         cellUp = existing.cellUp + cellUp,
-                        iconBitmap = existing.iconBitmap ?: info.icon
+                        iconBitmap = existing.iconBitmap ?: info.icon,
+                        uids = existing.uids + uid,
                     )
-                    targetMap[info.packageName] = updated
                 }
             }
         }
 
-        val finalSystemList = mutableListOf<AppUsageInfo>()
-        finalSystemList.addAll(systemAppsMap.values)
-        finalSystemList.addAll(systemProcessesMap.values)
-        finalSystemList.sortByDescending { it.totalUsage }
-
-        val totalSystemUsage = finalSystemList.sumOf { it.totalUsage }
-        if (totalSystemUsage > 0) {
-            val systemGroup = AppUsageInfo(
-                packageName = "system_group",
-                appName = context.getString(R.string.label_system_apps),
-                iconBitmap = systemIcon,
-                totalUsage = totalSystemUsage,
-                downUsage = finalSystemList.sumOf { it.downUsage },
-                upUsage = finalSystemList.sumOf { it.upUsage },
-                wifiUsage = finalSystemList.sumOf { it.wifiUsage },
-                cellUsage = finalSystemList.sumOf { it.cellUsage },
-                wifiDown = finalSystemList.sumOf { it.wifiDown },
-                wifiUp = finalSystemList.sumOf { it.wifiUp },
-                cellDown = finalSystemList.sumOf { it.cellDown },
-                cellUp = finalSystemList.sumOf { it.cellUp },
-                isSystemGroup = true,
-            )
-            userAppsMap["system_group"] = systemGroup
-        }
-
-        val userList = userAppsMap.values.sortedByDescending { it.totalUsage }
-
-        val sumWifiDown = wifiDownMap.values.sum()
-        val sumWifiUp = wifiUpMap.values.sum()
-        val sumCellDown = cellDownMap.values.sum()
-        val sumCellUp = cellUpMap.values.sum()
+        val unifiedList = allAppsMap.values.sortedByDescending { it.totalUsage }
 
         AppUsageResult(
-            userList = userList,
-            systemList = finalSystemList,
-            wifiDown = sumWifiDown,
-            wifiUp = sumWifiUp,
-            cellDown = sumCellDown,
-            cellUp = sumCellUp
+            apps = unifiedList,
+            wifiDown = wifiDownMap.values.sum(),
+            wifiUp = wifiUpMap.values.sum(),
+            cellDown = cellDownMap.values.sum(),
+            cellUp = cellUpMap.values.sum()
         )
     }
 }

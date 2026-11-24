@@ -1,5 +1,7 @@
 package com.godbeast.datamonitor.data.history
 
+import com.godbeast.datamonitor.data.history.db.AppDayRow
+import com.godbeast.datamonitor.data.history.db.AppWeekRow
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId

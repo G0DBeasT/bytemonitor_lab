@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a crash, inaccurate traffic count, or UI issue in ByteMonitor
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Home screen
+        2. Switch chart period to ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: ByteMonitor version
+      placeholder: e.g. v2.4.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      placeholder: e.g. Pixel 8, Android 15 (SDK 35)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant screenshots or logs
+      description: Attach screenshots or anonymized logcat output if available.

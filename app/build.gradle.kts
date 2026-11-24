@@ -27,21 +27,32 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Required for F-Droid & IzzyOnDroid reproducible builds (strips Google's encrypted SigningBlock)
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     signingConfigs {
         create("release") {
             val keystorePropertiesFile = rootProject.file("local.properties")
             val keystoreProperties = Properties()
-
             if (keystorePropertiesFile.exists()) {
                 keystoreProperties.load(FileInputStream(keystorePropertiesFile))
             }
 
-            val releaseStoreFile = keystoreProperties.getProperty("RELEASE_STORE_FILE")
-            if (!releaseStoreFile.isNullOrEmpty() && file(releaseStoreFile).exists()) {
-                storeFile = file(releaseStoreFile)
-                storePassword = keystoreProperties.getProperty("RELEASE_STORE_PASSWORD") ?: ""
-                keyAlias = keystoreProperties.getProperty("RELEASE_KEY_ALIAS") ?: ""
-                keyPassword = keystoreProperties.getProperty("RELEASE_KEY_PASSWORD") ?: ""
+            val envStoreFile = System.getenv("RELEASE_STORE_FILE")
+            val propStoreFile = keystoreProperties.getProperty("RELEASE_STORE_FILE")
+            val resolvedStoreFile = envStoreFile?.takeIf { it.isNotBlank() } ?: propStoreFile
+
+            if (!resolvedStoreFile.isNullOrBlank() && file(resolvedStoreFile).exists()) {
+                storeFile = file(resolvedStoreFile)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                    ?: keystoreProperties.getProperty("RELEASE_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                    ?: keystoreProperties.getProperty("RELEASE_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                    ?: keystoreProperties.getProperty("RELEASE_KEY_PASSWORD") ?: ""
             }
         }
     }
@@ -57,8 +68,7 @@ android {
             if (releaseSigning.storeFile != null) {
                 signingConfig = releaseSigning
             } else {
-                logger.warn("WARNING: RELEASE_STORE_FILE not configured in local.properties. Falling back to debug keystore — do not distribute this APK publicly.")
-                signingConfig = signingConfigs.getByName("debug")
+                logger.warn("RELEASE_STORE_FILE not configured; producing unsigned release artifact.")
             }
             ndk {
                 debugSymbolLevel = "FULL"
@@ -83,6 +93,10 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+
+    lint {
+        ignoreTestSources = true
     }
 }
 
