@@ -91,17 +91,13 @@ object WidgetUsageQuerier {
 internal fun todayHourlyTotals(context: Context): LongArray {
     val values = LongArray(24)
     val nowMs = System.currentTimeMillis()
-    val todayStart = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val today = LocalDate.now()
+    val hourStarts = LongArray(25) { h -> UsageArchive.hourStart(today, h, 0, 0) }
+    val currentHour = UsageArchive.hourIndexOf(nowMs, today, 0, 0)
     var coveredMask = 0L
 
     runCatching {
-        val epochDay = LocalDate.now().toEpochDay()
+        val epochDay = today.toEpochDay()
         val db = UsageHistoryDb.get(context)
         coveredMask = db.hourMask(epochDay)
         for (row in db.readAppHours(epochDay)) {
@@ -120,7 +116,7 @@ internal fun todayHourlyTotals(context: Context): LongArray {
             break
         }
     }
-    val queryStart = todayStart + firstUnarchivedHour * 3_600_000L
+    val queryStart = hourStarts[firstUnarchivedHour]
 
     val manager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager ?: return values
     val liveHours = LongArray(24)
@@ -149,8 +145,8 @@ internal fun todayHourlyTotals(context: Context): LongArray {
                     }
 
                     for (hour in firstUnarchivedHour..currentHour) {
-                        val hStart = todayStart + hour * 3_600_000L
-                        val hEnd = minOf(hStart + 3_600_000L, nowMs)
+                        val hStart = hourStarts[hour]
+                        val hEnd = minOf(hourStarts[hour + 1], nowMs)
                         val overlap = minOf(bEnd, hEnd) - maxOf(bStart, hStart)
                         if (overlap > 0L) {
                             target[hour] += (totalBytes.toDouble() * (overlap.toDouble() / span.toDouble())).toLong()

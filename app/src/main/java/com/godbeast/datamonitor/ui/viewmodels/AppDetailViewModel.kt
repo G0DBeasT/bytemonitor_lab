@@ -299,8 +299,6 @@ class AppDetailViewModel(
         val unit = skeleton.unit
         val windowStart = skeleton.windowStart
         val windowEnd = skeleton.windowEnd
-        val hourMillis = 60L * 60L * 1000L
-        val dayMillis = 24L * hourMillis
 
         val bucketCount = starts.size
         val mobileBytes = LongArray(bucketCount)
@@ -327,8 +325,9 @@ class AppDetailViewModel(
                         upBytes[h] = v[1] + v[3]
                     }
                     val start = starts[h]
-                    val end = minOf(start + hourMillis - 1, currentTime)
-                    if (currentTime in start..end) {
+                    val nextStart = if (h + 1 < bucketCount) starts[h + 1] else windowEnd + 1
+                    val end = minOf(nextStart - 1, currentTime)
+                    if (end > start && currentTime in start..end) {
                         val live = networkStatsDataSource.queryAppLiveSplit(start, end, uids)
                         if (live[0] + live[1] + live[2] + live[3] > 0L) {
                             mobileBytes[h] = maxOf(mobileBytes[h], live[0] + live[1])
@@ -375,12 +374,15 @@ class AppDetailViewModel(
                     }
                     if (bDay == todayEpoch) {
                         val start = starts[i]
-                        val end = minOf(start + dayMillis - 1, currentTime)
-                        val live = networkStatsDataSource.queryAppLiveSplit(start, end, uids)
-                        mobileBytes[i] = maxOf(mobileBytes[i], live[0] + live[1])
-                        wifiBytes[i] = maxOf(wifiBytes[i], live[2] + live[3])
-                        downBytes[i] = maxOf(downBytes[i], live[0] + live[2])
-                        upBytes[i] = maxOf(upBytes[i], live[1] + live[3])
+                        val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
+                        val end = minOf(nextStart - 1, currentTime)
+                        if (end > start) {
+                            val live = networkStatsDataSource.queryAppLiveSplit(start, end, uids)
+                            mobileBytes[i] = maxOf(mobileBytes[i], live[0] + live[1])
+                            wifiBytes[i] = maxOf(wifiBytes[i], live[2] + live[3])
+                            downBytes[i] = maxOf(downBytes[i], live[0] + live[2])
+                            upBytes[i] = maxOf(upBytes[i], live[1] + live[3])
+                        }
                     }
                 }
             }

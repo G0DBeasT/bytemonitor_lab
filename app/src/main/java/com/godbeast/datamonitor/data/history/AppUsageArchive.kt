@@ -374,6 +374,7 @@ object AppUsageArchive {
 
                 val dayPerUid = HashMap<Int, LongArray>()
                 var dayHasData = false
+                var daySucceeded = true
 
                 for ((transport, slot) in transports) {
                     var stats: NetworkStats? = null
@@ -398,13 +399,17 @@ object AppUsageArchive {
                             }
                         }
                     } catch (_: Exception) {
+                        daySucceeded = false
                         succeeded = false
                     } finally {
                         try { stats?.close() } catch (_: Exception) {}
                     }
                 }
 
-                if (dayHasData && dayPerUid.isNotEmpty()) {
+                if (!daySucceeded) {
+                    // Preserve unrecorded day so the next backfill retries both transports.
+                    consecutiveEmptyDays = 0
+                } else if (dayHasData && dayPerUid.isNotEmpty()) {
                     consecutiveEmptyDays = 0
                     val dayRows = dayPerUid.map { (uid, v) ->
                         AppDayRow(epochDay, uid, v[0], v[1], v[2], v[3])
@@ -432,9 +437,11 @@ object AppUsageArchive {
             }
 
             seenUids.forEach { rememberUid(context, db, it) }
-            db.setMeta(META_APP_DAY_BACKFILL_V3, 1L)
-            db.setMeta(META_APP_DAY_BACKFILL_V2, 1L)
-            db.setMeta(META_APP_DAY_BACKFILL, 1L)
+            if (succeeded) {
+                db.setMeta(META_APP_DAY_BACKFILL_V3, 1L)
+                db.setMeta(META_APP_DAY_BACKFILL_V2, 1L)
+                db.setMeta(META_APP_DAY_BACKFILL, 1L)
+            }
             db.checkpoint()
             succeeded
         }

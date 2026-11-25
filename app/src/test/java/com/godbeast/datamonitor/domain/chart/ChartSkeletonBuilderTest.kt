@@ -1,6 +1,7 @@
 package com.godbeast.datamonitor.domain.chart
 
 import java.util.Calendar
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -226,5 +227,150 @@ class ChartSkeletonBuilderTest {
         assertEquals(0L, bucket0Mobile.wifi)
         assertEquals(240L, bucket0Mobile.down)
         assertEquals(60L, bucket0Mobile.up)
+    }
+
+    @Test
+    fun testDstMonthAndWeekKeepMidnightStarts() {
+        val nyZone = TimeZone.getTimeZone("America/New_York")
+
+        // Nov 3, 2026 14:30 EST — two days after US Fall Back (Nov 1, 2026 was 25h)
+        val cal = Calendar.getInstance(nyZone).apply {
+            set(2026, Calendar.NOVEMBER, 3, 14, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val now = cal.timeInMillis
+        val todayStart = (cal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+        }.timeInMillis
+        val monthStart = (cal.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+        }.timeInMillis
+
+        val monthSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.MONTH,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+            timeZone = nyZone,
+        )
+        assertEquals(30, monthSkeleton.starts.size)
+        monthSkeleton.dates.forEach { dayCal ->
+            assertEquals(0, dayCal.get(Calendar.HOUR_OF_DAY))
+            assertEquals(0, dayCal.get(Calendar.MINUTE))
+        }
+
+        val weekSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.WEEK,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+            timeZone = nyZone,
+        )
+        assertEquals(7, weekSkeleton.starts.size)
+        weekSkeleton.dates.forEach { dayCal ->
+            assertEquals(0, dayCal.get(Calendar.HOUR_OF_DAY))
+            assertEquals(0, dayCal.get(Calendar.MINUTE))
+        }
+
+        // Fall-back day (Nov 1, offset = -2): TODAY highlight at 14:30 should still point to 2p (index 14)
+        val nov1At1430 = Calendar.getInstance(nyZone).apply {
+            set(2026, Calendar.NOVEMBER, 1, 14, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val nov1Start = Calendar.getInstance(nyZone).apply {
+            set(2026, Calendar.NOVEMBER, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val fallBackToday = ChartSkeletonBuilder.build(
+            range = ChartRange.TODAY,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = nov1At1430,
+            todayStart = nov1Start,
+            monthStart = monthStart,
+            periodOffset = 0,
+            timeZone = nyZone,
+        )
+        assertEquals(24, fallBackToday.starts.size)
+        assertEquals(14, fallBackToday.highlightIndex)
+        assertEquals("2p", fallBackToday.labels[fallBackToday.highlightIndex])
+    }
+
+    @Test
+    fun testDstSpringForwardMonthAndCustomDayCount() {
+        val berlinZone = TimeZone.getTimeZone("Europe/Berlin")
+
+        // March 31, 2026 10:00 CEST — after EU Spring Forward (March 29, 2026 was 23h)
+        val cal = Calendar.getInstance(berlinZone).apply {
+            set(2026, Calendar.MARCH, 31, 10, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val now = cal.timeInMillis
+        val todayStart = (cal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+        }.timeInMillis
+        val monthStart = (cal.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+        }.timeInMillis
+
+        val marchSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.MONTH,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+            timeZone = berlinZone,
+        )
+        assertEquals(31, marchSkeleton.starts.size)
+        marchSkeleton.dates.forEach { dayCal ->
+            assertEquals(0, dayCal.get(Calendar.HOUR_OF_DAY))
+            assertEquals(0, dayCal.get(Calendar.MINUTE))
+        }
+
+        // Custom range spanning solely the 23h spring-forward day (Mar 29 -> Mar 30) must have 2 daily buckets
+        val mar29 = Calendar.getInstance(berlinZone).apply {
+            set(2026, Calendar.MARCH, 29, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val mar30 = Calendar.getInstance(berlinZone).apply {
+            set(2026, Calendar.MARCH, 30, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val customSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.CUSTOM,
+            customStart = mar29,
+            customEnd = mar30,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+            timeZone = berlinZone,
+        )
+        assertEquals(BucketUnit.DAILY, customSkeleton.unit)
+        assertEquals(2, customSkeleton.starts.size)
     }
 }

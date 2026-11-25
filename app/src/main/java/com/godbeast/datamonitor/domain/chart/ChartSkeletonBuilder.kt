@@ -1,8 +1,11 @@
 package com.godbeast.datamonitor.domain.chart
 
 import com.godbeast.datamonitor.utils.DateFormats
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Pure calendar-math builder that constructs chart bucket boundaries, axis labels,
@@ -11,9 +14,6 @@ import java.util.Locale
  * Shared by HomeViewModel and AppDetailViewModel (eliminates ~550 lines of duplicate code).
  */
 object ChartSkeletonBuilder {
-
-    private const val HOUR_MILLIS = 60L * 60L * 1000L
-    private const val DAY_MILLIS = 24L * HOUR_MILLIS
 
     fun build(
         range: ChartRange,
@@ -26,7 +26,9 @@ object ChartSkeletonBuilder {
         monthStart: Long,
         periodOffset: Int,
         todayLabel: String = "Today",
+        timeZone: TimeZone = TimeZone.getDefault(),
     ): ChartSkeleton {
+        val zoneId = timeZone.toZoneId()
         val starts = mutableListOf<Long>()
         var unit = BucketUnit.DAILY
         var customRangeEndMillis: Long? = null
@@ -36,47 +38,53 @@ object ChartSkeletonBuilder {
         when (range) {
             ChartRange.TODAY -> {
                 unit = BucketUnit.HOURLY
-                val dayStartForOffset = todayStart + periodOffset * DAY_MILLIS
-                for (hour in 0 until 24) {
-                    starts.add(dayStartForOffset + hour * HOUR_MILLIS)
+                val dayCal = Calendar.getInstance(timeZone).apply {
+                    timeInMillis = todayStart
+                    add(Calendar.DAY_OF_YEAR, periodOffset)
                 }
+                val dayStartForOffset = dayCal.timeInMillis
+                val baseDateTime = Instant.ofEpochMilli(dayStartForOffset).atZone(zoneId).toLocalDateTime()
+                for (hour in 0 until 24) {
+                    starts.add(baseDateTime.plusHours(hour.toLong()).atZone(zoneId).toInstant().toEpochMilli())
+                }
+                val nextDayStart = (dayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
                 windowStart = dayStartForOffset
-                windowEnd = (dayStartForOffset + DAY_MILLIS - 1).coerceAtMost(currentTime)
+                windowEnd = (nextDayStart - 1).coerceAtMost(currentTime)
             }
 
             ChartRange.WEEK -> {
                 unit = BucketUnit.DAILY
-                val weekEnd = todayStart + periodOffset * 7L * DAY_MILLIS
-                for (i in 6 downTo 0) {
-                    starts.add(weekEnd - i * DAY_MILLIS)
+                val weekEndCal = Calendar.getInstance(timeZone).apply {
+                    timeInMillis = todayStart
+                    add(Calendar.DAY_OF_YEAR, periodOffset * 7)
                 }
-                windowStart = weekEnd - 6 * DAY_MILLIS
-                windowEnd = (weekEnd + DAY_MILLIS - 1).coerceAtMost(currentTime)
+                for (i in 6 downTo 0) {
+                    starts.add((weekEndCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -i) }.timeInMillis)
+                }
+                windowStart = starts.first()
+                val weekAfterEnd = (weekEndCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+                windowEnd = (weekAfterEnd - 1).coerceAtMost(currentTime)
             }
 
             ChartRange.MONTH -> {
                 unit = BucketUnit.DAILY
-                val monthCal = Calendar.getInstance().apply { timeInMillis = monthStart }
-                monthCal.add(Calendar.MONTH, periodOffset)
-                monthCal.set(Calendar.DAY_OF_MONTH, 1)
-                val firstDay = monthCal.timeInMillis
-
-                val lastDay = (monthCal.clone() as Calendar).apply {
-                    set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
-                }.timeInMillis
-
-                var day = firstDay
-                while (day <= lastDay) {
-                    starts.add(day)
-                    day += DAY_MILLIS
+                val monthCal = Calendar.getInstance(timeZone).apply {
+                    timeInMillis = monthStart
+                    add(Calendar.MONTH, periodOffset)
+                    set(Calendar.DAY_OF_MONTH, 1)
                 }
-                windowStart = firstDay
-                windowEnd = (lastDay + DAY_MILLIS - 1).coerceAtMost(currentTime)
+                val daysInMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                for (d in 0 until daysInMonth) {
+                    starts.add((monthCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, d) }.timeInMillis)
+                }
+                windowStart = starts.first()
+                val nextMonthStart = (monthCal.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+                windowEnd = (nextMonthStart - 1).coerceAtMost(currentTime)
             }
 
             ChartRange.YEAR -> {
                 unit = BucketUnit.MONTHLY
-                val yearCal = Calendar.getInstance().apply {
+                val yearCal = Calendar.getInstance(timeZone).apply {
                     timeInMillis = todayStart
                     add(Calendar.YEAR, periodOffset)
                     set(Calendar.MONTH, Calendar.JANUARY)
@@ -88,7 +96,7 @@ object ChartSkeletonBuilder {
                 }
                 val yearStart = yearCal.timeInMillis
                 val lastMonth = if (periodOffset == 0) {
-                    Calendar.getInstance().apply { timeInMillis = currentTime }.get(Calendar.MONTH)
+                    Calendar.getInstance(timeZone).apply { timeInMillis = currentTime }.get(Calendar.MONTH)
                 } else {
                     Calendar.DECEMBER
                 }
@@ -105,18 +113,21 @@ object ChartSkeletonBuilder {
             }
 
             ChartRange.CUSTOM -> {
-                val fallbackStart = todayStart - 29L * DAY_MILLIS
+                val fallbackStart = Calendar.getInstance(timeZone).apply {
+                    timeInMillis = todayStart
+                    add(Calendar.DAY_OF_YEAR, -29)
+                }.timeInMillis
                 val initialStart = if (customStart > 0L) customStart else fallbackStart
                 val initialEnd = if (customEnd > 0L) customEnd else currentTime
 
-                val startCal = Calendar.getInstance().apply {
+                val startCal = Calendar.getInstance(timeZone).apply {
                     timeInMillis = minOf(initialStart, initialEnd)
                     set(Calendar.HOUR_OF_DAY, resetHour)
                     set(Calendar.MINUTE, resetMinute)
                     set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
-                val endCal = Calendar.getInstance().apply {
+                val endCal = Calendar.getInstance(timeZone).apply {
                     timeInMillis = maxOf(initialStart, initialEnd)
                     set(Calendar.HOUR_OF_DAY, resetHour)
                     set(Calendar.MINUTE, resetMinute)
@@ -128,8 +139,11 @@ object ChartSkeletonBuilder {
                 val endDayStart = endCal.timeInMillis
                 customRangeEndMillis = endDayStart
                 windowStart = startMillis
-                windowEnd = (endDayStart + DAY_MILLIS - 1).coerceAtMost(currentTime)
-                val dayCount = (((endDayStart - startMillis) / DAY_MILLIS).toInt() + 1).coerceAtLeast(1)
+                val dayAfterEnd = (endCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+                windowEnd = (dayAfterEnd - 1).coerceAtMost(currentTime)
+                val startLocalDate = Instant.ofEpochMilli(startMillis).atZone(zoneId).toLocalDate()
+                val endLocalDate = Instant.ofEpochMilli(endDayStart).atZone(zoneId).toLocalDate()
+                val dayCount = (ChronoUnit.DAYS.between(startLocalDate, endLocalDate).toInt() + 1).coerceAtLeast(1)
 
                 when {
                     dayCount <= 31 -> {
@@ -166,7 +180,7 @@ object ChartSkeletonBuilder {
 
         val locale = Locale.ENGLISH
         val dates = starts.map { millis ->
-            Calendar.getInstance().apply { timeInMillis = millis }
+            Calendar.getInstance(timeZone).apply { timeInMillis = millis }
         }
 
         val labels = dates.mapIndexed { index, cal ->
@@ -198,7 +212,7 @@ object ChartSkeletonBuilder {
 
         val highlightIndex = when {
             range == ChartRange.TODAY && periodOffset == 0 -> {
-                (((currentTime - todayStart) / HOUR_MILLIS).toInt()).coerceIn(0, dates.lastIndex)
+                starts.indexOfLast { it <= currentTime }.coerceIn(0, dates.lastIndex)
             }
             periodOffset != 0 -> -1
             range == ChartRange.CUSTOM && dates.last().timeInMillis < todayStart -> -1
@@ -219,9 +233,12 @@ object ChartSkeletonBuilder {
             if (index % step == 0 || pinned) label else ""
         }
 
-        val firstDate = dates.first().time
-        val lastDate = dates.last().time
-        val currentYear = Calendar.getInstance().apply { timeInMillis = currentTime }.get(Calendar.YEAR)
+        val firstDate = dates.first()
+        val lastDate = dates.last()
+        val customEndCal = customRangeEndMillis?.let {
+            Calendar.getInstance(timeZone).apply { timeInMillis = it }
+        } ?: lastDate
+        val currentYear = Calendar.getInstance(timeZone).apply { timeInMillis = currentTime }.get(Calendar.YEAR)
 
         val title = when (range) {
             ChartRange.TODAY ->
@@ -247,7 +264,7 @@ object ChartSkeletonBuilder {
                 DateFormats.format(DateFormats.YEAR, firstDate)
             }
             ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
-                DateFormats.format(DateFormats.FULL, customRangeEndMillis ?: lastDate)
+                DateFormats.format(DateFormats.FULL, customEndCal)
             }"
         }
 
@@ -263,7 +280,7 @@ object ChartSkeletonBuilder {
             ChartRange.CUSTOM ->
                 if (dates.size == 1) DateFormats.format(DateFormats.FULL, firstDate)
                 else "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
-                    DateFormats.format(DateFormats.FULL, customRangeEndMillis ?: lastDate)
+                    DateFormats.format(DateFormats.FULL, customEndCal)
                 }"
         }
 
