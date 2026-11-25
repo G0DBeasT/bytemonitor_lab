@@ -1,0 +1,7 @@
+• Initial v2.4.0 open-source release
+• Notification-free background data tracking via WorkManager
+• Multi-tier SQLite archive (5-year hourly detail + indefinite daily/weekly/monthly/yearly totals) with .bmarchive export/import
+• Interactive timeline charts for Today, Week, Month, Year, and Custom ranges
+• Resizable Daily Usage and Monthly Usage home screen widgets
+• Material 3 Expressive palettes with AMOLED dark mode
+• 100% offline, privacy-first architecture with no telemetry or tracking

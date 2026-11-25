@@ -1,9 +1,9 @@
 ByteMonitor provides detailed data usage analytics for mobile networks and Wi-Fi connections with precision, clarity, and total privacy.
 
 Key Features:
-• Notification-Free Monitoring: Tracks your daily and monthly data usage quietly in the background without creating ongoing notification clutter.
-• Interactive Activity Charts: Visualize consumption by day, week, month, or year with smooth period navigation and breakdown.
-• Per-App Breakdown: Easily inspect data usage across installed applications.
-• Home Screen Widgets: Keep track of daily and monthly data consumption directly from your home screen.
-• 100% Offline & Private: No telemetry, no tracking, and no external servers. All data stays strictly on your device.
-• Material 3 Expressive Design: Elegant themes including AMOLED pitch black mode.
+• Notification-Free Tracking: Monitors usage and keeps widgets fresh via battery-friendly WorkManager tasks without permanent ongoing notification clutter.
+• Interactive Activity Charts: Visualize consumption across Today, Week, Month, Year, and Custom ranges with smooth period swiping and per-bar breakdown.
+• Long-Term Local Archive: Retains packed per-app hourly usage for 5 years and long-term totals indefinitely on-device, with .bmarchive backup and restore.
+• Home Screen Widgets: Track daily hourly bars and monthly usage heatmaps directly from your home screen.
+• 100% Offline & Private: No telemetry, no tracking, and no external analytics servers. All usage data stays strictly on your device.
+• Material 3 Expressive Design: Curated light and dark palettes with AMOLED pitch-black mode.

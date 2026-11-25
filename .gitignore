@@ -1,23 +1,33 @@
 *.iml
-.gradle
+.gradle/
+.kotlin/
 /local.properties
-/.idea
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
 local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
 app/build/
 
-# Python test/tooling artefacts
+# Compiled artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Python / scratch tooling
 __pycache__/
 *.py[cod]
 *.patch
 
-# Release signing keys & credentials
+# Release signing keys, secrets & local config
 *.jks
 *.keystore
 *.p12
+*.pem
+*.key
 keystore.properties
-
+.env
+.env.*

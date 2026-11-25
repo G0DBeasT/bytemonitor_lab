@@ -1,6 +1,0 @@
-• Initial 1.0.0 open-source launch
-• Notification-free background data usage tracking
-• Interactive timeline charts for daily, weekly, monthly, and yearly traffic
-• Home screen widgets for daily and monthly consumption
-• Material 3 Expressive UI palettes with AMOLED mode
-• 100% offline, privacy-first architecture
