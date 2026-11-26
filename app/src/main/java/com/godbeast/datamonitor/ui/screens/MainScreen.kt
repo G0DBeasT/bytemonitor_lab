@@ -93,16 +93,14 @@ fun MainScreen(
     val context = LocalContext.current
     val repository = remember { UserPreferencesRepository(context.applicationContext) }
 
-    // Update data when switching tabs (skip on initial composition to prevent redundant job cancellations)
-    var isFirstPageComposition by remember { mutableStateOf(true) }
-    LaunchedEffect(pagerState.currentPage) {
-        if (isFirstPageComposition) {
-            isFirstPageComposition = false
-            return@LaunchedEffect
+    // Silently refresh Home whenever it becomes visible again (returning from Settings, AppDetail, or Widgets)
+    val isHomeVisible = pagerState.currentPage == 0 && !widgetsOpen && !isDetailOpen
+    var wasHomeVisible by remember { mutableStateOf(isHomeVisible) }
+    LaunchedEffect(isHomeVisible) {
+        if (isHomeVisible && !wasHomeVisible) {
+            homeViewModel.refreshOnReturn()
         }
-        if (pagerState.currentPage == 0) {
-            homeViewModel.updateTotalUsage()
-        }
+        wasHomeVisible = isHomeVisible
     }
 
     val windowAdaptiveInfo = currentWindowAdaptiveInfoV2()
@@ -190,7 +188,7 @@ fun MainScreen(
                                         selectedAppForDetail = app
                                     },
                                     onGraphPanStateChanged = { isGraphPanning = it },
-                                    isHomeVisible = pagerState.currentPage == 0 && !widgetsOpen && !isDetailOpen,
+                                    isHomeVisible = isHomeVisible,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 1 -> SettingsScreen(

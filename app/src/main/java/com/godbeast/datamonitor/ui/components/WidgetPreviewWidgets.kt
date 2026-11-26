@@ -4,13 +4,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,8 +25,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,17 +107,24 @@ fun DayGraphWidgetPreview() {
     }
 
     val maxValue = remember(hourlyBytes) { (hourlyBytes.maxOrNull() ?: 1L).coerceAtLeast(1L) }
+    val textMeasurer = rememberTextMeasurer()
+    val axisLabelStyle = TextStyle(
+        fontSize = 7.5.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = Color(theme.labelText),
+        letterSpacing = 0.sp,
+    )
 
     WidgetPreviewShell(height = 92.dp) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(8.dp)
         ) {
             Canvas(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 16.dp)
+                    .fillMaxWidth()
+                    .weight(1f)
             ) {
                 val count = 24
                 val padX = max(4f, size.width * 0.02f)
@@ -153,29 +162,28 @@ fun DayGraphWidgetPreview() {
                 }
             }
 
-            // Sparse hour axis labels matching the app: 12a, 4a, 8a, 12p, 4p, 8p
-            val hourLabels = mapOf(
-                0 to "12a",
-                4 to "4a",
-                8 to "8a",
-                12 to "12p",
-                16 to "4p",
-                20 to "8p"
-            )
-            androidx.compose.foundation.layout.Row(
+            // Sparse 24-hour axis labels matching the app: 00:00, 06:00, 12:00, 18:00, 23:00
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(top = 2.dp)
+                    .height(14.dp)
             ) {
-                for (i in 0 until 24) {
-                    Text(
-                        text = hourLabels[i] ?: "",
-                        modifier = Modifier.weight(1f),
-                        fontSize = 7.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(theme.labelText),
-                        textAlign = TextAlign.Center,
+                val count = 24
+                val padX = max(4f, size.width * 0.02f)
+                val availableW = size.width - padX * 2f
+                val cellW = availableW / count
+                val edgePadding = 2.dp.toPx()
+                for ((hour, label) in WidgetBitmaps.HOURLY_AXIS_LABELS) {
+                    val measured = textMeasurer.measure(text = label, style = axisLabelStyle, maxLines = 1)
+                    val textW = measured.size.width.toFloat()
+                    val cx = padX + hour * cellW + cellW / 2f
+                    val drawX = (cx - textW / 2f).coerceIn(
+                        edgePadding,
+                        (size.width - textW - edgePadding).coerceAtLeast(edgePadding),
                     )
+                    val drawY = (size.height - measured.size.height) / 2f
+                    drawText(measured, topLeft = Offset(drawX, drawY))
                 }
             }
         }

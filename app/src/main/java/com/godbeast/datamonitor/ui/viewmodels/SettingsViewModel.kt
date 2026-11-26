@@ -57,9 +57,6 @@ class SettingsViewModel(
     val widgetUpdateInterval: StateFlow<Int> = repository.widgetUpdateInterval
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = 30)
 
-    val liveRefreshSeconds: StateFlow<Int> = repository.liveRefreshSeconds
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = 3)
-
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             repository.saveThemeMode(mode)
@@ -103,10 +100,6 @@ class SettingsViewModel(
 
     fun setWidgetUpdateInterval(interval: Int) {
         viewModelScope.launch { repository.setWidgetUpdateInterval(interval) }
-    }
-
-    fun setLiveRefreshSeconds(seconds: Int) {
-        viewModelScope.launch { repository.setLiveRefreshSeconds(seconds) }
     }
 
     val checkUpdatesAutomatically: StateFlow<Boolean> = repository.checkUpdatesAutomatically

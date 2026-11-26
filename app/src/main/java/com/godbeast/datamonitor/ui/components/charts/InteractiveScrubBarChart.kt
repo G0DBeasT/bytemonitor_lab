@@ -14,7 +14,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,14 +34,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
@@ -137,6 +136,45 @@ fun InteractiveScrubBarChart(
 
     val labelBaseColor = MaterialTheme.colorScheme.onSurfaceVariant
     val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val textMeasurer = rememberTextMeasurer()
+    val baseLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 8.5.sp,
+        letterSpacing = 0.sp,
+    )
+
+    fun DrawScope.drawPaneAxisLabels(
+        paneBuckets: List<UsageBarBucket>,
+        paneOffsetX: Float,
+        paneSelectedIndex: Int?,
+    ) {
+        if (paneBuckets.isEmpty()) return
+        val count = paneBuckets.size
+        val slotWidth = size.width / count
+        val edgePadding = 2.dp.toPx()
+
+        paneBuckets.forEachIndexed { index, bucket ->
+            if (bucket.label.isBlank()) return@forEachIndexed
+            val centerX = paneOffsetX + slotWidth * index + slotWidth / 2f
+            if (centerX < -slotWidth * 2f || centerX > size.width + slotWidth * 2f) return@forEachIndexed
+
+            val isSelected = !isPanning && paneSelectedIndex == index
+            val active = isPanning || paneSelectedIndex == null || paneSelectedIndex == index
+            val style = baseLabelStyle.copy(
+                fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,
+                color = labelBaseColor.copy(alpha = if (active) 0.8f else 0.3f),
+            )
+            val measured = textMeasurer.measure(text = bucket.label, style = style, maxLines = 1)
+            val textW = measured.size.width.toFloat()
+            val rawX = centerX - textW / 2f
+            val drawX = if (paneOffsetX == 0f) {
+                rawX.coerceIn(edgePadding, (size.width - textW - edgePadding).coerceAtLeast(edgePadding))
+            } else {
+                rawX
+            }
+            val drawY = (size.height - measured.size.height) / 2f
+            drawText(measured, topLeft = Offset(drawX, drawY))
+        }
+    }
 
     fun resolveIndexFromX(x: Float, width: Float, count: Int): Int {
         if (count <= 0 || width <= 0f) return 0
@@ -391,27 +429,20 @@ fun InteractiveScrubBarChart(
             }
         }
 
-        Row(
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp)
-                .graphicsLayer { translationX = panOffsetPx.value },
+                .height(16.dp),
         ) {
-            buckets.forEachIndexed { index, bucket ->
-                val active = isPanning || selectedIndex == null || selectedIndex == index
-                Text(
-                    text = bucket.label,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.5.sp,
-                        letterSpacing = 0.sp,
-                    ),
-                    fontWeight = if (!isPanning && selectedIndex == index) FontWeight.Black else FontWeight.Medium,
-                    color = labelBaseColor.copy(alpha = if (active) 0.8f else 0.3f),
-                    maxLines = 1,
-                    softWrap = false,
-                )
+            val offsetX = panOffsetPx.value
+            val width = size.width
+            if (offsetX > 1f && prevBuckets.isNotEmpty()) {
+                drawPaneAxisLabels(prevBuckets, offsetX - width, null)
+            }
+            drawPaneAxisLabels(buckets, offsetX, if (isPanning) null else selectedIndex)
+            if (offsetX < -1f && nextBuckets.isNotEmpty()) {
+                drawPaneAxisLabels(nextBuckets, offsetX + width, null)
             }
         }
     }

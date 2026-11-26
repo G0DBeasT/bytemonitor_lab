@@ -92,4 +92,18 @@ class WidgetBitmapsTest {
         assertTrue("Rows should be balanced for square ratio", rows in 5..6)
         assertTrue("Cols should accommodate 31 days", rows * cols >= 31)
     }
+
+    @Test
+    fun testHourlyAxisLabelsUse24HourFormat() {
+        assertEquals(
+            mapOf(
+                0 to "00:00",
+                6 to "06:00",
+                12 to "12:00",
+                18 to "18:00",
+                23 to "23:00",
+            ),
+            WidgetBitmaps.HOURLY_AXIS_LABELS,
+        )
+    }
 }

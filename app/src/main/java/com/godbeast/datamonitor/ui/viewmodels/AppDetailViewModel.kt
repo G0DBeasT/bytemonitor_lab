@@ -129,7 +129,10 @@ class AppDetailViewModel(
     }
 
     fun shiftChartPeriod(delta: Int) {
-        chartPeriodOffset += delta
+        val maxBack = ChartPeriodPolicy.maxBackByRange[chartRange] ?: 0
+        val next = (chartPeriodOffset + delta).coerceIn(-maxBack, 0)
+        if (next == chartPeriodOffset) return
+        chartPeriodOffset = next
         chartSelectedIndex = -1
         chartAnimationEpoch++
         seedInitialChartSkeleton()
@@ -168,19 +171,27 @@ class AppDetailViewModel(
         periodTotalBytes = totals.total
 
         selectedBucketLabel = if (index >= 0) {
-            if (_chartRange == ChartRange.TODAY) {
-                data.labels.getOrNull(index) ?: ""
-            } else {
-                data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: ""
+            when (_chartRange) {
+                ChartRange.TODAY -> data.labels.getOrNull(index) ?: ""
+                ChartRange.YEAR -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.MONTH_FULL_YEAR, it) } ?: ""
+                else -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: ""
             }
         } else {
             ""
         }
     }
 
-    fun loadData() {
+    /** Refreshes chart and totals silently when returning to AppDetail or resuming from background. */
+    fun refreshOnReturn() {
+        if (chartPeriodOffset < 0) return
+        loadData(silent = true)
+    }
+
+    fun loadData(silent: Boolean = false) {
         loadJob?.cancel()
-        isChartLoading = true
+        if (!silent) {
+            isChartLoading = true
+        }
         loadJob = viewModelScope.launch(Dispatchers.IO) {
             if (!uidsResolved) {
                 uids = resolveUidsForApp(applicationContext, appUsage)
@@ -340,30 +351,35 @@ class AppDetailViewModel(
             }
 
             BucketUnit.DAILY -> {
+                val todayEpoch = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute).toEpochDay()
                 val startDay = UsageArchive.usageDayOf(starts.first(), resetHour, resetMinute).toEpochDay()
-                val endDay = UsageArchive.usageDayOf(starts.last(), resetHour, resetMinute).toEpochDay()
+                val endDay = minOf(
+                    UsageArchive.usageDayOf(starts.last(), resetHour, resetMinute).toEpochDay(),
+                    todayEpoch,
+                )
                 val dayMap = HashMap<Long, LongArray>()
-                db.readAppDaysForUids(startDay, endDay, uids).forEach { row ->
-                    val acc = dayMap.getOrPut(row.day) { LongArray(4) }
-                    acc[0] += row.cellularRx
-                    acc[1] += row.cellularTx
-                    acc[2] += row.wifiRx
-                    acc[3] += row.wifiTx
-                }
-                for (d in startDay..endDay) {
-                    if (!dayMap.containsKey(d)) {
-                        val hourRows = db.readAppHoursForUids(d, uids)
-                        if (hourRows.isNotEmpty()) {
-                            val acc = dayMap.getOrPut(d) { LongArray(4) }
-                            hourRows.forEach { row ->
-                                HourBlob.decode(row.hours).values.forEach { v ->
-                                    for (k in 0..3) acc[k] += v[k]
+                if (startDay <= endDay) {
+                    db.readAppDaysForUids(startDay, endDay, uids).forEach { row ->
+                        val acc = dayMap.getOrPut(row.day) { LongArray(4) }
+                        acc[0] += row.cellularRx
+                        acc[1] += row.cellularTx
+                        acc[2] += row.wifiRx
+                        acc[3] += row.wifiTx
+                    }
+                    for (d in startDay..endDay) {
+                        if (!dayMap.containsKey(d)) {
+                            val hourRows = db.readAppHoursForUids(d, uids)
+                            if (hourRows.isNotEmpty()) {
+                                val acc = dayMap.getOrPut(d) { LongArray(4) }
+                                hourRows.forEach { row ->
+                                    HourBlob.decode(row.hours).values.forEach { v ->
+                                        for (k in 0..3) acc[k] += v[k]
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                val todayEpoch = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute).toEpochDay()
                 for (i in 0 until bucketCount) {
                     val bDay = UsageArchive.usageDayOf(starts[i], resetHour, resetMinute).toEpochDay()
                     dayMap[bDay]?.let { v ->

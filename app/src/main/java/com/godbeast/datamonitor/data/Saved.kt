@@ -55,7 +55,6 @@ class UserPreferencesRepository(private val context: Context) {
 
         val WIDGET_USAGE_TYPE = stringPreferencesKey("widget_usage_type") // "DAILY", "MONTHLY"
         val WIDGET_UPDATE_INTERVAL = intPreferencesKey("widget_update_interval")
-        val LIVE_REFRESH_SECONDS = intPreferencesKey("live_refresh_seconds")
         val CHECK_UPDATES_AUTOMATICALLY = booleanPreferencesKey("check_updates_automatically")
         val LAST_UPDATE_CHECK_TIME = longPreferencesKey("last_update_check_time")
         val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
@@ -162,12 +161,6 @@ class UserPreferencesRepository(private val context: Context) {
     val chartCustomEnd: Flow<Long?> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.CHART_CUSTOM_END]
-        }.distinctUntilChanged()
-
-    // Foreground live-refresh cadence in seconds (0 = off). Default 3s.
-    val liveRefreshSeconds: Flow<Int> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.LIVE_REFRESH_SECONDS] ?: 3
         }.distinctUntilChanged()
 
     val widgetUsageType: Flow<String> = preferencesFlow
@@ -310,12 +303,6 @@ class UserPreferencesRepository(private val context: Context) {
         }
         com.godbeast.datamonitor.receiver.WidgetUpdateScheduler.schedule(context, intervalMinutes, updateExisting = true)
         refreshAllWidgets(context)
-    }
-
-    suspend fun setLiveRefreshSeconds(seconds: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.LIVE_REFRESH_SECONDS] = seconds
-        }
     }
 
     suspend fun setCheckUpdatesAutomatically(enabled: Boolean) {

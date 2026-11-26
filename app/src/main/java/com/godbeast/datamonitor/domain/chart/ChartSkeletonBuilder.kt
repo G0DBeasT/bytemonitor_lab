@@ -4,7 +4,6 @@ import com.godbeast.datamonitor.utils.DateFormats
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Calendar
-import java.util.Locale
 import java.util.TimeZone
 
 /**
@@ -54,15 +53,16 @@ object ChartSkeletonBuilder {
 
             ChartRange.WEEK -> {
                 unit = BucketUnit.DAILY
-                val weekEndCal = Calendar.getInstance(timeZone).apply {
+                val weekStartCal = Calendar.getInstance(timeZone).apply {
                     timeInMillis = todayStart
-                    add(Calendar.DAY_OF_YEAR, periodOffset * 7)
+                    val daysSinceSunday = get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+                    add(Calendar.DAY_OF_YEAR, -daysSinceSunday + (periodOffset * 7))
                 }
-                for (i in 6 downTo 0) {
-                    starts.add((weekEndCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -i) }.timeInMillis)
+                for (d in 0 until 7) {
+                    starts.add((weekStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, d) }.timeInMillis)
                 }
                 windowStart = starts.first()
-                val weekAfterEnd = (weekEndCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+                val weekAfterEnd = (weekStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 7) }.timeInMillis
                 windowEnd = (weekAfterEnd - 1).coerceAtMost(currentTime)
             }
 
@@ -95,12 +95,7 @@ object ChartSkeletonBuilder {
                     set(Calendar.MILLISECOND, 0)
                 }
                 val yearStart = yearCal.timeInMillis
-                val lastMonth = if (periodOffset == 0) {
-                    Calendar.getInstance(timeZone).apply { timeInMillis = currentTime }.get(Calendar.MONTH)
-                } else {
-                    Calendar.DECEMBER
-                }
-                for (month in 0..lastMonth) {
+                for (month in Calendar.JANUARY..Calendar.DECEMBER) {
                     val cal = (yearCal.clone() as Calendar).apply { set(Calendar.MONTH, month) }
                     starts.add(cal.timeInMillis)
                 }
@@ -178,20 +173,14 @@ object ChartSkeletonBuilder {
 
         if (starts.isEmpty()) starts.add(todayStart)
 
-        val locale = Locale.ENGLISH
         val dates = starts.map { millis ->
             Calendar.getInstance(timeZone).apply { timeInMillis = millis }
         }
 
         val labels = dates.mapIndexed { index, cal ->
             when (range) {
-                ChartRange.TODAY ->
-                    DateFormats.format(DateFormats.HOUR, cal)
-                        .replace(" ", "")
-                        .removeSuffix("M")
-                        .lowercase(locale)
-                ChartRange.WEEK -> if (index == dates.lastIndex && periodOffset == 0) todayLabel
-                else DateFormats.format(DateFormats.WEEKDAY, cal)
+                ChartRange.TODAY -> DateFormats.format(DateFormats.HOUR_24, cal)
+                ChartRange.WEEK -> DateFormats.format(DateFormats.DAY_NUMBER, cal)
                 ChartRange.MONTH -> if (index == 0) DateFormats.format(DateFormats.MONTH, cal)
                 else DateFormats.format(DateFormats.DAY_NUMBER, cal)
 
@@ -201,36 +190,35 @@ object ChartSkeletonBuilder {
                     BucketUnit.DAILY -> DateFormats.format(DateFormats.DAY_NUMBER, cal)
                     BucketUnit.WEEKLY -> DateFormats.format(DateFormats.DAY_MONTH, cal)
                     BucketUnit.MONTHLY -> DateFormats.format(DateFormats.MONTH, cal)
-                    BucketUnit.HOURLY ->
-                        DateFormats.format(DateFormats.HOUR, cal)
-                            .replace(" ", "")
-                            .removeSuffix("M")
-                            .lowercase(locale)
+                    BucketUnit.HOURLY -> DateFormats.format(DateFormats.HOUR_24, cal)
                 }
             }
         }
 
         val highlightIndex = when {
-            range == ChartRange.TODAY && periodOffset == 0 -> {
-                starts.indexOfLast { it <= currentTime }.coerceIn(0, dates.lastIndex)
-            }
             periodOffset != 0 -> -1
             range == ChartRange.CUSTOM && dates.last().timeInMillis < todayStart -> -1
-            else -> dates.lastIndex
+            range == ChartRange.CUSTOM -> dates.lastIndex
+            else -> starts.indexOfLast { it <= currentTime }.coerceIn(0, dates.lastIndex)
         }
 
         val bucketCount = starts.size
-        val step = when {
-            bucketCount <= 14 -> 1
-            range == ChartRange.TODAY -> 4
-            bucketCount <= 18 -> 2
-            bucketCount <= 26 -> 4
-            bucketCount <= 32 -> 5
-            else -> 8
-        }
-        val axisLabels = labels.mapIndexed { index, label ->
-            val pinned = bucketCount <= 12 && index == highlightIndex
-            if (index % step == 0 || pinned) label else ""
+        val axisLabels = if (range == ChartRange.TODAY) {
+            labels.mapIndexed { index, label ->
+                if (index == 0 || index == 6 || index == 12 || index == 18 || index == 23) label else ""
+            }
+        } else {
+            val step = when {
+                bucketCount <= 14 -> 1
+                bucketCount <= 18 -> 2
+                bucketCount <= 26 -> 4
+                bucketCount <= 32 -> 5
+                else -> 8
+            }
+            labels.mapIndexed { index, label ->
+                val pinned = bucketCount <= 12 && index == highlightIndex
+                if (index % step == 0 || pinned) label else ""
+            }
         }
 
         val firstDate = dates.first()
@@ -258,11 +246,7 @@ object ChartSkeletonBuilder {
             ChartRange.TODAY -> DateFormats.format(DateFormats.FULL, firstDate)
             ChartRange.WEEK -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.FULL, lastDate)}"
             ChartRange.MONTH -> DateFormats.format(DateFormats.MONTH_NAME_YEAR, firstDate)
-            ChartRange.YEAR -> if (dates.size < 12) {
-                "${DateFormats.format(DateFormats.MONTH, firstDate)} – ${DateFormats.format(DateFormats.MONTH, lastDate)} ${DateFormats.format(DateFormats.YEAR, firstDate)}"
-            } else {
-                DateFormats.format(DateFormats.YEAR, firstDate)
-            }
+            ChartRange.YEAR -> DateFormats.format(DateFormats.YEAR, firstDate)
             ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
                 DateFormats.format(DateFormats.FULL, customEndCal)
             }"
@@ -272,11 +256,8 @@ object ChartSkeletonBuilder {
             ChartRange.TODAY -> DateFormats.format(DateFormats.FULL, firstDate)
             ChartRange.WEEK, ChartRange.MONTH ->
                 "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.FULL, lastDate)}"
-            ChartRange.YEAR -> if (dates.size < 12) {
-                "${DateFormats.format(DateFormats.MONTH, firstDate)} – ${DateFormats.format(DateFormats.MONTH, lastDate)} ${DateFormats.format(DateFormats.YEAR, firstDate)}"
-            } else {
+            ChartRange.YEAR ->
                 "${DateFormats.format(DateFormats.MONTH_FULL_YEAR, firstDate)} – ${DateFormats.format(DateFormats.MONTH_FULL_YEAR, lastDate)}"
-            }
             ChartRange.CUSTOM ->
                 if (dates.size == 1) DateFormats.format(DateFormats.FULL, firstDate)
                 else "${DateFormats.format(DateFormats.FULL, firstDate)} – ${

@@ -13,6 +13,7 @@ import java.util.Locale
  */
 object DateFormats {
     val HOUR: DateTimeFormatter = DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)
+    val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     val WEEKDAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
     val DAY_NUMBER: DateTimeFormatter = DateTimeFormatter.ofPattern("d", Locale.ENGLISH)
     val DAY_MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)

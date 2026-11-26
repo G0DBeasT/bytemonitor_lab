@@ -51,7 +51,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.godbeast.datamonitor.utils.PermissionHelper
-import com.godbeast.datamonitor.utils.LiveRefreshEffect
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -73,15 +72,22 @@ fun HomeScreen(
     var showCustomRangeDialog by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestIsHomeVisible by rememberUpdatedState(isHomeVisible)
+    var hasObservedInitialResume by remember { mutableStateOf(false) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val currentHasAccess = PermissionHelper.hasUsageAccess(context)
-                if (currentHasAccess != hasUsageAccess) {
-                    hasUsageAccess = currentHasAccess
-                    if (currentHasAccess) {
+                val permissionChanged = currentHasAccess != hasUsageAccess
+                hasUsageAccess = currentHasAccess
+                if (!hasObservedInitialResume) {
+                    hasObservedInitialResume = true
+                    if (permissionChanged && currentHasAccess) {
                         viewModel.updateTotalUsage()
                     }
+                } else if (currentHasAccess && latestIsHomeVisible) {
+                    viewModel.refreshOnReturn()
                 }
             }
         }
@@ -89,12 +95,6 @@ fun HomeScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
-    }
-
-    // Live refresh: while this screen is visible and on active period, re-pull usage counters every 3s.
-    // Suspended when looking at other tabs/overlays, scrubbing, or historical periods.
-    LiveRefreshEffect(enabled = hasUsageAccess && isHomeVisible && !isScrubbing && viewModel.chartPeriodOffset >= 0) {
-        viewModel.refreshLive()
     }
 
     val usageAccessLauncher = rememberLauncherForActivityResult(

@@ -12,6 +12,14 @@ import kotlin.math.pow
 
 object WidgetBitmaps {
 
+    val HOURLY_AXIS_LABELS: Map<Int, String> = mapOf(
+        0 to "00:00",
+        6 to "06:00",
+        12 to "12:00",
+        18 to "18:00",
+        23 to "23:00",
+    )
+
     fun heatmapLevels(values: LongArray, elapsedCount: Int): IntArray {
         val safeElapsed = elapsedCount.coerceIn(0, values.size)
         val maxVal = values.take(safeElapsed).maxOrNull()?.coerceAtLeast(1L) ?: 1L
@@ -136,26 +144,24 @@ object WidgetBitmaps {
             canvas.drawRoundRect(left, top, left + barW, baseY, radius, radius, barPaint)
         }
 
-        // Sparse hour labels: 12a, 4a, 8a, 12p, 4p, 8p
+        // Sparse 24-hour labels matching the in-app Today graph: 00:00, 06:00, 12:00, 18:00, 23:00
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.labelText
             textSize = (axisH * 0.70f).coerceIn(9f, 15f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
+            textAlign = Paint.Align.LEFT
         }
         val labelY = innerTop + innerH - (axisH * 0.18f)
-        val hourLabels = mapOf(
-            0 to "12a",
-            4 to "4a",
-            8 to "8a",
-            12 to "12p",
-            16 to "4p",
-            20 to "8p"
-        )
-        for ((hour, text) in hourLabels) {
+        val edgePadding = 2f * density
+        val minDrawX = innerLeft + edgePadding
+        val maxRightX = innerLeft + innerW - edgePadding
+        for ((hour, text) in HOURLY_AXIS_LABELS) {
             if (hour < count) {
+                val textW = labelPaint.measureText(text)
                 val cx = innerLeft + padX + hour * cellW + cellW / 2f
-                canvas.drawText(text, cx, labelY, labelPaint)
+                val rawX = cx - textW / 2f
+                val drawX = rawX.coerceIn(minDrawX, (maxRightX - textW).coerceAtLeast(minDrawX))
+                canvas.drawText(text, drawX, labelY, labelPaint)
             }
         }
         return bitmap

@@ -34,13 +34,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -53,9 +50,6 @@ class HomeViewModel(
     private val repository: UserPreferencesRepository,
     private val networkStatsDataSource: NetworkStatsDataSource = NetworkStatsDataSource(applicationContext),
 ) : ViewModel() {
-
-    val liveRefreshSeconds: StateFlow<Int> = repository.liveRefreshSeconds
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 3)
 
     var downloadReceived by mutableStateOf("0 B")
     var uploadSent by mutableStateOf("0 B")
@@ -130,10 +124,8 @@ class HomeViewModel(
     private var adjacentPrefetchJob: Job? = null
     private var appResolveJob: Job? = null
     private var updateJob: Job? = null
-    private var liveJob: Job? = null
     private var lastChartData: ChartSeriesData? = null
     private var lastWidgetRefreshTime = 0L
-    private var lastAppListResolveTime = 0L
     private var lastChartViewKey = ""
 
     private val periodBucketsCache = LinkedHashMap<String, List<UsageBarBucket>>(16, 0.75f, true)
@@ -321,19 +313,18 @@ class HomeViewModel(
 
     /** Refreshes all usage statistics for the UI (full update, shows loading state). */
     fun updateTotalUsage() {
-        launchUpdate(isLive = false)
+        launchUpdate(isSilent = false)
     }
 
-    /** Periodic foreground refresh driven by LiveRefreshEffect while the screen is visible. */
-    fun refreshLive() {
+    /** Refreshes chart, stats, and app list on app resume or returning from another screen. */
+    fun refreshOnReturn() {
         if (chartPeriodOffset < 0) return
-        if (updateJob?.isActive == true || liveJob?.isActive == true) return
-        launchUpdate(isLive = true)
+        if (updateJob?.isActive == true) return
+        launchUpdate(isSilent = true)
     }
 
-    private fun launchUpdate(isLive: Boolean) {
-        if (!isLive) {
-            liveJob?.cancel()
+    private fun launchUpdate(isSilent: Boolean) {
+        if (!isSilent) {
             updateJob?.cancel()
             isHomeAppsLoading = true
             isChartLoading = true
@@ -353,7 +344,7 @@ class HomeViewModel(
             val resetMinute = repository.resetTimeMinute.first()
             val currentTime = System.currentTimeMillis()
 
-            if (!isLive && currentTime - lastWidgetRefreshTime >= 5 * 60 * 1000L) {
+            if (!isSilent && currentTime - lastWidgetRefreshTime >= 5 * 60 * 1000L) {
                 lastWidgetRefreshTime = currentTime
                 viewModelScope.launch(Dispatchers.IO) {
                     AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute)
@@ -420,7 +411,7 @@ class HomeViewModel(
                 isChartLoading = false
             }
 
-            if (!isLive) {
+            if (!isSilent) {
                 prefetchAdjacentPeriods(
                     range = range,
                     customStart = customStart,
@@ -437,26 +428,21 @@ class HomeViewModel(
 
             val appStart = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart
             val appEnd = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd
-            val apps = if (isLive && (appEnd < currentTime || (currentTime - lastAppListResolveTime < 15_000L)) && homeApps.isNotEmpty()) {
-                homeApps
-            } else {
-                lastAppListResolveTime = currentTime
-                AppUsageResolver.resolveAppUsageList(
-                    context = applicationContext,
-                    startTime = appStart,
-                    endTime = appEnd,
-                    resetHour = resetHour,
-                    resetMinute = resetMinute,
-                ).apps
-            }
+            val apps = AppUsageResolver.resolveAppUsageList(
+                context = applicationContext,
+                startTime = appStart,
+                endTime = appEnd,
+                resetHour = resetHour,
+                resetMinute = resetMinute,
+            ).apps
 
             withContext(Dispatchers.Main) {
                 homeApps = apps
                 homeAppsScope = formatAppScopeLabel(chartData, range, index)
-                if (!isLive) isHomeAppsLoading = false
+                if (!isSilent) isHomeAppsLoading = false
             }
         }
-        if (isLive) liveJob = job else updateJob = job
+        updateJob = job
     }
 
     private fun prefetchAdjacentPeriods(
@@ -515,10 +501,10 @@ class HomeViewModel(
 
     private fun formatAppScopeLabel(data: ChartSeriesData, range: ChartRange, index: Int): String {
         if (index < 0) return data.title
-        return if (range == ChartRange.TODAY) {
-            data.labels.getOrNull(index) ?: data.title
-        } else {
-            data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: data.title
+        return when (range) {
+            ChartRange.TODAY -> data.labels.getOrNull(index) ?: data.title
+            ChartRange.YEAR -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.MONTH_FULL_YEAR, it) } ?: data.title
+            else -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: data.title
         }
     }
 

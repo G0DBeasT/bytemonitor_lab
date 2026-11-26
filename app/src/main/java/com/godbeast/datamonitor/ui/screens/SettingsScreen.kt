@@ -257,9 +257,6 @@ fun SettingsScreen(
             }
         }
 
-        // [Live Refresh]: Hardcoded to 3 seconds in LiveRefresh.kt (LIVE_REFRESH_INTERVAL_SECONDS)
-        // for optimal real-time fluidity and zero background battery cost.
-
         SettingsGroup(
             title = stringResource(R.string.settings_section_widget),
             icon = Icons.Outlined.Widgets,

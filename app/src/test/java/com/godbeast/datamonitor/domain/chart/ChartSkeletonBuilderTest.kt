@@ -43,6 +43,10 @@ class ChartSkeletonBuilderTest {
         assertEquals(24, skeleton.starts.size)
         assertEquals(BucketUnit.HOURLY, skeleton.unit)
         assertEquals(14, skeleton.highlightIndex)
+        assertEquals("00:00", skeleton.labels[0])
+        assertEquals("14:00", skeleton.labels[14])
+        assertEquals("23:00", skeleton.labels[23])
+        assertEquals(listOf(0, 6, 12, 18, 23), skeleton.axisLabels.indices.filter { skeleton.axisLabels[it].isNotBlank() })
     }
 
     @Test
@@ -61,14 +65,16 @@ class ChartSkeletonBuilderTest {
         )
         assertEquals(7, skeleton.starts.size)
         assertEquals(BucketUnit.DAILY, skeleton.unit)
-        assertEquals(6, skeleton.highlightIndex)
-        assertEquals("Today", skeleton.labels.last())
+        // March 15, 2026 is a Sunday -> fixed Sun..Sat week (15..21), highlightIndex = 0
+        assertEquals(0, skeleton.highlightIndex)
+        assertEquals(listOf("15", "16", "17", "18", "19", "20", "21"), skeleton.labels)
+        assertEquals(listOf("15", "16", "17", "18", "19", "20", "21"), skeleton.axisLabels)
     }
 
     @Test
     fun testMonthSkeletonHandles28To31Days() {
         val (now, todayStart, monthStart) = fixedTimestamps()
-        // March 2026 -> 31 days
+        // March 2026 -> 31 days, highlightIndex == 14 (day 15)
         val marchSkeleton = ChartSkeletonBuilder.build(
             range = ChartRange.MONTH,
             customStart = 0L,
@@ -81,6 +87,7 @@ class ChartSkeletonBuilderTest {
             periodOffset = 0,
         )
         assertEquals(31, marchSkeleton.starts.size)
+        assertEquals(14, marchSkeleton.highlightIndex)
 
         // February 2026 (periodOffset = -1) -> 28 days
         val febSkeleton = ChartSkeletonBuilder.build(
@@ -112,7 +119,10 @@ class ChartSkeletonBuilderTest {
             monthStart = monthStart,
             periodOffset = 0,
         )
-        assertEquals(3, currentYearSkeleton.starts.size) // Jan, Feb, Mar
+        assertEquals(12, currentYearSkeleton.starts.size) // Jan..Dec
+        assertEquals(2, currentYearSkeleton.highlightIndex) // March
+        assertEquals("Jan", currentYearSkeleton.labels.first())
+        assertEquals("Dec", currentYearSkeleton.labels.last())
         assertEquals(BucketUnit.MONTHLY, currentYearSkeleton.unit)
 
         val prevYearSkeleton = ChartSkeletonBuilder.build(
@@ -308,7 +318,7 @@ class ChartSkeletonBuilderTest {
         )
         assertEquals(24, fallBackToday.starts.size)
         assertEquals(14, fallBackToday.highlightIndex)
-        assertEquals("2p", fallBackToday.labels[fallBackToday.highlightIndex])
+        assertEquals("14:00", fallBackToday.labels[fallBackToday.highlightIndex])
     }
 
     @Test

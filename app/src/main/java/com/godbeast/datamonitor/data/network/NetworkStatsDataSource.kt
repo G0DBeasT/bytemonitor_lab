@@ -114,6 +114,7 @@ class NetworkStatsDataSource(context: Context) {
                             val span = (bEnd - bStart).coerceAtLeast(1L).toDouble()
                             for (i in 0 until bucketCount) {
                                 val slotStart = starts[i]
+                                if (slotStart >= windowEnd) break
                                 val slotEnd = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
                                 val overlap = minOf(bEnd, slotEnd) - maxOf(bStart, slotStart)
                                 if (overlap > 0L) {

@@ -65,10 +65,6 @@ class AppUsageViewModel(
     val networkFilter: StateFlow<String> = repository.usageNetworkFilter
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "all")
 
-    // Cadence (seconds) of the foreground live refresh; 0 disables it.
-    val liveRefreshSeconds: StateFlow<Int> = repository.liveRefreshSeconds
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 3)
-
     val filteredAppUsageList: StateFlow<List<AppUsageInfo>> = combine(
         _appUsageList,
         networkFilter,
@@ -141,19 +137,11 @@ class AppUsageViewModel(
         }
     }
 
-    // Periodic foreground refresh. Only re-queries when the displayed window is
-    // live (today / current month / a custom range ending today); past windows are
-    // static and skipped. Never shows a spinner.
-    fun refreshLive() {
-        if (loadJob?.isActive == true) return
-        refreshData(isManual = false, isLiveTick = true)
-    }
-
-    fun refreshData(isManual: Boolean = true, isLiveTick: Boolean = false) {
+    fun refreshData(isManual: Boolean = true) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             if (isManual) isRefreshing = true
-            else if (!isLiveTick && _appUsageList.value.isEmpty()) isLoading = true
+            else if (_appUsageList.value.isEmpty()) isLoading = true
             
             val resetHour = repository.resetTimeHour.first()
             val resetMinute = repository.resetTimeMinute.first()
@@ -211,11 +199,6 @@ class AppUsageViewModel(
                     endCal.set(Calendar.MILLISECOND, -1) // End of day
                     end = if (endCal.timeInMillis > now) now else endCal.timeInMillis
                 }
-            }
-            // A window that ends before "now" is historical and never changes, so a
-            // live tick skips the re-query entirely (no spinner, no binder calls).
-            if (isLiveTick && end < now) {
-                return@launch
             }
             _appUsageList.value = getAppUsageList(start, end)
             if (isManual) {
