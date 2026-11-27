@@ -35,10 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.receiver.BaseUsageWidgetProvider
+import com.godbeast.datamonitor.receiver.CircularUsageWidget
 import com.godbeast.datamonitor.receiver.DailyUsageWidget
 import com.godbeast.datamonitor.receiver.MonthlyUsageWidget
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Update
+import com.godbeast.datamonitor.ui.components.CircularUsageWidgetPreview
 import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.components.DayGraphWidgetPreview
 import com.godbeast.datamonitor.ui.components.MonthHeatmapWidgetPreview
@@ -58,6 +61,10 @@ fun WidgetsScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val widgetUpdateInterval by repository.widgetUpdateInterval.collectAsState(initial = 30)
+    val savedOpacity by repository.widgetBackgroundOpacity.collectAsState(initial = 100)
+    var sliderOpacity by remember(savedOpacity) { mutableFloatStateOf(savedOpacity.toFloat()) }
+    val liveOpacityFraction = (sliderOpacity / 100f).coerceIn(0f, 1f)
+    val showTransparencyBackdrop = liveOpacityFraction < 0.99f
 
     BackHandler {
         onBack()
@@ -138,8 +145,21 @@ fun WidgetsScreen(
                 }
             }
 
-            // Widget Previews Section
             StaggeredEntrance(index = 2) {
+                WidgetOpacitySliderCard(
+                    opacityPercent = sliderOpacity,
+                    onOpacityChange = { sliderOpacity = it },
+                    onOpacityChangeFinished = {
+                        val finalPercent = sliderOpacity.toInt().coerceIn(0, 100)
+                        scope.launch {
+                            repository.setWidgetBackgroundOpacity(finalPercent)
+                        }
+                    },
+                )
+            }
+
+            // Widget Previews Section
+            StaggeredEntrance(index = 3) {
                 Text(
                     text = stringResource(R.string.label_available_widgets),
                     style = MaterialTheme.typography.labelSmall,
@@ -150,7 +170,7 @@ fun WidgetsScreen(
                 )
             }
 
-            StaggeredEntrance(index = 3) {
+            StaggeredEntrance(index = 4) {
                 Text(
                     text = stringResource(R.string.desc_widget_preview_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -160,26 +180,113 @@ fun WidgetsScreen(
             }
 
             // 1. Daily Usage Widget Preview
-            StaggeredEntrance(index = 4) {
+            StaggeredEntrance(index = 5) {
                 WidgetPreviewCard(
                     title = stringResource(R.string.title_daily_usage_widget),
                     sizeInfo = stringResource(R.string.desc_daily_usage_widget_size),
+                    showTransparencyBackdrop = showTransparencyBackdrop,
                     onAddClick = { pinWidget(context, DailyUsageWidget::class.java) }
                 ) {
-                    DayGraphWidgetPreview()
+                    DayGraphWidgetPreview(backgroundOpacity = liveOpacityFraction)
                 }
             }
 
             // 2. Monthly Usage Widget Preview
-            StaggeredEntrance(index = 5) {
+            StaggeredEntrance(index = 6) {
                 WidgetPreviewCard(
                     title = stringResource(R.string.title_monthly_usage_widget),
                     sizeInfo = stringResource(R.string.desc_monthly_usage_widget_size),
+                    showTransparencyBackdrop = showTransparencyBackdrop,
                     onAddClick = { pinWidget(context, MonthlyUsageWidget::class.java) }
                 ) {
-                    MonthHeatmapWidgetPreview()
+                    MonthHeatmapWidgetPreview(backgroundOpacity = liveOpacityFraction)
                 }
             }
+
+            // 3. Circular Usage Widget Preview (3x2)
+            StaggeredEntrance(index = 7) {
+                WidgetPreviewCard(
+                    title = stringResource(R.string.title_circular_usage_widget),
+                    sizeInfo = stringResource(R.string.desc_circular_usage_widget_size),
+                    showTransparencyBackdrop = showTransparencyBackdrop,
+                    onAddClick = { pinWidget(context, CircularUsageWidget::class.java) }
+                ) {
+                    CircularUsageWidgetPreview(backgroundOpacity = liveOpacityFraction)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetOpacitySliderCard(
+    opacityPercent: Float,
+    onOpacityChange: (Float) -> Unit,
+    onOpacityChangeFinished: () -> Unit,
+) {
+    val displayPercent = opacityPercent.toInt().coerceIn(0, 100)
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.label_widget_opacity),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.desc_widget_opacity),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = "$displayPercent%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Slider(
+                value = opacityPercent.coerceIn(0f, 100f),
+                onValueChange = { raw ->
+                    // Snap smoothly to 5% increments (0%, 5%, 10%, ..., 100%)
+                    onOpacityChange((kotlin.math.round(raw / 5f) * 5f).coerceIn(0f, 100f))
+                },
+                onValueChangeFinished = onOpacityChangeFinished,
+                valueRange = 0f..100f,
+                steps = 19,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -188,6 +295,7 @@ fun WidgetsScreen(
 fun WidgetPreviewCard(
     title: String,
     sizeInfo: String,
+    showTransparencyBackdrop: Boolean = false,
     onAddClick: () -> Unit,
     previewContent: @Composable () -> Unit
 ) {
@@ -251,7 +359,24 @@ fun WidgetPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .then(
+                        if (showTransparencyBackdrop) {
+                            Modifier
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.24f),
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f),
+                                        )
+                                    )
+                                )
+                                .padding(8.dp)
+                        } else {
+                            Modifier.padding(vertical = 4.dp)
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 previewContent()
@@ -266,11 +391,11 @@ private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvid
         val myProvider = ComponentName(context, providerClass)
         if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
             val successIntent = Intent(context, providerClass).apply {
-                action = DailyUsageWidget.ACTION_UPDATE_WIDGET
+                action = BaseUsageWidgetProvider.ACTION_UPDATE_WIDGET
             }
             val successCallback = PendingIntent.getBroadcast(
                 context,
-                0,
+                providerClass.name.hashCode(),
                 successIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )

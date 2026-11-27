@@ -3,8 +3,14 @@ package com.godbeast.datamonitor.utils
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.graphics.ColorUtils
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -62,6 +68,8 @@ object WidgetBitmaps {
     }
 
     private fun drawThemedCard(canvas: Canvas, w: Float, h: Float, density: Float, theme: WidgetThemeColors) {
+        if (theme.backgroundOpacity <= 0.005f) return
+
         val cornerRadius = 22f * density
         val strokeW = max(1f, 1f * density)
         val inset = strokeW / 2f
@@ -225,4 +233,356 @@ object WidgetBitmaps {
         }
         return bitmap
     }
+
+    internal data class CircularArcSpec(
+        val downloadStartDeg: Float,
+        val downloadSweepDeg: Float,
+        val uploadStartDeg: Float,
+        val uploadSweepDeg: Float,
+        val useRoundCaps: Boolean,
+    )
+
+    internal fun computeCircularArcSpec(
+        downloadBytes: Long,
+        uploadBytes: Long,
+        ringRadius: Float,
+        ringStroke: Float,
+        desiredGapPx: Float,
+    ): CircularArcSpec {
+        val safeDl = max(0L, downloadBytes)
+        val safeUl = max(0L, uploadBytes)
+        val total = safeDl + safeUl
+        if (total <= 0L) {
+            return CircularArcSpec(0f, 0f, 0f, 0f, useRoundCaps = false)
+        }
+
+        val dlSweepFull = (safeDl.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) * 360f
+        val ulSweepFull = (360f - dlSweepFull).coerceIn(0f, 360f)
+
+        return when {
+            safeDl > 0L && safeUl == 0L -> CircularArcSpec(
+                downloadStartDeg = -90f,
+                downloadSweepDeg = -360f,
+                uploadStartDeg = 0f,
+                uploadSweepDeg = 0f,
+                useRoundCaps = false,
+            )
+            safeUl > 0L && safeDl == 0L -> CircularArcSpec(
+                downloadStartDeg = 0f,
+                downloadSweepDeg = 0f,
+                uploadStartDeg = -90f,
+                uploadSweepDeg = 360f,
+                useRoundCaps = false,
+            )
+            else -> {
+                val capHalfDeg = Math.toDegrees((ringStroke / 2.0) / ringRadius.toDouble()).toFloat()
+                val gapDeg = Math.toDegrees(desiredGapPx.toDouble() / ringRadius.toDouble()).toFloat()
+                val halfSplitInset = capHalfDeg + (gapDeg / 2f)
+
+                if (dlSweepFull > halfSplitInset * 2.4f && ulSweepFull > halfSplitInset * 2.4f) {
+                    CircularArcSpec(
+                        downloadStartDeg = -90f - halfSplitInset,
+                        downloadSweepDeg = -(dlSweepFull - halfSplitInset * 2f),
+                        uploadStartDeg = -90f + halfSplitInset,
+                        uploadSweepDeg = +(ulSweepFull - halfSplitInset * 2f),
+                        useRoundCaps = true,
+                    )
+                } else {
+                    val seamHalf = 0.7f
+                    val minVisibleSweep = 3.0f
+                    val clampedUl = ulSweepFull.coerceIn(minVisibleSweep, 360f - minVisibleSweep)
+                    val clampedDl = 360f - clampedUl
+                    CircularArcSpec(
+                        downloadStartDeg = -90f - seamHalf,
+                        downloadSweepDeg = -(clampedDl - seamHalf * 2f).coerceAtLeast(1f),
+                        uploadStartDeg = -90f + seamHalf,
+                        uploadSweepDeg = +(clampedUl - seamHalf * 2f).coerceAtLeast(1f),
+                        useRoundCaps = false,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Compact numeric formatter returning (value, unit) with zero English labels.
+     * Examples: ("50.2", "GB"), ("248", "MB"), ("0", "B").
+     */
+    fun formatCompactParts(bytes: Long): Pair<String, String> {
+        val safe = max(0L, bytes)
+        val locale = Locale.ENGLISH
+        val kb = 1024.0
+        val mb = kb * 1024.0
+        val gb = mb * 1024.0
+        val tb = gb * 1024.0
+
+        fun fmt(value: Double): String = when {
+            value >= 100.0 || value % 1.0 == 0.0 -> String.format(locale, "%.0f", value)
+            value >= 10.0 -> String.format(locale, "%.1f", value)
+            else -> String.format(locale, "%.2f", value)
+        }
+
+        return when {
+            safe >= tb -> fmt(safe / tb) to "TB"
+            safe >= gb -> fmt(safe / gb) to "GB"
+            safe >= mb -> fmt(safe / mb) to "MB"
+            safe >= kb -> fmt(safe / kb) to "KB"
+            else -> safe.toString() to "B"
+        }
+    }
+
+    /**
+     * Material 3 single-boundary circular usage widget renderer.
+     *
+     * Geometry:
+     * - The sleek single ring sits flush at the outermost perimeter (NO black outer border/margin).
+     * - Download starts at 12 o'clock (-90°) and sweeps ANTICLOCKWISE (negative sweep) in `theme.chartDownload`.
+     * - Upload starts at 12 o'clock (-90°) and sweeps CLOCKWISE (positive sweep) in `theme.chartUpload`.
+     *
+     * Center layout (zero English words except units):
+     * - Top (bigger font): Total usage (value + unit).
+     * - Below (smaller font, side-by-side in one row): [↓ Download]   [↑ Upload]
+     *   with clean spacing between them and dynamic auto-scaling for large values.
+     */
+    fun circularUsageDial(
+        downloadBytes: Long,
+        uploadBytes: Long,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+        theme: WidgetThemeColors,
+    ): Bitmap {
+        val sizePx = min(widthPx, heightPx).coerceIn(140, 640)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val s = sizePx.toFloat()
+        val cx = s / 2f
+        val cy = s / 2f
+
+        // 1. Sleek outermost ring geometry — zero black margin outside the ring
+        val aaInset = max(1f, 0.75f * density)
+        val ringStroke = (s * 0.056f).coerceIn(5.5f, 16f * density)
+        val ringRadius = (s / 2f) - aaInset - (ringStroke / 2f)
+        val innerRadius = ringRadius - (ringStroke / 2f)
+        val arcBounds = RectF(
+            cx - ringRadius,
+            cy - ringRadius,
+            cx + ringRadius,
+            cy + ringRadius,
+        )
+
+        // 2. Interior disc fills strictly up to the ring centerline (`ringRadius`),
+        //    so ZERO background pixels ever bleed outside the outer edge of the ring.
+        if (theme.backgroundOpacity > 0.005f) {
+            val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                shader = RadialGradient(
+                    cx,
+                    cy * 0.88f,
+                    ringRadius * 1.05f,
+                    theme.innerCircleSurface,
+                    theme.cardBackground,
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(cx, cy, ringRadius, discPaint)
+        }
+
+        // 3. Recessed M3 single-boundary ring track
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = ringStroke
+            color = theme.ringTrack
+        }
+        canvas.drawCircle(cx, cy, ringRadius, trackPaint)
+
+        // 4. Dual-color single-boundary arcs starting at 12 o'clock (-90°)
+        val safeDl = max(0L, downloadBytes)
+        val safeUl = max(0L, uploadBytes)
+        val total = safeDl + safeUl
+        val arcSpec = computeCircularArcSpec(
+            downloadBytes = safeDl,
+            uploadBytes = safeUl,
+            ringRadius = ringRadius,
+            ringStroke = ringStroke,
+            desiredGapPx = max(2.2f * density, s * 0.015f),
+        )
+        val cap = if (arcSpec.useRoundCaps) Paint.Cap.ROUND else Paint.Cap.BUTT
+
+        if (arcSpec.downloadSweepDeg != 0f) {
+            val dlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = ringStroke
+                color = theme.chartDownload
+                strokeCap = cap
+            }
+            canvas.drawArc(arcBounds, arcSpec.downloadStartDeg, arcSpec.downloadSweepDeg, false, dlPaint)
+        }
+        if (arcSpec.uploadSweepDeg != 0f) {
+            val ulPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = ringStroke
+                color = theme.chartUpload
+                strokeCap = cap
+            }
+            canvas.drawArc(arcBounds, arcSpec.uploadStartDeg, arcSpec.uploadSweepDeg, false, ulPaint)
+        }
+
+        // 5. Center Typography (NO English words except data units)
+        val addLegibilityShadow = theme.backgroundOpacity < 0.35f
+        val shadowColor = if (theme.isDark) 0xA6000000.toInt() else 0x55FFFFFF
+
+        val (totalVal, totalUnit) = formatCompactParts(total)
+        val (dlVal, dlUnit) = formatCompactParts(safeDl)
+        val (ulVal, ulUnit) = formatCompactParts(safeUl)
+
+        // 5a. Total Usage (bigger font, centered slightly above midline)
+        val totalValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.primaryText
+            typeface = Typeface.create(Typeface.DEFAULT, 800, false)
+            fontFeatureSettings = "tnum"
+            textAlign = Paint.Align.LEFT
+            if (addLegibilityShadow) setShadowLayer(2.5f * density, 0f, 1f * density, shadowColor)
+        }
+        val totalUnitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.secondaryText
+            typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+            textAlign = Paint.Align.LEFT
+            if (addLegibilityShadow) setShadowLayer(2.0f * density, 0f, 1f * density, shadowColor)
+        }
+
+        val totalMaxWidth = innerRadius * 1.56f
+        var totalValSize = s * 0.165f
+        var totalUnitSize = s * 0.078f
+        val unitSpace = s * 0.014f
+        totalValPaint.textSize = totalValSize
+        totalUnitPaint.textSize = totalUnitSize
+
+        val rawTotalWidth = totalValPaint.measureText(totalVal) + unitSpace + totalUnitPaint.measureText(totalUnit)
+        if (rawTotalWidth > totalMaxWidth && rawTotalWidth > 0f) {
+            val scale = totalMaxWidth / rawTotalWidth
+            totalValSize *= scale
+            totalUnitSize *= scale
+            totalValPaint.textSize = totalValSize
+            totalUnitPaint.textSize = totalUnitSize
+        }
+
+        val finalTotalWidth = totalValPaint.measureText(totalVal) + unitSpace + totalUnitPaint.measureText(totalUnit)
+        val totalStartX = cx - finalTotalWidth / 2f
+        val totalBaselineY = cy - innerRadius * 0.04f
+
+        canvas.drawText(totalVal, totalStartX, totalBaselineY, totalValPaint)
+        canvas.drawText(
+            totalUnit,
+            totalStartX + totalValPaint.measureText(totalVal) + unitSpace,
+            totalBaselineY,
+            totalUnitPaint,
+        )
+
+        // 5b. Side-by-side Download (↓) and Upload (↑) row below Total Usage
+        //     At y = cy + 0.34 * innerRadius, circle chord width = 1.88 * innerRadius.
+        //     Using 1.62 * innerRadius leaves generous padding from the ring on both sides.
+        val subRowBaselineY = cy + innerRadius * 0.34f
+        val subRowMaxWidth = innerRadius * 1.62f
+
+        val dlText = "$dlVal $dlUnit"
+        val ulText = "$ulVal $ulUnit"
+
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ColorUtils.setAlphaComponent(theme.primaryText, 238)
+            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+            fontFeatureSettings = "tnum"
+            textAlign = Paint.Align.LEFT
+            if (addLegibilityShadow) setShadowLayer(2.0f * density, 0f, 1f * density, shadowColor)
+        }
+
+        var subTextSize = s * 0.066f
+        subPaint.textSize = subTextSize
+        var arrowSize = subTextSize * 0.84f
+        var iconGap = subTextSize * 0.22f
+        var centerGap = max(8f * density, innerRadius * 0.14f)
+
+        val rawDlW = arrowSize + iconGap + subPaint.measureText(dlText)
+        val rawUlW = arrowSize + iconGap + subPaint.measureText(ulText)
+        val rawCombinedW = rawDlW + centerGap + rawUlW
+
+        if (rawCombinedW > subRowMaxWidth && rawCombinedW > 0f) {
+            val scale = subRowMaxWidth / rawCombinedW
+            subTextSize *= scale
+            arrowSize *= scale
+            iconGap *= scale
+            centerGap = max(5f * density, centerGap * scale)
+            subPaint.textSize = subTextSize
+        }
+
+        val finalDlW = arrowSize + iconGap + subPaint.measureText(dlText)
+        val finalUlW = arrowSize + iconGap + subPaint.measureText(ulText)
+        val finalCombinedW = finalDlW + centerGap + finalUlW
+
+        val rowStartX = cx - finalCombinedW / 2f
+        val fm = subPaint.fontMetrics
+        val arrowCenterY = subRowBaselineY + (fm.ascent + fm.descent) / 2f
+
+        // Left: Download (↓ + value)
+        drawArrowIcon(
+            canvas = canvas,
+            centerX = rowStartX + arrowSize / 2f,
+            centerY = arrowCenterY,
+            arrowSize = arrowSize,
+            color = theme.chartDownload,
+            isDownload = true,
+        )
+        canvas.drawText(dlText, rowStartX + arrowSize + iconGap, subRowBaselineY, subPaint)
+
+        // Right: Upload (↑ + value) after center gap
+        val ulStartX = rowStartX + finalDlW + centerGap
+        drawArrowIcon(
+            canvas = canvas,
+            centerX = ulStartX + arrowSize / 2f,
+            centerY = arrowCenterY,
+            arrowSize = arrowSize,
+            color = theme.chartUpload,
+            isDownload = false,
+        )
+        canvas.drawText(ulText, ulStartX + arrowSize + iconGap, subRowBaselineY, subPaint)
+
+        return bitmap
+    }
+
+    private fun drawArrowIcon(
+        canvas: Canvas,
+        centerX: Float,
+        centerY: Float,
+        arrowSize: Float,
+        color: Int,
+        isDownload: Boolean,
+    ) {
+        val halfH = arrowSize * 0.44f
+        val wing = arrowSize * 0.34f
+        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = max(1.5f, arrowSize * 0.20f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val path = Path()
+        if (isDownload) {
+            path.moveTo(centerX, arrowCenterYOffset(centerY, -halfH))
+            path.lineTo(centerX, arrowCenterYOffset(centerY, halfH))
+            path.moveTo(centerX - wing, centerY + halfH - wing)
+            path.lineTo(centerX, centerY + halfH)
+            path.lineTo(centerX + wing, centerY + halfH - wing)
+        } else {
+            path.moveTo(centerX, arrowCenterYOffset(centerY, halfH))
+            path.lineTo(centerX, arrowCenterYOffset(centerY, -halfH))
+            path.moveTo(centerX - wing, centerY - halfH + wing)
+            path.lineTo(centerX, centerY - halfH)
+            path.lineTo(centerX + wing, centerY - halfH + wing)
+        }
+        canvas.drawPath(path, arrowPaint)
+    }
+
+    private fun arrowCenterYOffset(centerY: Float, delta: Float): Float = centerY + delta
 }

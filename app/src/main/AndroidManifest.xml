@@ -83,6 +83,20 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/monthly_usage_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".receiver.CircularUsageWidget"
+            android:exported="true"
+            android:label="@string/title_circular_usage_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="${applicationId}.ACTION_UPDATE_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/circular_usage_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

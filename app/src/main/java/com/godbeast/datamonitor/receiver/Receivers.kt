@@ -20,6 +20,7 @@ import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.os.PowerManager
 
 // System boot / package-update entry points. These restore widget scheduling;
 // they never start a foreground service or post an ongoing notification.
@@ -80,12 +81,19 @@ class MonitoringBootstrapWorker(context: Context, params: WorkerParameters) : Co
     }
 }
 
-// Periodic widget worker. It also records closed history hours when widgets are
-// enabled; the dedicated history worker keeps recording even if widgets are Off.
+// Periodic widget worker. Skips work completely when no widgets are placed or
+// when the device screen is off to conserve battery and binder memory.
 class WidgetUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         NotificationCleanup.removeLegacyNotifications(applicationContext)
-        refreshAllWidgets(applicationContext)
+        if (!hasAnyPlacedWidgets(applicationContext)) {
+            return Result.success()
+        }
+        val powerManager = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (powerManager != null && !powerManager.isInteractive) {
+            return Result.success()
+        }
+        refreshAllWidgets(applicationContext, force = false)
         return Result.success()
     }
 }
@@ -140,8 +148,15 @@ object UsageHistoryScheduler {
 
 }
 
+internal fun hasAnyPlacedWidgets(context: Context): Boolean {
+    val manager = AppWidgetManager.getInstance(context)
+    return manager.getAppWidgetIds(ComponentName(context, DailyUsageWidget::class.java)).isNotEmpty() ||
+        manager.getAppWidgetIds(ComponentName(context, MonthlyUsageWidget::class.java)).isNotEmpty() ||
+        manager.getAppWidgetIds(ComponentName(context, CircularUsageWidget::class.java)).isNotEmpty()
+}
+
 // Pushes a fresh usage snapshot to every placed widget instance.
-internal fun refreshAllWidgets(context: Context) {
+internal fun refreshAllWidgets(context: Context, force: Boolean = true) {
     val appWidgetManager = AppWidgetManager.getInstance(context)
 
     // 1. DailyUsageWidget
@@ -154,6 +169,12 @@ internal fun refreshAllWidgets(context: Context) {
     val monthlyIds = appWidgetManager.getAppWidgetIds(ComponentName(context, MonthlyUsageWidget::class.java))
     for (id in monthlyIds) {
         MonthlyUsageWidget.updateAppWidget(context, appWidgetManager, id)
+    }
+
+    // 3. CircularUsageWidget
+    val circularIds = appWidgetManager.getAppWidgetIds(ComponentName(context, CircularUsageWidget::class.java))
+    for (id in circularIds) {
+        CircularUsageWidget.updateAppWidget(context, appWidgetManager, id, force = force)
     }
 }
 

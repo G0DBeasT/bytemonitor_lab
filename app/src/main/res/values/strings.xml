@@ -163,6 +163,9 @@
     <string name="desc_daily_usage_widget_size">3x1 Compact</string>
     <string name="title_monthly_usage_widget">Monthly Usage Widget</string>
     <string name="desc_monthly_usage_widget_size">3x1 Compact</string>
+    <string name="title_circular_usage_widget">Usage Ring Widget</string>
+    <string name="desc_circular_usage_widget">Circular data usage ring with download &amp; upload split</string>
+    <string name="desc_circular_usage_widget_size">3x2 Circular</string>
     <string name="label_todays_usage_caps">TODAY\'S USAGE</string>
     <string name="label_monthly_usage_caps">MONTHLY USAGE</string>
     <string name="btn_add">Add</string>
@@ -195,6 +198,8 @@
     <string name="option_update_interval_minutes">%1$d Minutes</string>
     <string name="label_update_interval">Update Interval</string>
     <string name="desc_update_interval_format">Frequency of background updates (when monitoring is disabled): %1$s</string>
+    <string name="label_widget_opacity">Background Opacity</string>
+    <string name="desc_widget_opacity">Adjust transparency for all home-screen widgets</string>
     <string name="title_select_update_interval">Select Update Interval</string>
     <string name="cd_switch_to_input_mode">Switch to input mode</string>
     <string name="cd_switch_to_picker_mode">Switch to picker mode</string>

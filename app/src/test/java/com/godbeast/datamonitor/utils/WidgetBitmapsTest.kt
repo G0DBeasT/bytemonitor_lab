@@ -106,4 +106,53 @@ class WidgetBitmapsTest {
             WidgetBitmaps.HOURLY_AXIS_LABELS,
         )
     }
+
+    @Test
+    fun testFormatCompactPartsZeroAndUnits() {
+        assertEquals("0" to "B", WidgetBitmaps.formatCompactParts(0L))
+        assertEquals("512" to "B", WidgetBitmaps.formatCompactParts(512L))
+        assertEquals("1" to "KB", WidgetBitmaps.formatCompactParts(1024L))
+        assertEquals("248" to "MB", WidgetBitmaps.formatCompactParts(248L * 1024L * 1024L))
+        assertEquals("50.2" to "GB", WidgetBitmaps.formatCompactParts((50.2 * 1024.0 * 1024.0 * 1024.0).toLong()))
+        assertEquals("1.50" to "TB", WidgetBitmaps.formatCompactParts((1.5 * 1024.0 * 1024.0 * 1024.0 * 1024.0).toLong()))
+    }
+
+    @Test
+    fun testCircularArcSpecEdgeCases() {
+        val radius = 120f
+        val stroke = 28f
+        val gap = 6f
+
+        // 0 / 0: empty ring
+        val empty = WidgetBitmaps.computeCircularArcSpec(0L, 0L, radius, stroke, gap)
+        assertEquals(0f, empty.downloadSweepDeg, 0.001f)
+        assertEquals(0f, empty.uploadSweepDeg, 0.001f)
+
+        // 100 / 0: full anticlockwise download ring
+        val dlOnly = WidgetBitmaps.computeCircularArcSpec(1000L, 0L, radius, stroke, gap)
+        assertEquals(-90f, dlOnly.downloadStartDeg, 0.001f)
+        assertEquals(-360f, dlOnly.downloadSweepDeg, 0.001f)
+        assertEquals(0f, dlOnly.uploadSweepDeg, 0.001f)
+
+        // 0 / 100: full clockwise upload ring
+        val ulOnly = WidgetBitmaps.computeCircularArcSpec(0L, 1000L, radius, stroke, gap)
+        assertEquals(0f, ulOnly.downloadSweepDeg, 0.001f)
+        assertEquals(-90f, ulOnly.uploadStartDeg, 0.001f)
+        assertEquals(360f, ulOnly.uploadSweepDeg, 0.001f)
+
+        // 50 / 50: equal opposing arcs with round caps meeting around 6 o'clock (+90°)
+        val balanced = WidgetBitmaps.computeCircularArcSpec(500L, 500L, radius, stroke, gap)
+        assertTrue(balanced.useRoundCaps)
+        assertTrue(balanced.downloadStartDeg < -90f)
+        assertTrue(balanced.uploadStartDeg > -90f)
+        assertTrue(balanced.downloadSweepDeg < 0f)
+        assertTrue(balanced.uploadSweepDeg > 0f)
+        assertEquals(-balanced.downloadSweepDeg, balanced.uploadSweepDeg, 0.01f)
+
+        // 99.5 / 0.5: extreme ratio falls back to BUTT caps with >= 3° visible upload sliver
+        val extreme = WidgetBitmaps.computeCircularArcSpec(995L, 5L, radius, stroke, gap)
+        assertTrue(!extreme.useRoundCaps)
+        assertTrue(extreme.uploadSweepDeg >= 1.5f)
+        assertTrue(extreme.downloadSweepDeg < -350f)
+    }
 }

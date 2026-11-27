@@ -254,3 +254,123 @@ internal fun widgetImageSizePx(context: Context, options: Bundle): Pair<Int, Int
     val heightPx = maxOf(1, (rawHeight.coerceAtLeast(40) * density).toInt())
     return widthPx to heightPx
 }
+
+data class UsageSplit(
+    val downloadBytes: Long,
+    val uploadBytes: Long,
+) {
+    val totalBytes: Long get() = downloadBytes + uploadBytes
+}
+
+/**
+ * Today's combined Wi-Fi + Cellular Download (rx) and Upload (tx) byte totals.
+ * Reuses archived hourly blobs from UsageHistoryDb and queries NetworkStatsManager
+ * only for unarchived hours plus the current live hour to minimize binder/CPU overhead.
+ */
+internal fun todayDownloadUploadTotals(context: Context): UsageSplit {
+    val rxHours = LongArray(24)
+    val txHours = LongArray(24)
+    val nowMs = System.currentTimeMillis()
+    val today = LocalDate.now()
+    val hourStarts = LongArray(25) { h -> UsageArchive.hourStart(today, h, 0, 0) }
+    val currentHour = UsageArchive.hourIndexOf(nowMs, today, 0, 0)
+    var coveredMask = 0L
+
+    runCatching {
+        val epochDay = today.toEpochDay()
+        val db = UsageHistoryDb.get(context)
+        coveredMask = db.hourMask(epochDay)
+        for (row in db.readAppHours(epochDay)) {
+            for ((hour, bytes) in HourBlob.decode(row.hours)) {
+                if (hour in 0..23) {
+                    // HourBlob layout: [cellularRx, cellularTx, wifiRx, wifiTx]
+                    rxHours[hour] += bytes[0] + bytes[2]
+                    txHours[hour] += bytes[1] + bytes[3]
+                }
+            }
+        }
+    }
+
+    var firstUnarchivedHour = currentHour
+    for (h in 0 until currentHour) {
+        if ((coveredMask and (1L shl h)) == 0L) {
+            firstUnarchivedHour = h
+            break
+        }
+    }
+    val queryStart = hourStarts[firstUnarchivedHour]
+
+    val manager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
+    if (manager != null) {
+        val liveRx = LongArray(24)
+        val liveTx = LongArray(24)
+
+        for (transport in intArrayOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            val uidAllRx = LongArray(24)
+            val uidAllTx = LongArray(24)
+            val perUidRx = LongArray(24)
+            val perUidTx = LongArray(24)
+            var hasUidAll = false
+
+            runCatching {
+                manager.querySummary(transport, null, queryStart, nowMs).use { stats ->
+                    val bucket = NetworkStats.Bucket()
+                    while (stats.hasNextBucket()) {
+                        stats.getNextBucket(bucket)
+                        val bStart = bucket.startTimeStamp
+                        val bEnd = bucket.endTimeStamp
+                        val span = bEnd - bStart
+                        if (span <= 0L || span > UsageArchive.MAX_BUCKET_SPAN_MS) continue
+                        if (bucket.rxBytes <= 0L && bucket.txBytes <= 0L) continue
+
+                        val targetRx: LongArray
+                        val targetTx: LongArray
+                        if (bucket.uid == UsageArchive.UID_ALL_TOTALS) {
+                            hasUidAll = true
+                            targetRx = uidAllRx
+                            targetTx = uidAllTx
+                        } else {
+                            targetRx = perUidRx
+                            targetTx = perUidTx
+                        }
+
+                        for (hour in firstUnarchivedHour..currentHour) {
+                            val hStart = hourStarts[hour]
+                            val hEnd = minOf(hourStarts[hour + 1], nowMs)
+                            val overlap = minOf(bEnd, hEnd) - maxOf(bStart, hStart)
+                            if (overlap > 0L) {
+                                val fraction = overlap.toDouble() / span.toDouble()
+                                targetRx[hour] += (bucket.rxBytes.toDouble() * fraction).toLong()
+                                targetTx[hour] += (bucket.txBytes.toDouble() * fraction).toLong()
+                            }
+                        }
+                    }
+                }
+            }
+
+            val useUidAll = hasUidAll && (uidAllRx.sum() + uidAllTx.sum() > 0L)
+            val chosenRx = if (useUidAll) uidAllRx else perUidRx
+            val chosenTx = if (useUidAll) uidAllTx else perUidTx
+            for (hour in firstUnarchivedHour..currentHour) {
+                liveRx[hour] += chosenRx[hour]
+                liveTx[hour] += chosenTx[hour]
+            }
+        }
+
+        for (hour in 0..currentHour) {
+            val isArchived = (coveredMask and (1L shl hour)) != 0L
+            if (hour == currentHour || !isArchived) {
+                rxHours[hour] = maxOf(rxHours[hour], liveRx[hour])
+                txHours[hour] = maxOf(txHours[hour], liveTx[hour])
+            }
+        }
+    }
+
+    var totalDownload = 0L
+    var totalUpload = 0L
+    for (hour in 0..currentHour) {
+        totalDownload += rxHours[hour]
+        totalUpload += txHours[hour]
+    }
+    return UsageSplit(downloadBytes = totalDownload, uploadBytes = totalUpload)
+}

@@ -15,16 +15,18 @@ import androidx.annotation.LayoutRes
 import com.godbeast.datamonitor.BuildConfig
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
 import com.godbeast.datamonitor.ui.theme.WidgetThemeResolver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
  * Shared base class for ByteMonitor's home-screen usage widgets.
- * Centralizes `goAsync()`, `onUpdate`, `onAppWidgetOptionsChanged`, `onReceive`, and `PendingIntent` setup.
+ * Centralizes `goAsync()`, lifecycle scheduling, snapshot diffing, and `PendingIntent` setup.
  */
 abstract class BaseUsageWidgetProvider : AppWidgetProvider() {
 
@@ -44,10 +46,50 @@ abstract class BaseUsageWidgetProvider : AppWidgetProvider() {
         theme: WidgetThemeColors,
     ): Bitmap
 
+    /**
+     * Subclasses may override to skip bitmap allocation when rendered output is unchanged
+     * (only when `force == false`). Returning `null` skips `AppWidgetManager.updateAppWidget`.
+     */
+    protected open suspend fun renderBitmapIfNeeded(
+        context: Context,
+        appWidgetId: Int,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+        theme: WidgetThemeColors,
+        force: Boolean,
+    ): Bitmap? = renderBitmap(context, widthPx, heightPx, density, theme)
+
+    protected open fun onWidgetDeleted(context: Context, appWidgetId: Int) = Unit
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        runAsync("onEnabled") {
+            val interval = runCatching {
+                UserPreferencesRepository(context).widgetUpdateInterval.first()
+            }.getOrDefault(30)
+            WidgetUpdateScheduler.schedule(context, interval, updateExisting = false)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        for (id in appWidgetIds) {
+            onWidgetDeleted(context, id)
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        if (!hasAnyPlacedWidgets(context)) {
+            WidgetUpdateScheduler.schedule(context, 0)
+        }
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         runAsync("onUpdate") {
             for (id in appWidgetIds) {
-                updateWidgetSuspend(context, appWidgetManager, id)
+                updateWidgetSuspend(context, appWidgetManager, id, force = true)
             }
         }
     }
@@ -60,7 +102,7 @@ abstract class BaseUsageWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         runAsync("onAppWidgetOptionsChanged") {
-            updateWidgetSuspend(context, appWidgetManager, appWidgetId)
+            updateWidgetSuspend(context, appWidgetManager, appWidgetId, force = true)
         }
     }
 
@@ -77,7 +119,7 @@ abstract class BaseUsageWidgetProvider : AppWidgetProvider() {
                 existing
             }
             for (id in targetIds) {
-                updateWidgetSuspend(context, manager, id)
+                updateWidgetSuspend(context, manager, id, force = true)
             }
         }
     }
@@ -86,9 +128,21 @@ abstract class BaseUsageWidgetProvider : AppWidgetProvider() {
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int,
+        force: Boolean = true,
     ) {
         runCatching {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            val (widthPx, heightPx) = widgetImageSizePx(context, options)
+            val bitmap = renderBitmapIfNeeded(
+                context = context,
+                appWidgetId = appWidgetId,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                density = context.resources.displayMetrics.density,
+                theme = WidgetThemeResolver.resolve(context),
+                force = force,
+            ) ?: return
+
             val views = RemoteViews(context.packageName, layoutResId)
             val pendingIntent = PendingIntent.getActivity(
                 context,
@@ -97,15 +151,6 @@ abstract class BaseUsageWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(R.id.widget_container, pendingIntent)
-
-            val (widthPx, heightPx) = widgetImageSizePx(context, options)
-            val bitmap = renderBitmap(
-                context = context,
-                widthPx = widthPx,
-                heightPx = heightPx,
-                density = context.resources.displayMetrics.density,
-                theme = WidgetThemeResolver.resolve(context),
-            )
             views.setImageViewBitmap(imageViewResId, bitmap)
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }.onFailure { error ->

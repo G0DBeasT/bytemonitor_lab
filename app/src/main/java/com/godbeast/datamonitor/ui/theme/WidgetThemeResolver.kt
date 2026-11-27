@@ -2,6 +2,7 @@ package com.godbeast.datamonitor.ui.theme
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 
 data class WidgetThemeColors(
@@ -21,6 +23,16 @@ data class WidgetThemeColors(
     val labelText: Int,
     val futureCell: Int,
     val heatmapLevels: IntArray,
+    val chartDownload: Int,
+    val chartUpload: Int,
+    val ringTrack: Int,
+    val innerCircleSurface: Int,
+    val outerRim: Int,
+    val primaryText: Int,
+    val secondaryText: Int,
+    val isDark: Boolean,
+    val isAmoled: Boolean,
+    val backgroundOpacity: Float = 1f,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -36,6 +48,16 @@ data class WidgetThemeColors(
         if (labelText != other.labelText) return false
         if (futureCell != other.futureCell) return false
         if (!heatmapLevels.contentEquals(other.heatmapLevels)) return false
+        if (chartDownload != other.chartDownload) return false
+        if (chartUpload != other.chartUpload) return false
+        if (ringTrack != other.ringTrack) return false
+        if (innerCircleSurface != other.innerCircleSurface) return false
+        if (outerRim != other.outerRim) return false
+        if (primaryText != other.primaryText) return false
+        if (secondaryText != other.secondaryText) return false
+        if (isDark != other.isDark) return false
+        if (isAmoled != other.isAmoled) return false
+        if (backgroundOpacity != other.backgroundOpacity) return false
 
         return true
     }
@@ -49,11 +71,27 @@ data class WidgetThemeColors(
         result = 31 * result + labelText
         result = 31 * result + futureCell
         result = 31 * result + heatmapLevels.contentHashCode()
+        result = 31 * result + chartDownload
+        result = 31 * result + chartUpload
+        result = 31 * result + ringTrack
+        result = 31 * result + innerCircleSurface
+        result = 31 * result + outerRim
+        result = 31 * result + primaryText
+        result = 31 * result + secondaryText
+        result = 31 * result + isDark.hashCode()
+        result = 31 * result + isAmoled.hashCode()
+        result = 31 * result + backgroundOpacity.hashCode()
         return result
     }
 }
 
 object WidgetThemeResolver {
+
+    private fun scaleAlpha(argb: Int, factor: Float): Int {
+        val baseAlpha = AndroidColor.alpha(argb)
+        val scaled = (baseAlpha * factor.coerceIn(0f, 1f)).roundToInt().coerceIn(0, 255)
+        return ColorUtils.setAlphaComponent(argb, scaled)
+    }
 
     suspend fun resolve(context: Context): WidgetThemeColors {
         val repo = UserPreferencesRepository(context)
@@ -61,6 +99,7 @@ object WidgetThemeResolver {
         val lightPaletteKey = repo.lightThemePalette.first()
         val darkPaletteKey = repo.darkThemePalette.first()
         val useAmoled = repo.useAmoled.first()
+        val opacityPercent = repo.widgetBackgroundOpacity.first().coerceIn(0, 100)
 
         val systemInDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -112,6 +151,7 @@ object WidgetThemeResolver {
             isDark = isDark,
             isAmoled = isDark && useAmoled,
             usePrimaryAccent = usePrimaryAccent,
+            backgroundOpacity = opacityPercent / 100f,
         )
     }
 
@@ -121,18 +161,23 @@ object WidgetThemeResolver {
         isDark: Boolean,
         isAmoled: Boolean = isDark && colorScheme.surface == Color.Black,
         usePrimaryAccent: Boolean = false,
+        backgroundOpacity: Float = 1f,
     ): WidgetThemeColors {
-        val cardBg = if (isAmoled) {
+        val alphaFactor = backgroundOpacity.coerceIn(0f, 1f)
+
+        val baseCardBg = if (isAmoled) {
             Color.Black.toArgb()
         } else {
             colorScheme.surfaceContainerLow.toArgb()
         }
+        val cardBg = scaleAlpha(baseCardBg, alphaFactor)
 
-        val cardBorder = if (isAmoled) {
+        val baseCardBorder = if (isAmoled) {
             0xFF1C2128.toInt()
         } else {
             colorScheme.outlineVariant.copy(alpha = if (isDark) 0.55f else 0.85f).toArgb()
         }
+        val cardBorder = scaleAlpha(baseCardBorder, alphaFactor)
 
         val barTrack = colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.08f).toArgb()
         val labelText = colorScheme.onSurfaceVariant.copy(alpha = 0.78f).toArgb()
@@ -154,19 +199,41 @@ object WidgetThemeResolver {
             extendedColors.chartUpload.toArgb()
         }
 
-        val emptyCell = if (isAmoled) {
+        val opaqueEmptyCell = if (isAmoled) {
             0xFF161B22.toInt()
         } else {
             colorScheme.surfaceContainerHighest.toArgb()
         }
+        // Keep empty heatmap cells softly visible even at 0% card opacity
+        val emptyCell = scaleAlpha(opaqueEmptyCell, 0.28f + 0.72f * alphaFactor)
 
         val heatmapLevels = intArrayOf(
             emptyCell,
-            ColorUtils.blendARGB(emptyCell, primaryAccent, 0.30f),
-            ColorUtils.blendARGB(emptyCell, primaryAccent, 0.55f),
-            ColorUtils.blendARGB(emptyCell, primaryAccent, 0.82f),
+            ColorUtils.blendARGB(opaqueEmptyCell, primaryAccent, 0.30f),
+            ColorUtils.blendARGB(opaqueEmptyCell, primaryAccent, 0.55f),
+            ColorUtils.blendARGB(opaqueEmptyCell, primaryAccent, 0.82f),
             ColorUtils.blendARGB(primaryAccent, activeAccent, 0.35f),
         )
+
+        val ringTrack = if (isAmoled) {
+            ColorUtils.setAlphaComponent(0xFFFFFFFF.toInt(), 36)
+        } else {
+            colorScheme.onSurface.copy(alpha = if (isDark) 0.14f else 0.10f).toArgb()
+        }
+
+        val baseInnerSurface = if (isAmoled) {
+            0xFF0A0C10.toInt()
+        } else {
+            colorScheme.surfaceContainer.toArgb()
+        }
+        val innerCircleSurface = scaleAlpha(baseInnerSurface, alphaFactor)
+
+        val baseOuterRim = if (isAmoled) {
+            0xFF20262E.toInt()
+        } else {
+            colorScheme.outlineVariant.copy(alpha = if (isDark) 0.48f else 0.72f).toArgb()
+        }
+        val outerRim = scaleAlpha(baseOuterRim, alphaFactor)
 
         return WidgetThemeColors(
             cardBackground = cardBg,
@@ -177,6 +244,16 @@ object WidgetThemeResolver {
             labelText = labelText,
             futureCell = futureCell,
             heatmapLevels = heatmapLevels,
+            chartDownload = extendedColors.chartDownload.toArgb(),
+            chartUpload = extendedColors.chartUpload.toArgb(),
+            ringTrack = ringTrack,
+            innerCircleSurface = innerCircleSurface,
+            outerRim = outerRim,
+            primaryText = colorScheme.onSurface.toArgb(),
+            secondaryText = colorScheme.onSurfaceVariant.toArgb(),
+            isDark = isDark,
+            isAmoled = isAmoled,
+            backgroundOpacity = alphaFactor,
         )
     }
 }

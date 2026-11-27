@@ -1,6 +1,8 @@
 package com.godbeast.datamonitor.ui.components
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,8 +26,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -32,7 +37,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.godbeast.datamonitor.receiver.UsageSplit
 import com.godbeast.datamonitor.receiver.currentMonthDailyTotals
+import com.godbeast.datamonitor.receiver.todayDownloadUploadTotals
 import com.godbeast.datamonitor.receiver.todayHourlyTotals
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
@@ -48,17 +55,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun rememberWidgetThemeColors(): WidgetThemeColors {
+private fun rememberWidgetThemeColors(backgroundOpacity: Float = 1f): WidgetThemeColors {
     val scheme = MaterialTheme.colorScheme
     val extended = LocalAppExtendedColors.current
     val isDark = scheme.background.luminance() < 0.5f
     val isAmoled = isDark && scheme.surface == Color.Black
-    return remember(scheme, extended, isDark, isAmoled) {
+    val clampedOpacity = backgroundOpacity.coerceIn(0f, 1f)
+    return remember(scheme, extended, isDark, isAmoled, clampedOpacity) {
         WidgetThemeResolver.fromScheme(
             colorScheme = scheme,
             extendedColors = extended,
             isDark = isDark,
             isAmoled = isAmoled,
+            backgroundOpacity = clampedOpacity,
         )
     }
 }
@@ -66,16 +75,23 @@ private fun rememberWidgetThemeColors(): WidgetThemeColors {
 @Composable
 fun WidgetPreviewShell(
     height: Dp,
+    backgroundOpacity: Float = 1f,
     content: @Composable () -> Unit,
 ) {
-    val theme = rememberWidgetThemeColors()
+    val theme = rememberWidgetThemeColors(backgroundOpacity)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(22.dp))
             .background(Color(theme.cardBackground))
-            .border(1.dp, Color(theme.cardBorder), RoundedCornerShape(22.dp)),
+            .then(
+                if (theme.backgroundOpacity > 0.005f) {
+                    Modifier.border(1.dp, Color(theme.cardBorder), RoundedCornerShape(22.dp))
+                } else {
+                    Modifier
+                }
+            ),
     ) {
         content()
     }
@@ -89,9 +105,9 @@ private val SAMPLE_HOUR_SHAPE = doubleArrayOf(
 )
 
 @Composable
-fun DayGraphWidgetPreview() {
+fun DayGraphWidgetPreview(backgroundOpacity: Float = 1f) {
     val context = LocalContext.current
-    val theme = rememberWidgetThemeColors()
+    val theme = rememberWidgetThemeColors(backgroundOpacity)
     val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
 
     var hourlyBytes by remember { mutableStateOf(LongArray(24)) }
@@ -115,7 +131,7 @@ fun DayGraphWidgetPreview() {
         letterSpacing = 0.sp,
     )
 
-    WidgetPreviewShell(height = 92.dp) {
+    WidgetPreviewShell(height = 92.dp, backgroundOpacity = backgroundOpacity) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -191,9 +207,9 @@ fun DayGraphWidgetPreview() {
 }
 
 @Composable
-fun MonthHeatmapWidgetPreview() {
+fun MonthHeatmapWidgetPreview(backgroundOpacity: Float = 1f) {
     val context = LocalContext.current
-    val theme = rememberWidgetThemeColors()
+    val theme = rememberWidgetThemeColors(backgroundOpacity)
     val today = remember { LocalDate.now() }
     val defaultDays = today.lengthOfMonth()
     val defaultElapsed = today.dayOfMonth
@@ -229,7 +245,7 @@ fun MonthHeatmapWidgetPreview() {
         WidgetBitmaps.heatmapLevels(dailyBytes, elapsedDays)
     }
 
-    WidgetPreviewShell(height = 92.dp) {
+    WidgetPreviewShell(height = 92.dp, backgroundOpacity = backgroundOpacity) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -271,4 +287,50 @@ fun MonthHeatmapWidgetPreview() {
             }
         }
     }
+}
+
+@Composable
+fun CircularUsageWidgetPreview(backgroundOpacity: Float = 1f) {
+    val context = LocalContext.current
+    val theme = rememberWidgetThemeColors(backgroundOpacity)
+    val density = LocalDensity.current.density
+
+    var split by remember {
+        mutableStateOf(
+            UsageSplit(
+                downloadBytes = (36.4 * 1024 * 1024 * 1024).toLong(),
+                uploadBytes = (13.6 * 1024 * 1024 * 1024).toLong(),
+            )
+        )
+    }
+
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) {
+            if (PermissionHelper.hasUsageAccess(context)) {
+                val live = todayDownloadUploadTotals(context)
+                if (live.totalBytes > 0L) {
+                    split = live
+                }
+            }
+        }
+    }
+
+    val previewSizeDp = 168.dp
+    val previewPx = (168f * density).toInt().coerceIn(240, 560)
+    val bitmap: Bitmap = remember(split, theme, previewPx, density) {
+        WidgetBitmaps.circularUsageDial(
+            downloadBytes = split.downloadBytes,
+            uploadBytes = split.uploadBytes,
+            widthPx = previewPx,
+            heightPx = previewPx,
+            density = density,
+            theme = theme,
+        )
+    }
+
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        modifier = Modifier.size(previewSizeDp),
+    )
 }
