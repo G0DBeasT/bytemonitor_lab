@@ -1,8 +1,10 @@
 package com.godbeast.datamonitor.ui.viewmodels
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,9 +56,6 @@ class SettingsViewModel(
     val widgetUsageType: StateFlow<String> = repository.widgetUsageType
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = "DAILY")
 
-    val widgetUpdateInterval: StateFlow<Int> = repository.widgetUpdateInterval
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = 30)
-
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             repository.saveThemeMode(mode)
@@ -98,10 +97,6 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setWidgetUsageType(type) }
     }
 
-    fun setWidgetUpdateInterval(interval: Int) {
-        viewModelScope.launch { repository.setWidgetUpdateInterval(interval) }
-    }
-
     val checkUpdatesAutomatically: StateFlow<Boolean> = repository.checkUpdatesAutomatically
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
@@ -111,9 +106,29 @@ class SettingsViewModel(
     val ignoredUpdateVersion: StateFlow<String> = repository.ignoredUpdateVersion
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
-    fun setCheckUpdatesAutomatically(enabled: Boolean) {
+    val updateNotificationsEnabled: StateFlow<Boolean> = repository.updateNotificationsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val includePreReleases: StateFlow<Boolean> = repository.includePreReleases
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setCheckUpdatesAutomatically(context: Context, enabled: Boolean) {
         viewModelScope.launch {
             repository.setCheckUpdatesAutomatically(enabled)
+            UpdateCheckScheduler.schedule(context.applicationContext, enabled && updateNotificationsEnabled.value)
+        }
+    }
+
+    fun setUpdateNotificationsEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setUpdateNotificationsEnabled(enabled)
+            UpdateCheckScheduler.schedule(context.applicationContext, enabled && checkUpdatesAutomatically.value)
+        }
+    }
+
+    fun setIncludePreReleases(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setIncludePreReleases(enabled)
         }
     }
 

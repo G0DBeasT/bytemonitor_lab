@@ -5,9 +5,26 @@
     android:layout_height="match_parent">
 
     <ImageView
-        android:id="@+id/widget_heatmap"
+        android:id="@+id/widget_bg_fill"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="fitXY"
+        android:src="@drawable/widget_card_fill"
+        android:contentDescription="@null" />
+
+    <ImageView
+        android:id="@+id/widget_bg_stroke"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_stroke"
+        android:contentDescription="@null" />
+
+    <ImageView
+        android:id="@+id/widget_heatmap"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:padding="8dp"
+        android:scaleType="fitCenter"
         android:contentDescription="@null" />
 </FrameLayout>

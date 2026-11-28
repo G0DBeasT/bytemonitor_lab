@@ -4,14 +4,18 @@ import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
-import android.content.res.Configuration
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
+import androidx.core.os.BundleCompat
 import com.godbeast.datamonitor.data.history.HourBlob
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import java.time.LocalDate
 import java.util.Calendar
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 object WidgetUsageQuerier {
     fun combinedUsageBetween(context: Context, startTime: Long, endTime: Long): Long =
@@ -234,25 +238,176 @@ internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
     return values to elapsedDay
 }
 
+internal data class WidgetBitmapSpec(
+    val widthPx: Int,
+    val heightPx: Int,
+    val effectiveDensity: Float,
+)
+
+internal data class WidgetDpSize(
+    val widthDp: Float,
+    val heightDp: Float,
+)
+
+internal data class WidgetOrientationSizes(
+    val portraitDp: SizeF,
+    val landscapeDp: SizeF,
+)
+
+internal const val MAX_TOTAL_WIDGET_PIXELS = 160_000
+private const val MAX_WIDGET_ASPECT_RATIO = 4.2f
+
+internal fun resolveOrientationSizesFromInputs(
+    exactSizes: List<WidgetDpSize>,
+    rawMinW: Int,
+    rawMaxH: Int,
+    rawMaxW: Int,
+    rawMinH: Int,
+    minWidthDp: Float = 180f,
+    minPortraitHeightDp: Float = 72f,
+    minLandscapeHeightDp: Float = 68f,
+    defaultPortraitWidthDp: Float = 200f,
+    defaultPortraitHeightDp: Float = 88f,
+): Pair<WidgetDpSize, WidgetDpSize> {
+    val validExact = exactSizes.filter { it.widthDp >= 100f && it.heightDp >= 48f }
+
+    val rawPortrait = if (validExact.isNotEmpty()) {
+        // Portrait home-screen slot is the tallest reported SizeF
+        validExact.maxBy { it.heightDp }
+    } else {
+        val w = if (rawMinW > 0) rawMinW.toFloat() else defaultPortraitWidthDp
+        val h = when {
+            rawMaxH > 0 -> rawMaxH.toFloat()
+            rawMinH > 0 -> rawMinH.toFloat()
+            else -> defaultPortraitHeightDp
+        }
+        WidgetDpSize(w, h)
+    }
+
+    val rawLandscape = if (validExact.size >= 2) {
+        // Landscape home-screen slot is the widest reported SizeF
+        validExact.maxBy { it.widthDp }
+    } else {
+        val w = if (rawMaxW > 0) rawMaxW.toFloat() else rawPortrait.widthDp
+        val h = if (rawMinH > 0) rawMinH.toFloat() else rawPortrait.heightDp
+        WidgetDpSize(w, h)
+    }
+
+    val pW = rawPortrait.widthDp.coerceAtLeast(minWidthDp)
+    val pH = rawPortrait.heightDp
+        .coerceAtLeast(minPortraitHeightDp)
+        .coerceAtLeast(pW / MAX_WIDGET_ASPECT_RATIO)
+
+    val lW = rawLandscape.widthDp.coerceAtLeast(minWidthDp)
+    val lH = rawLandscape.heightDp
+        .coerceAtLeast(minLandscapeHeightDp)
+        .coerceAtLeast(lW / MAX_WIDGET_ASPECT_RATIO)
+
+    return WidgetDpSize(pW, pH) to WidgetDpSize(lW, lH)
+}
+
 /**
- * Physical pixel size of the bitmap ImageViews inside the widget container.
+ * Resolves exact portrait and landscape widget sizes in dp without ever reading
+ * `context.resources.configuration.orientation`.
+ *
+ * On API 31+, uses the launcher's `OPTION_APPWIDGET_SIZES` (choosing the tallest valid
+ * entry as portrait and the widest valid entry as landscape) so the bitmap aspect ratio
+ * matches the real container without side letterboxing, while enforcing minimum default-size
+ * floors and aspect-ratio bounds.
  */
-internal fun widgetImageSizePx(context: Context, options: Bundle): Pair<Int, Int> {
-    val isPortrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-    val widthKey = if (isPortrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
-    val heightKey = if (isPortrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+internal fun resolveWidgetOrientationSizes(
+    options: Bundle,
+    minWidthDp: Float = 180f,
+    minPortraitHeightDp: Float = 72f,
+    minLandscapeHeightDp: Float = 68f,
+    defaultPortraitWidthDp: Float = 200f,
+    defaultPortraitHeightDp: Float = 88f,
+): WidgetOrientationSizes {
+    val exactSizes: List<WidgetDpSize> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        BundleCompat.getParcelableArrayList(
+            options,
+            AppWidgetManager.OPTION_APPWIDGET_SIZES,
+            SizeF::class.java,
+        )?.map { WidgetDpSize(it.width, it.height) }.orEmpty()
+    } else {
+        emptyList()
+    }
 
-    val rawWidth = options.getInt(widthKey).takeIf { it > 0 }
-        ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }
-        ?: 200
-    val rawHeight = options.getInt(heightKey).takeIf { it > 0 }
-        ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 }
-        ?: 75
+    val (portrait, landscape) = resolveOrientationSizesFromInputs(
+        exactSizes = exactSizes,
+        rawMinW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+        rawMaxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+        rawMaxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
+        rawMinH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+        minWidthDp = minWidthDp,
+        minPortraitHeightDp = minPortraitHeightDp,
+        minLandscapeHeightDp = minLandscapeHeightDp,
+        defaultPortraitWidthDp = defaultPortraitWidthDp,
+        defaultPortraitHeightDp = defaultPortraitHeightDp,
+    )
+    return WidgetOrientationSizes(
+        portraitDp = SizeF(portrait.widthDp, portrait.heightDp),
+        landscapeDp = SizeF(landscape.widthDp, landscape.heightDp),
+    )
+}
 
-    val density = context.resources.displayMetrics.density
-    val widthPx = maxOf(1, (rawWidth.coerceAtLeast(60) * density).toInt())
-    val heightPx = maxOf(1, (rawHeight.coerceAtLeast(40) * density).toInt())
-    return widthPx to heightPx
+/**
+ * Computes physical pixel dimensions + proportional density while keeping total
+ * RemoteViews parcel bitmap memory safely below Android's 1 MB Binder IPC cap.
+ */
+internal fun computeWidgetBitmapSpec(
+    sizeDp: SizeF,
+    displayDensity: Float,
+    insetDp: Float = 0f,
+    variantCount: Int = 1,
+    maxTotalPixels: Int = MAX_TOTAL_WIDGET_PIXELS,
+): WidgetBitmapSpec = computeWidgetBitmapSpec(
+    widthDp = sizeDp.width,
+    heightDp = sizeDp.height,
+    displayDensity = displayDensity,
+    insetDp = insetDp,
+    variantCount = variantCount,
+    maxTotalPixels = maxTotalPixels,
+)
+
+internal fun computeWidgetBitmapSpec(
+    widthDp: Float,
+    heightDp: Float,
+    displayDensity: Float,
+    insetDp: Float = 0f,
+    variantCount: Int = 1,
+    maxTotalPixels: Int = MAX_TOTAL_WIDGET_PIXELS,
+): WidgetBitmapSpec {
+    val contentW = (widthDp - insetDp * 2f).coerceAtLeast(48f)
+    val contentH = (heightDp - insetDp * 2f).coerceAtLeast(36f)
+    val safeDensity = displayDensity.coerceAtLeast(1f)
+    val perBitmapBudget = (maxTotalPixels / variantCount.coerceAtLeast(1)).coerceAtLeast(40_000)
+
+    val rawPixels = contentW * contentH * safeDensity * safeDensity
+    val clamped = rawPixels > perBitmapBudget
+    val effectiveDensity = if (clamped) {
+        sqrt(perBitmapBudget.toDouble() / (contentW * contentH).toDouble()).toFloat()
+            .coerceIn(0.75f, safeDensity)
+    } else {
+        safeDensity
+    }
+
+    val widthPx = if (clamped) {
+        maxOf(1, kotlin.math.floor((contentW * effectiveDensity).toDouble()).toInt())
+    } else {
+        maxOf(1, (contentW * effectiveDensity).roundToInt())
+    }
+    val heightPx = if (clamped) {
+        maxOf(1, kotlin.math.floor((contentH * effectiveDensity).toDouble()).toInt())
+    } else {
+        maxOf(1, (contentH * effectiveDensity).roundToInt())
+    }
+
+    return WidgetBitmapSpec(
+        widthPx = widthPx,
+        heightPx = heightPx,
+        effectiveDensity = effectiveDensity,
+    )
 }
 
 data class UsageSplit(

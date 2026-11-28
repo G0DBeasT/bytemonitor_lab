@@ -81,6 +81,29 @@ class WidgetBitmapsTest {
     }
 
     @Test
+    fun testOptimalHeatmapGridNeverDropsToTwoRowsUnderThreshold() {
+        // Aspect ratio 5.0 (<= 5.5) must stay >= 3 rows
+        val (rows, cols) = WidgetBitmaps.optimalHeatmapGrid(
+            daysInMonth = 31,
+            widthPx = 500f,
+            heightPx = 100f,
+            gapPx = 4.5f,
+        )
+        assertTrue("Rows ($rows) must be >= 3 when aspect <= 5.5", rows >= 3)
+        assertTrue("Cols ($cols) must accommodate 31 days", rows * cols >= 31)
+
+        // Standard 3x1 inner bounds (184dp x 76dp) -> 4x8 grid
+        val (stdRows, stdCols) = WidgetBitmaps.optimalHeatmapGrid(
+            daysInMonth = 31,
+            widthPx = 184f,
+            heightPx = 76f,
+            gapPx = 3.42f,
+        )
+        assertEquals(4, stdRows)
+        assertEquals(8, stdCols)
+    }
+
+    @Test
     fun testOptimalHeatmapGridSquareRatio() {
         // Square 2x2 widget container (300x300)
         val (rows, cols) = WidgetBitmaps.optimalHeatmapGrid(
@@ -105,6 +128,40 @@ class WidgetBitmapsTest {
             ),
             WidgetBitmaps.HOURLY_AXIS_LABELS,
         )
+    }
+
+    @Test
+    fun testHourlyAxisLabelsNeverOverlapOnNarrowOrTall3x2Size() {
+        val density = 2f
+        val innerLeft = 0f
+        val innerW = 160f * density
+        val padX = maxOf(1f * density, innerW * 0.008f)
+        val cellW = (innerW - padX * 2f) / 24f
+        val axisH = 16f * density
+        val minGap = maxOf(4f * density, innerW * 0.025f)
+
+        val layout = WidgetBitmaps.layoutHourlyAxisLabels(
+            innerLeft = innerLeft,
+            innerW = innerW,
+            padX = padX,
+            cellW = cellW,
+            count = 24,
+            axisH = axisH,
+            density = density,
+        ) { text, textSize ->
+            text.length * textSize * 0.62f
+        }
+
+        assertEquals(5, layout.labels.size)
+        assertEquals(innerLeft + padX, layout.labels.first().left, 0.01f)
+        assertEquals(innerLeft + innerW - padX, layout.labels.last().right, 0.01f)
+
+        for ((prev, curr) in layout.labels.zipWithNext()) {
+            assertTrue(
+                "Labels '${prev.text}' (${prev.right}) and '${curr.text}' (${curr.left}) must have >= $minGap px gap",
+                prev.right + minGap <= curr.left + 0.01f,
+            )
+        }
     }
 
     @Test

@@ -38,12 +38,9 @@ import com.godbeast.datamonitor.receiver.UsageHistoryScheduler
 import com.godbeast.datamonitor.receiver.WidgetUpdateScheduler
 import com.godbeast.datamonitor.utils.NotificationCleanup
 import com.godbeast.datamonitor.ui.dialogs.ChangelogDialog
-import android.net.Uri
 import android.widget.Toast
-import android.util.Log
-import com.godbeast.datamonitor.data.update.AppUpdateHelper
-import com.godbeast.datamonitor.data.update.UpdateResult
-import com.godbeast.datamonitor.ui.dialogs.update.UpdateDialog
+import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
+import com.godbeast.datamonitor.data.update.UpdateNotificationHelper
 import com.godbeast.datamonitor.ui.screens.MainScreen
 import com.godbeast.datamonitor.ui.screens.OnboardingScreen
 import com.godbeast.datamonitor.ui.theme.ByteMonitorTheme
@@ -54,6 +51,7 @@ import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.OnboardingViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
+import com.godbeast.datamonitor.ui.viewmodels.UpdateViewModel
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -67,7 +65,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 // Compose UI hosting, and notification-free widget refresh scheduling.
 class MainActivity : ComponentActivity() {
 
-    private lateinit var appUpdateHelper: AppUpdateHelper
+    private var pendingUpdateNavTarget by mutableStateOf<String?>(null)
     private var lastIsDarkTheme: Boolean? = null
     private var lastThemeMode: String? = null // "system", "light", "dark"
 
@@ -167,12 +165,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        pendingUpdateNavTarget = intent.getStringExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        pendingUpdateNavTarget = intent?.getStringExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET)
 
         // Remove any ongoing usage notification left over from older versions.
         NotificationCleanup.removeLegacyNotifications(this)
@@ -202,10 +202,8 @@ class MainActivity : ComponentActivity() {
 
         val container = (application as ByteMonitorApplication).container
         val repository = container.preferencesRepository
-        appUpdateHelper = AppUpdateHelper(this, repository)
 
         setContent {
-            val (gitHubUpdate, setGitHubUpdate) = remember { mutableStateOf<UpdateResult.GitHubUpdateAvailable?>(null) }
             // Load user theme preferences in a single snapshot before rendering the app theme.
             val themeSettingsState = produceState<com.godbeast.datamonitor.data.ThemeSettings?>(initialValue = null) {
                 value = repository.getInitialThemeSettings()
@@ -250,6 +248,11 @@ class MainActivity : ComponentActivity() {
                         AppUsageViewModel(repository, container.appContext)
                     },
                 )
+                val updateViewModel: UpdateViewModel = viewModel(
+                    factory = viewModelFactory {
+                        UpdateViewModel(container.appContext, repository)
+                    },
+                )
 
                 val themeMode by settingsViewModel.themeMode.collectAsState()
                 val systemInDark = isSystemInDarkTheme()
@@ -281,23 +284,37 @@ class MainActivity : ComponentActivity() {
                     val lastVersionCode by repository.lastVersionCode.collectAsState(-1)
 
                     val checkUpdatesAutomatically by repository.checkUpdatesAutomatically.collectAsState(true)
-                    val lastUpdateCheckTime by repository.lastUpdateCheckTime.collectAsState(0L)
+                    val updateNotificationsEnabled by repository.updateNotificationsEnabled.collectAsState(true)
+                    var homeTabRequestToken by remember { mutableStateOf(0) }
+
+                    LaunchedEffect(onboardingCompleted, checkUpdatesAutomatically, updateNotificationsEnabled) {
+                        if (onboardingCompleted == true) {
+                            UpdateCheckScheduler.schedule(
+                                applicationContext,
+                                checkUpdatesAutomatically && updateNotificationsEnabled,
+                            )
+                        }
+                    }
 
                     LaunchedEffect(onboardingCompleted) {
-                        if (onboardingCompleted == true) {
-                            val now = System.currentTimeMillis()
-                            val oneDay = 24 * 60 * 60 * 1000L
-                            if (checkUpdatesAutomatically && (now - lastUpdateCheckTime >= oneDay)) {
-                                repository.setLastUpdateCheckTime(now)
-                                appUpdateHelper.checkForUpdates { result ->
-                                    when (result) {
-                                        is UpdateResult.GitHubUpdateAvailable -> {
-                                            setGitHubUpdate(result)
-                                        }
-                                        else -> {}
-                                    }
+                        if (onboardingCompleted == true && checkUpdatesAutomatically) {
+                            updateViewModel.checkForUpdates(forceRefresh = false)
+                        }
+                    }
+
+                    LaunchedEffect(onboardingCompleted, pendingUpdateNavTarget) {
+                        val navTarget = pendingUpdateNavTarget
+                        if (onboardingCompleted == true && navTarget != null) {
+                            when (navTarget) {
+                                UpdateNotificationHelper.TARGET_HOME -> {
+                                    homeTabRequestToken++
+                                    updateViewModel.checkForUpdates(forceRefresh = false)
+                                }
+                                UpdateNotificationHelper.TARGET_UPDATE_SCREEN -> {
+                                    updateViewModel.openUpdateScreen()
                                 }
                             }
+                            pendingUpdateNavTarget = null
                         }
                     }
 
@@ -314,11 +331,12 @@ class MainActivity : ComponentActivity() {
                     if (onboardingCompleted != null) {
                         // Notification-free background work: widgets plus the independent
                         // history recorder. Start both as soon as onboarding completes.
-                        val widgetUpdateInterval by settingsViewModel.widgetUpdateInterval.collectAsState()
-
-                        LaunchedEffect(onboardingCompleted, widgetUpdateInterval) {
+                        LaunchedEffect(onboardingCompleted) {
                             if (onboardingCompleted == true) {
-                                WidgetUpdateScheduler.schedule(applicationContext, widgetUpdateInterval)
+                                WidgetUpdateScheduler.schedule(
+                                    applicationContext,
+                                    enabled = com.godbeast.datamonitor.receiver.hasAnyPlacedWidgets(applicationContext)
+                                )
                                 UsageHistoryScheduler.schedule(applicationContext)
                                 UsageHistoryScheduler.bootstrap(applicationContext)
                             }
@@ -346,50 +364,25 @@ class MainActivity : ComponentActivity() {
                                             homeViewModel = homeViewModel,
                                             appUsageViewModel = appUsageViewModel,
                                             settingsViewModel = settingsViewModel,
+                                            updateViewModel = updateViewModel,
+                                            homeTabRequestToken = homeTabRequestToken,
                                             onCheckForUpdates = {
                                                 Toast.makeText(this@MainActivity, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
-                                                appUpdateHelper.checkForUpdates(forceGitHubCheck = true) { result ->
-                                                    when (result) {
-                                                        is UpdateResult.GitHubUpdateAvailable -> {
-                                                            setGitHubUpdate(result)
-                                                        }
-                                                        is UpdateResult.NoUpdateAvailable -> {
-                                                            Toast.makeText(this@MainActivity, R.string.toast_app_up_to_date, Toast.LENGTH_SHORT).show()
-                                                        }
-                                                        is UpdateResult.Error -> {
-                                                            Toast.makeText(this@MainActivity, R.string.toast_update_check_failed, Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    }
-                                                }
+                                                updateViewModel.checkForUpdates(
+                                                    forceRefresh = true,
+                                                    openScreenOnResult = true,
+                                                    onUpToDate = {
+                                                        Toast.makeText(this@MainActivity, R.string.toast_app_up_to_date, Toast.LENGTH_SHORT).show()
+                                                    },
+                                                    onError = {
+                                                        Toast.makeText(this@MainActivity, R.string.toast_update_check_failed, Toast.LENGTH_SHORT).show()
+                                                    },
+                                                )
                                             }
                                         )
 
                                         if (showChangelog) {
                                             ChangelogDialog { setShowChangelog(false) }
-                                        }
-
-                                        if (gitHubUpdate != null) {
-                                            UpdateDialog(
-                                                tagName = gitHubUpdate.tag,
-                                                releaseNotes = gitHubUpdate.releaseNotes,
-                                                latestRelease = gitHubUpdate.latestRelease,
-                                                allReleases = gitHubUpdate.allReleases,
-                                                appUpdateHelper = appUpdateHelper,
-                                                onDismiss = { setGitHubUpdate(null) },
-                                                onIgnore = {
-                                                    lifecycleScope.launch {
-                                                        repository.setIgnoredUpdateVersion(gitHubUpdate.tag)
-                                                    }
-                                                    setGitHubUpdate(null)
-                                                },
-                                                onUpdate = {
-                                                    val updateIntent = Intent(Intent.ACTION_VIEW, Uri.parse(gitHubUpdate.downloadUrl))
-                                                    try {
-                                                        startActivity(updateIntent)
-                                                    } catch (_: Exception) {}
-                                                    setGitHubUpdate(null)
-                                                }
-                                            )
                                         }
 
                                     } else {
@@ -408,8 +401,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            val appContext = applicationContext
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                if (com.godbeast.datamonitor.receiver.hasAnyPlacedWidgets(appContext)) {
+                    com.godbeast.datamonitor.receiver.refreshAllWidgets(appContext, force = false)
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
-        appUpdateHelper.cleanup()
     }
 }

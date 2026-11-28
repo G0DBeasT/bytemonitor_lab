@@ -12,19 +12,23 @@ import kotlinx.coroutines.launch
  * Current-month daily usage heatmap widget.
  * Kept in `com.godbeast.datamonitor.receiver` to preserve pinned home-screen widgets on upgrade.
  */
-class MonthlyUsageWidget : BaseUsageWidgetProvider() {
+class MonthlyUsageWidget : BaseUsageWidgetProvider<Pair<LongArray, Int>>() {
     override val layoutResId: Int = R.layout.widget_monthly
     override val imageViewResId: Int = R.id.widget_heatmap
     override val logTag: String = "MonthlyUsageWidget"
+    override val usesXmlCardBackground: Boolean = true
+    override val contentInsetDp: Float = 8f
 
-    override suspend fun renderBitmap(
-        context: Context,
+    override suspend fun loadData(context: Context): Pair<LongArray, Int> = currentMonthDailyTotals(context)
+
+    override fun renderBitmap(
+        data: Pair<LongArray, Int>,
         widthPx: Int,
         heightPx: Int,
         density: Float,
         theme: WidgetThemeColors,
     ): Bitmap {
-        val (values, elapsedDay) = currentMonthDailyTotals(context)
+        val (values, elapsedDay) = data
         return WidgetBitmaps.monthHeatmap(
             values = values,
             daysInMonth = values.size,
@@ -33,6 +37,7 @@ class MonthlyUsageWidget : BaseUsageWidgetProvider() {
             heightPx = heightPx,
             density = density,
             theme = theme,
+            drawCard = false,
         )
     }
 

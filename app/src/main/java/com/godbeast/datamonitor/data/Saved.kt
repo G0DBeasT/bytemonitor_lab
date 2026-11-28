@@ -54,11 +54,13 @@ class UserPreferencesRepository(private val context: Context) {
 
 
         val WIDGET_USAGE_TYPE = stringPreferencesKey("widget_usage_type") // "DAILY", "MONTHLY"
-        val WIDGET_UPDATE_INTERVAL = intPreferencesKey("widget_update_interval")
         val WIDGET_BACKGROUND_OPACITY = intPreferencesKey("widget_background_opacity")
         val CHECK_UPDATES_AUTOMATICALLY = booleanPreferencesKey("check_updates_automatically")
         val LAST_UPDATE_CHECK_TIME = longPreferencesKey("last_update_check_time")
         val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
+        val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
+        val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
+        val INCLUDE_PRERELEASES = booleanPreferencesKey("include_prereleases")
         val THEME_TRANSITION_KIND = stringPreferencesKey("theme_transition_kind")
         val SCREEN_TRANSITION_KIND = stringPreferencesKey("screen_transition_kind")
     }
@@ -169,11 +171,6 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.WIDGET_USAGE_TYPE] ?: "DAILY"
         }.distinctUntilChanged()
 
-    val widgetUpdateInterval: Flow<Int> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.WIDGET_UPDATE_INTERVAL] ?: 30
-        }.distinctUntilChanged()
-
     val widgetBackgroundOpacity: Flow<Int> = preferencesFlow
         .map { preferences ->
             (preferences[PreferencesKeys.WIDGET_BACKGROUND_OPACITY] ?: 100).coerceIn(0, 100)
@@ -192,6 +189,21 @@ class UserPreferencesRepository(private val context: Context) {
     val ignoredUpdateVersion: Flow<String> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.IGNORED_UPDATE_VERSION] ?: ""
+        }.distinctUntilChanged()
+
+    val lastNotifiedUpdateTag: Flow<String> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.LAST_NOTIFIED_UPDATE_TAG] ?: ""
+        }.distinctUntilChanged()
+
+    val updateNotificationsEnabled: Flow<Boolean> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.UPDATE_NOTIFICATIONS_ENABLED] ?: true
+        }.distinctUntilChanged()
+
+    val includePreReleases: Flow<Boolean> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.INCLUDE_PRERELEASES] ?: false
         }.distinctUntilChanged()
 
     // --- Preferences Write Operations ---
@@ -303,14 +315,6 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setWidgetUpdateInterval(intervalMinutes: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.WIDGET_UPDATE_INTERVAL] = intervalMinutes
-        }
-        com.godbeast.datamonitor.receiver.WidgetUpdateScheduler.schedule(context, intervalMinutes, updateExisting = true)
-        refreshAllWidgets(context)
-    }
-
     suspend fun setWidgetBackgroundOpacity(opacityPercent: Int) {
         val clamped = opacityPercent.coerceIn(0, 100)
         context.dataStore.edit { preferences ->
@@ -334,6 +338,24 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setIgnoredUpdateVersion(version: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.IGNORED_UPDATE_VERSION] = version
+        }
+    }
+
+    suspend fun setLastNotifiedUpdateTag(tag: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LAST_NOTIFIED_UPDATE_TAG] = tag
+        }
+    }
+
+    suspend fun setUpdateNotificationsEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.UPDATE_NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setIncludePreReleases(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.INCLUDE_PRERELEASES] = enabled
         }
     }
 }

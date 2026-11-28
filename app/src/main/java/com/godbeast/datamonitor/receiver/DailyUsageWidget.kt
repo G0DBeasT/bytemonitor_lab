@@ -13,24 +13,29 @@ import kotlinx.coroutines.launch
  * 24-hour daily usage bar-chart widget.
  * Kept in `com.godbeast.datamonitor.receiver` to preserve pinned home-screen widgets on upgrade.
  */
-class DailyUsageWidget : BaseUsageWidgetProvider() {
+class DailyUsageWidget : BaseUsageWidgetProvider<LongArray>() {
     override val layoutResId: Int = R.layout.widget_daily
     override val imageViewResId: Int = R.id.widget_bars
     override val logTag: String = "DailyUsageWidget"
+    override val usesXmlCardBackground: Boolean = true
+    override val contentInsetDp: Float = 8f
 
-    override suspend fun renderBitmap(
-        context: Context,
+    override suspend fun loadData(context: Context): LongArray = todayHourlyTotals(context)
+
+    override fun renderBitmap(
+        data: LongArray,
         widthPx: Int,
         heightPx: Int,
         density: Float,
         theme: WidgetThemeColors,
     ): Bitmap = WidgetBitmaps.hourlyBars(
-        values = todayHourlyTotals(context),
+        values = data,
         currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
         widthPx = widthPx,
         heightPx = heightPx,
         density = density,
         theme = theme,
+        drawCard = false,
     )
 
     companion object {

@@ -40,6 +40,7 @@ import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
+import com.godbeast.datamonitor.ui.viewmodels.UpdateViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -64,6 +65,8 @@ fun MainScreen(
     homeViewModel: HomeViewModel,
     appUsageViewModel: AppUsageViewModel,
     settingsViewModel: SettingsViewModel,
+    updateViewModel: UpdateViewModel,
+    homeTabRequestToken: Int = 0,
     initialDestination: Destination = Destination.Home,
     onCheckForUpdates: () -> Unit = {},
 ) {
@@ -71,10 +74,20 @@ fun MainScreen(
     val pagerState = rememberPagerState(initialPage = initialPage) { 2 }
     val coroutineScope = rememberCoroutineScope()
 
+    val updateUiState by updateViewModel.uiState.collectAsState()
     var widgetsOpen by remember { mutableStateOf(initialDestination == Destination.Widgets) }
     var selectedAppForDetail by remember { mutableStateOf<AppUsageInfo?>(null) }
     val isDetailOpen = selectedAppForDetail != null
     var isGraphPanning by remember { mutableStateOf(false) }
+
+    LaunchedEffect(homeTabRequestToken) {
+        if (homeTabRequestToken > 0) {
+            widgetsOpen = false
+            selectedAppForDetail = null
+            updateViewModel.closeUpdateScreen()
+            pagerState.animateScrollToPage(0)
+        }
+    }
 
     val activeTabDestination = if (pagerState.currentPage == 0) {
         Destination.Home
@@ -82,7 +95,7 @@ fun MainScreen(
         Destination.Settings
     }
 
-    BackHandler(enabled = !widgetsOpen && !isDetailOpen && pagerState.currentPage != 0) {
+    BackHandler(enabled = !widgetsOpen && !isDetailOpen && !updateUiState.isUpdateScreenOpen && pagerState.currentPage != 0) {
         coroutineScope.launch {
             pagerState.animateScrollToPage(0)
         }
@@ -93,8 +106,8 @@ fun MainScreen(
     val context = LocalContext.current
     val repository = remember { UserPreferencesRepository(context.applicationContext) }
 
-    // Silently refresh Home whenever it becomes visible again (returning from Settings, AppDetail, or Widgets)
-    val isHomeVisible = pagerState.currentPage == 0 && !widgetsOpen && !isDetailOpen
+    // Silently refresh Home whenever it becomes visible again (returning from Settings, AppDetail, Widgets, or UpdateScreen)
+    val isHomeVisible = pagerState.currentPage == 0 && !widgetsOpen && !isDetailOpen && !updateUiState.isUpdateScreenOpen
     var wasHomeVisible by remember { mutableStateOf(isHomeVisible) }
     LaunchedEffect(isHomeVisible) {
         if (isHomeVisible && !wasHomeVisible) {
@@ -163,7 +176,7 @@ fun MainScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
-                        userScrollEnabled = !widgetsOpen && !isDetailOpen && !isGraphPanning
+                        userScrollEnabled = !widgetsOpen && !isDetailOpen && !updateUiState.isUpdateScreenOpen && !isGraphPanning
                     ) { page ->
                         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                         val absOffset = kotlin.math.abs(pageOffset).coerceIn(0f, 1f)
@@ -189,6 +202,9 @@ fun MainScreen(
                                     },
                                     onGraphPanStateChanged = { isGraphPanning = it },
                                     isHomeVisible = isHomeVisible,
+                                    showUpdateBanner = updateUiState.showHomeBanner,
+                                    latestUpdateVersion = updateUiState.latestRelease?.versionClean,
+                                    onOpenUpdateScreen = { updateViewModel.openUpdateScreen() },
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 1 -> SettingsScreen(
@@ -262,6 +278,19 @@ fun MainScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             }
+        }
+
+        // Fullscreen Morphe-style Update & Changelog Page Overlay
+        AnimatedVisibility(
+            visible = updateUiState.isUpdateScreenOpen,
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(350, easing = EaseOutCubic)) + fadeIn(tween(250)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300, easing = EaseOutCubic)) + fadeOut(tween(200))
+        ) {
+            UpdateScreen(
+                viewModel = updateViewModel,
+                onClose = { updateViewModel.closeUpdateScreen() },
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }

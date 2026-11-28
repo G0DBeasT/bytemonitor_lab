@@ -2,14 +2,17 @@
 // English-only, no legal pages. Monitoring is permanent and notification-free.
 package com.godbeast.datamonitor.ui.screens
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -61,6 +64,14 @@ fun SettingsScreen(
     val lightThemePalette by viewModel.lightThemePalette.collectAsState()
     val darkThemePalette by viewModel.darkThemePalette.collectAsState()
     val checkUpdatesAutomatically by viewModel.checkUpdatesAutomatically.collectAsState()
+    val updateNotificationsEnabled by viewModel.updateNotificationsEnabled.collectAsState()
+    val includePreReleases by viewModel.includePreReleases.collectAsState()
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.setUpdateNotificationsEnabled(context, granted)
+    }
 
     val isSystemInDark = isSystemInDarkTheme()
     val isDark = when (themeMode) {
@@ -376,13 +387,59 @@ fun SettingsScreen(
                     icon = Icons.Rounded.Sync,
                     title = stringResource(R.string.settings_auto_check_updates),
                     subtitle = stringResource(R.string.settings_auto_check_updates_desc),
-                    onClick = { viewModel.setCheckUpdatesAutomatically(!checkUpdatesAutomatically) },
+                    onClick = { viewModel.setCheckUpdatesAutomatically(context, !checkUpdatesAutomatically) },
                     trailingContent = {
                         Switch(
                             checked = checkUpdatesAutomatically,
-                            onCheckedChange = { viewModel.setCheckUpdatesAutomatically(it) },
+                            onCheckedChange = { viewModel.setCheckUpdatesAutomatically(context, it) },
                             colors = switchColors,
                             thumbContent = { thumbContent(checkUpdatesAutomatically) }
+                        )
+                    },
+                    position = position
+                )
+            }
+
+            item { position ->
+                val onToggleUpdateNotifs: (Boolean) -> Unit = { desired ->
+                    if (desired && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        viewModel.setUpdateNotificationsEnabled(context, desired)
+                    }
+                }
+                SettingsItem(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = stringResource(R.string.settings_update_notifications),
+                    subtitle = stringResource(R.string.settings_update_notifications_desc),
+                    onClick = { onToggleUpdateNotifs(!updateNotificationsEnabled) },
+                    trailingContent = {
+                        Switch(
+                            checked = updateNotificationsEnabled,
+                            onCheckedChange = onToggleUpdateNotifs,
+                            colors = switchColors,
+                            thumbContent = { thumbContent(updateNotificationsEnabled) }
+                        )
+                    },
+                    position = position
+                )
+            }
+
+            item { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.Science,
+                    title = stringResource(R.string.settings_include_prereleases),
+                    subtitle = stringResource(R.string.settings_include_prereleases_desc),
+                    onClick = { viewModel.setIncludePreReleases(!includePreReleases) },
+                    trailingContent = {
+                        Switch(
+                            checked = includePreReleases,
+                            onCheckedChange = { viewModel.setIncludePreReleases(it) },
+                            colors = switchColors,
+                            thumbContent = { thumbContent(includePreReleases) }
                         )
                     },
                     position = position

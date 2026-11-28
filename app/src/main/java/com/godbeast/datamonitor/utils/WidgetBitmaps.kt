@@ -49,11 +49,13 @@ object WidgetBitmaps {
     }
 
     fun optimalHeatmapGrid(daysInMonth: Int, widthPx: Float, heightPx: Float, gapPx: Float): Pair<Int, Int> {
+        val aspect = if (heightPx > 0f) widthPx / heightPx else 2.3f
+        val minRows = if (aspect > 5.5f) 2 else 3
         var bestRows = 4
         var bestCols = ceil(daysInMonth / 4.0).toInt()
         var bestCell = -1f
 
-        for (candidateRows in 2..7) {
+        for (candidateRows in minRows..7) {
             val candidateCols = ceil(daysInMonth.toDouble() / candidateRows.toDouble()).toInt()
             val cellW = (widthPx - gapPx * (candidateCols - 1)) / candidateCols
             val cellH = (heightPx - gapPx * (candidateRows - 1)) / candidateRows
@@ -88,6 +90,67 @@ object WidgetBitmaps {
         canvas.drawRoundRect(inset, inset, w - inset, h - inset, cornerRadius, cornerRadius, borderPaint)
     }
 
+    internal data class PlacedAxisLabel(
+        val text: String,
+        val left: Float,
+        val right: Float,
+    )
+
+    internal data class HourlyLabelLayout(
+        val textSize: Float,
+        val labels: List<PlacedAxisLabel>,
+    )
+
+    internal fun layoutHourlyAxisLabels(
+        innerLeft: Float,
+        innerW: Float,
+        padX: Float,
+        cellW: Float,
+        count: Int,
+        axisH: Float,
+        density: Float,
+        measureText: (text: String, textSize: Float) -> Float,
+    ): HourlyLabelLayout {
+        val sortedLabels = HOURLY_AXIS_LABELS.entries
+            .filter { it.key < count }
+            .sortedBy { it.key }
+
+        val minDrawX = innerLeft + padX
+        val maxRightX = innerLeft + innerW - padX
+        val minLabelGap = max(4f * density, innerW * 0.025f)
+
+        var textSize = (axisH * 0.64f).coerceIn(7f * density, 10.5f * density)
+        val minTextSize = 5.5f * density
+
+        fun computeLabelPositions(size: Float): List<PlacedAxisLabel> =
+            sortedLabels.mapIndexed { idx, (hour, text) ->
+                val textW = measureText(text, size)
+                val x = when (idx) {
+                    0 -> minDrawX
+                    sortedLabels.lastIndex -> (maxRightX - textW).coerceAtLeast(minDrawX)
+                    else -> {
+                        val cx = innerLeft + padX + hour * cellW + cellW / 2f
+                        (cx - textW / 2f).coerceIn(minDrawX, (maxRightX - textW).coerceAtLeast(minDrawX))
+                    }
+                }
+                PlacedAxisLabel(text = text, left = x, right = x + textW)
+            }
+
+        var placed = computeLabelPositions(textSize)
+        var attempts = 0
+        while (attempts < 10 && textSize > minTextSize) {
+            val hasOverlap = placed.zipWithNext().any { (prev, curr) ->
+                prev.right + minLabelGap > curr.left
+            }
+            if (!hasOverlap) break
+            textSize = (textSize * 0.90f).coerceAtLeast(minTextSize)
+            placed = computeLabelPositions(textSize)
+            attempts++
+        }
+
+        return HourlyLabelLayout(textSize = textSize, labels = placed)
+    }
+
     fun hourlyBars(
         values: LongArray,
         currentHour: Int,
@@ -95,6 +158,7 @@ object WidgetBitmaps {
         heightPx: Int,
         density: Float,
         theme: WidgetThemeColors,
+        drawCard: Boolean = true,
     ): Bitmap {
         val width = max(1, widthPx)
         val height = max(1, heightPx)
@@ -103,26 +167,29 @@ object WidgetBitmaps {
         val w = width.toFloat()
         val h = height.toFloat()
 
-        drawThemedCard(canvas, w, h, density, theme)
+        if (drawCard) {
+            drawThemedCard(canvas, w, h, density, theme)
+        }
 
-        val outerPad = 8f * density
+        val outerPad = if (drawCard) 8f * density else 0f
         val innerLeft = outerPad
         val innerTop = outerPad
         val innerW = (w - outerPad * 2f).coerceAtLeast(1f)
         val innerH = (h - outerPad * 2f).coerceAtLeast(1f)
 
-        val axisH = max(11f, min(22f, innerH * 0.20f))
+        val axisH = (innerH * 0.18f).coerceIn(11f * density, 16f * density)
         val baseY = innerTop + (innerH - axisH).coerceAtLeast(10f)
-        val plotTop = innerTop + 2f
+        val plotTop = innerTop + 1f * density
         val plotH = (baseY - plotTop).coerceAtLeast(8f)
 
         val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
         val count = values.size.coerceAtLeast(1)
 
-        val padX = max(4f, innerW * 0.025f)
-        val availableW = innerW - padX * 2f
+        // Minimal side inset so bars fill the card cleanly without wasted side gaps
+        val padX = max(1f * density, innerW * 0.008f)
+        val availableW = (innerW - padX * 2f).coerceAtLeast(1f)
         val cellW = availableW / count
-        val barW = (cellW * 0.60f).coerceAtLeast(2f)
+        val barW = (cellW * 0.62f).coerceAtLeast(2f)
         val radius = barW / 2f
         val minBarH = (radius * 1.5f).coerceAtLeast(3f)
 
@@ -152,25 +219,29 @@ object WidgetBitmaps {
             canvas.drawRoundRect(left, top, left + barW, baseY, radius, radius, barPaint)
         }
 
-        // Sparse 24-hour labels matching the in-app Today graph: 00:00, 06:00, 12:00, 18:00, 23:00
+        // Sparse 24-hour labels with guaranteed zero-overlap auto-sizing
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.labelText
-            textSize = (axisH * 0.70f).coerceIn(9f, 15f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
-        val labelY = innerTop + innerH - (axisH * 0.18f)
-        val edgePadding = 2f * density
-        val minDrawX = innerLeft + edgePadding
-        val maxRightX = innerLeft + innerW - edgePadding
-        for ((hour, text) in HOURLY_AXIS_LABELS) {
-            if (hour < count) {
-                val textW = labelPaint.measureText(text)
-                val cx = innerLeft + padX + hour * cellW + cellW / 2f
-                val rawX = cx - textW / 2f
-                val drawX = rawX.coerceIn(minDrawX, (maxRightX - textW).coerceAtLeast(minDrawX))
-                canvas.drawText(text, drawX, labelY, labelPaint)
-            }
+        val layout = layoutHourlyAxisLabels(
+            innerLeft = innerLeft,
+            innerW = innerW,
+            padX = padX,
+            cellW = cellW,
+            count = count,
+            axisH = axisH,
+            density = density,
+        ) { text, size ->
+            labelPaint.textSize = size
+            labelPaint.measureText(text)
+        }
+        labelPaint.textSize = layout.textSize
+
+        val labelY = innerTop + innerH - (axisH * 0.16f)
+        for (label in layout.labels) {
+            canvas.drawText(label.text, label.left, labelY, labelPaint)
         }
         return bitmap
     }
@@ -183,6 +254,7 @@ object WidgetBitmaps {
         heightPx: Int,
         density: Float,
         theme: WidgetThemeColors,
+        drawCard: Boolean = true,
     ): Bitmap {
         val width = max(1, widthPx)
         val height = max(1, heightPx)
@@ -191,13 +263,15 @@ object WidgetBitmaps {
         val w = width.toFloat()
         val h = height.toFloat()
 
-        drawThemedCard(canvas, w, h, density, theme)
+        if (drawCard) {
+            drawThemedCard(canvas, w, h, density, theme)
+        }
 
-        val outerPad = 8f * density
+        val outerPad = if (drawCard) 8f * density else 0f
         val innerW = (w - outerPad * 2f).coerceAtLeast(1f)
         val innerH = (h - outerPad * 2f).coerceAtLeast(1f)
 
-        val gap = max(2.5f, min(innerW, innerH) * 0.045f)
+        val gap = max(2.5f * density, min(innerW, innerH) * 0.045f)
         val (rows, cols) = optimalHeatmapGrid(daysInMonth, innerW, innerH, gap)
         val cell = min(
             (innerW - gap * (cols - 1)) / cols,
