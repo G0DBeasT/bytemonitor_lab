@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.data.network.NetworkStatsDataSource
+import com.godbeast.datamonitor.data.speedtest.SpeedTestHistoryStore
 
 /**
  * Lightweight application-scoped dependency container.
@@ -24,6 +25,10 @@ class AppContainer(context: Context) {
 
     val networkStatsDataSource: NetworkStatsDataSource by lazy {
         NetworkStatsDataSource(appContext)
+    }
+
+    val speedTestHistoryStore: SpeedTestHistoryStore by lazy {
+        SpeedTestHistoryStore(appContext)
     }
 }
 

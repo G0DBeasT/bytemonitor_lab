@@ -96,8 +96,7 @@ object WidgetThemeResolver {
     suspend fun resolve(context: Context): WidgetThemeColors {
         val repo = UserPreferencesRepository(context)
         val themeMode = repo.themeMode.first()
-        val lightPaletteKey = repo.lightThemePalette.first()
-        val darkPaletteKey = repo.darkThemePalette.first()
+        val appThemeKey = repo.appTheme.first()
         val useAmoled = repo.useAmoled.first()
         val opacityPercent = repo.widgetBackgroundOpacity.first().coerceIn(0, 100)
 
@@ -110,47 +109,24 @@ object WidgetThemeResolver {
             else -> systemInDark
         }
 
-        val isSystem = themeMode.equals(ThemeMode.SYSTEM, ignoreCase = true)
-        val lightPalette = if (isSystem) {
-            LightThemePalette.DEFAULT
+        val activeTheme = AppTheme.fromKey(appThemeKey)
+        val useDynamic = activeTheme == AppTheme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+        val colorScheme: ColorScheme = if (useDynamic) {
+            val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (isDark && useAmoled) dynamicBase.toAmoled() else dynamicBase
         } else {
-            LightThemePalette.fromKey(lightPaletteKey)
-        }
-        val darkPalette = if (isSystem) {
-            DarkThemePalette.DEFAULT
-        } else {
-            DarkThemePalette.fromKey(darkPaletteKey)
-        }
-        val curatedScheme = if (isDark) darkPalette.toColorScheme() else lightPalette.toColorScheme()
-        val isCustomCurated = curatedScheme != null
-
-        var colorScheme: ColorScheme = when {
-            curatedScheme != null -> curatedScheme
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-            isDark -> DarkColorScheme
-            else -> LightColorScheme
+            activeTheme.toColorScheme(isDark = isDark, isAmoled = isDark && useAmoled)
         }
 
-        if (isDark && useAmoled) {
-            colorScheme = colorScheme.toAmoled()
-        }
-
-        val extendedColors = if (isDark) {
-            darkPalette.toExtendedColors()
-        } else {
-            lightPalette.toExtendedColors()
-        }
-
-        val usePrimaryAccent = !isCustomCurated
+        val extendedColors = activeTheme.toExtendedColors(isDark = isDark, isAmoled = isDark && useAmoled)
 
         return fromScheme(
             colorScheme = colorScheme,
             extendedColors = extendedColors,
             isDark = isDark,
             isAmoled = isDark && useAmoled,
-            usePrimaryAccent = usePrimaryAccent,
+            usePrimaryAccent = useDynamic,
             backgroundOpacity = opacityPercent / 100f,
         )
     }

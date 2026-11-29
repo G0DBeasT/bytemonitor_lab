@@ -4,6 +4,7 @@ package com.godbeast.datamonitor.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,15 +49,15 @@ private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (
     else -> null
 }
 
-val PrimaryLight = Color(0xFF0056D2)
+val PrimaryLight = Color(0xFF0061A4)
 val OnPrimaryLight = Color(0xFFFFFFFF)
-val PrimaryContainerLight = Color(0xFFD8E2FF)
-val OnPrimaryContainerLight = Color(0xFF001A41)
+val PrimaryContainerLight = Color(0xFFD1E4FF)
+val OnPrimaryContainerLight = Color(0xFF001D36)
 
-val SecondaryLight = Color(0xFF535E78)
+val SecondaryLight = Color(0xFF535F70)
 val OnSecondaryLight = Color(0xFFFFFFFF)
-val SecondaryContainerLight = Color(0xFFD8E2FF)
-val OnSecondaryContainerLight = Color(0xFF0F1B32)
+val SecondaryContainerLight = Color(0xFFD7E3F7)
+val OnSecondaryContainerLight = Color(0xFF101C2B)
 
 val TertiaryLight = Color(0xFF006495)
 val OnTertiaryLight = Color(0xFFFFFFFF)
@@ -67,23 +69,23 @@ val OnErrorLight = Color(0xFFFFFFFF)
 val ErrorContainerLight = Color(0xFFFFDAD6)
 val OnErrorContainerLight = Color(0xFF410002)
 
-val BackgroundLight = Color(0xFFFDFBFF)
-val OnBackgroundLight = Color(0xFF1A1B1E)
-val SurfaceLight = Color(0xFFFDFBFF)
-val OnSurfaceLight = Color(0xFF1A1B1E)
-val SurfaceVariantLight = Color(0xFFE1E2EC)
-val OnSurfaceVariantLight = Color(0xFF44474F)
-val OutlineLight = Color(0xFF74777F)
+val BackgroundLight = Color(0xFFF8FAFD)
+val OnBackgroundLight = Color(0xFF181C20)
+val SurfaceLight = Color(0xFFF8FAFD)
+val OnSurfaceLight = Color(0xFF181C20)
+val SurfaceVariantLight = Color(0xFFDFE3EB)
+val OnSurfaceVariantLight = Color(0xFF42474E)
+val OutlineLight = Color(0xFF73777F)
 
-val PrimaryDark = Color(0xFFAFC6FF)
-val OnPrimaryDark = Color(0xFF002D6D)
-val PrimaryContainerDark = Color(0xFF00419E)
-val OnPrimaryContainerDark = Color(0xFFD8E2FF)
+val PrimaryDark = Color(0xFF9BCEFF)
+val OnPrimaryDark = Color(0xFF003258)
+val PrimaryContainerDark = Color(0xFF00497D)
+val OnPrimaryContainerDark = Color(0xFFD1E4FF)
 
-val SecondaryDark = Color(0xFFBBC7E4)
-val OnSecondaryDark = Color(0xFF253048)
-val SecondaryContainerDark = Color(0xFF3B475F)
-val OnSecondaryContainerDark = Color(0xFFD8E2FF)
+val SecondaryDark = Color(0xFFB8C8DA)
+val OnSecondaryDark = Color(0xFF22323F)
+val SecondaryContainerDark = Color(0xFF394857)
+val OnSecondaryContainerDark = Color(0xFFD4E4F6)
 
 val TertiaryDark = Color(0xFF8FCDFF)
 val OnTertiaryDark = Color(0xFF00344E)
@@ -95,13 +97,13 @@ val OnErrorDark = Color(0xFF690005)
 val ErrorContainerDark = Color(0xFF93000A)
 val OnErrorContainerDark = Color(0xFFFFDAD6)
 
-val BackgroundDark = Color(0xFF1A1B1E)
-val OnBackgroundDark = Color(0xFFE3E2E6)
-val SurfaceDark = Color(0xFF1A1B1E)
-val OnSurfaceDark = Color(0xFFE3E2E6)
-val SurfaceVariantDark = Color(0xFF44474F)
-val OnSurfaceVariantDark = Color(0xFFC4C6D0)
-val OutlineDark = Color(0xFF8E9099)
+val BackgroundDark = Color(0xFF0F141A)
+val OnBackgroundDark = Color(0xFFE0E3E8)
+val SurfaceDark = Color(0xFF0F141A)
+val OnSurfaceDark = Color(0xFFE0E3E8)
+val SurfaceVariantDark = Color(0xFF41474F)
+val OnSurfaceVariantDark = Color(0xFFC1C7CF)
+val OutlineDark = Color(0xFF8B9199)
 
 val AppTypography = Typography(
     displayLarge = TextStyle(
@@ -237,14 +239,14 @@ internal val DarkColorScheme = darkColorScheme(
     surfaceVariant = SurfaceVariantDark,
     onSurfaceVariant = OnSurfaceVariantDark,
     outline = OutlineDark,
-    outlineVariant = Color(0xFF3A3C42),
-    surfaceContainerLowest = Color(0xFF0C0D0F),
-    surfaceContainerLow = Color(0xFF1A1B1E),
-    surfaceContainer = Color(0xFF1E1F22),
-    surfaceContainerHigh = Color(0xFF252629),
-    surfaceContainerHighest = Color(0xFF2F3033),
-    surfaceDim = Color(0xFF111114),
-    surfaceBright = Color(0xFF38393C),
+    outlineVariant = Color(0xFF3B434C),
+    surfaceContainerLowest = Color(0xFF0A0E14),
+    surfaceContainerLow = Color(0xFF171C22),
+    surfaceContainer = Color(0xFF1B2026),
+    surfaceContainerHigh = Color(0xFF252B31),
+    surfaceContainerHighest = Color(0xFF30363D),
+    surfaceDim = Color(0xFF0F141A),
+    surfaceBright = Color(0xFF353B42),
 )
 
 internal val LightColorScheme = lightColorScheme(
@@ -271,68 +273,44 @@ internal val LightColorScheme = lightColorScheme(
     surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = OnSurfaceVariantLight,
     outline = OutlineLight,
-    outlineVariant = Color(0xFFC4C6D0),
+    outlineVariant = Color(0xFFC2C7CF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF7F6FA),
-    surfaceContainer = Color(0xFFF3F3F7),
-    surfaceContainerHigh = Color(0xFFEDEDF2),
-    surfaceContainerHighest = Color(0xFFE7E7EC),
-    surfaceDim = Color(0xFFD9D9DD),
-    surfaceBright = Color(0xFFFDFBFF)
+    surfaceContainerLow = Color(0xFFF2F4F8),
+    surfaceContainer = Color(0xFFECEEF3),
+    surfaceContainerHigh = Color(0xFFE6E9EE),
+    surfaceContainerHighest = Color(0xFFE0E3E8),
+    surfaceDim = Color(0xFFD8DBE0),
+    surfaceBright = Color(0xFFF8FAFD),
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ByteMonitorTheme(
     themeMode: String = ThemeMode.SYSTEM,
-    lightPaletteKey: String = LightThemePalette.DEFAULT.key,
-    darkPaletteKey: String = DarkThemePalette.DEFAULT.key,
+    appThemeKey: String = AppTheme.DEFAULT.key,
     useAmoled: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val systemInDark = isSystemInDarkTheme()
 
-    val isDark = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
+    val isDark = when {
+        themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> true
+        themeMode.equals(ThemeMode.LIGHT, ignoreCase = true) -> false
         else -> systemInDark
     }
 
-    val isSystem = themeMode.equals(ThemeMode.SYSTEM, ignoreCase = true)
+    val activeTheme = AppTheme.fromKey(appThemeKey)
+    val useDynamic = activeTheme == AppTheme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val effectiveLightPalette = if (isSystem) {
-        LightThemePalette.DEFAULT
+    val colorScheme = if (useDynamic) {
+        val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        if (isDark && useAmoled) dynamicBase.toAmoled() else dynamicBase
     } else {
-        LightThemePalette.fromKey(lightPaletteKey)
+        activeTheme.toColorScheme(isDark = isDark, isAmoled = isDark && useAmoled)
     }
 
-    val effectiveDarkPalette = if (isSystem) {
-        DarkThemePalette.DEFAULT
-    } else {
-        DarkThemePalette.fromKey(darkPaletteKey)
-    }
-
-    val curatedScheme = if (isDark) effectiveDarkPalette.toColorScheme() else effectiveLightPalette.toColorScheme()
-
-    var colorScheme = when {
-        curatedScheme != null -> curatedScheme
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        isDark -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
-    if (isDark && useAmoled) {
-        colorScheme = colorScheme.toAmoled()
-    }
-
-    val extendedColors = if (isDark) {
-        effectiveDarkPalette.toExtendedColors()
-    } else {
-        effectiveLightPalette.toExtendedColors()
-    }
+    val extendedColors = activeTheme.toExtendedColors(isDark = isDark, isAmoled = isDark && useAmoled)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -449,5 +427,29 @@ fun Modifier.shimmer(
     )
     .onGloballyPositioned {
         size = it.size
+    }
+}
+
+@Preview(name = "Light Mode", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true)
+@Preview(name = "Dark Mode", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+annotation class ThemePreviews
+
+@ThemePreviews
+@Composable
+private fun ByteMonitorThemePreview() {
+    ByteMonitorTheme(themeMode = ThemeMode.SYSTEM) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "ByteMonitor", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        text = "Primary Container",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
     }
 }

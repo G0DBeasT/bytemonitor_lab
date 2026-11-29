@@ -1,6 +1,14 @@
 // Shared composable items for rendering Morphe-style segmented preference cards and section headers.
 package com.godbeast.datamonitor.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -9,14 +17,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
@@ -29,32 +38,35 @@ enum class SettingsItemPosition {
     BOTTOM
 }
 
-private fun shapeForPosition(position: SettingsItemPosition): Shape {
+private fun targetCornersForPosition(position: SettingsItemPosition): Pair<Dp, Dp> {
     val outer = 16.dp
     val inner = 4.dp
     return when (position) {
-        SettingsItemPosition.SINGLE -> RoundedCornerShape(outer)
-        SettingsItemPosition.TOP -> RoundedCornerShape(
-            topStart = outer,
-            topEnd = outer,
-            bottomStart = inner,
-            bottomEnd = inner
-        )
-        SettingsItemPosition.MIDDLE -> RoundedCornerShape(inner)
-        SettingsItemPosition.BOTTOM -> RoundedCornerShape(
-            topStart = inner,
-            topEnd = inner,
-            bottomStart = outer,
-            bottomEnd = outer
-        )
+        SettingsItemPosition.SINGLE -> outer to outer
+        SettingsItemPosition.TOP -> outer to inner
+        SettingsItemPosition.MIDDLE -> inner to inner
+        SettingsItemPosition.BOTTOM -> inner to outer
     }
 }
 
+internal data class SettingsGroupEntry(
+    val visible: Boolean = true,
+    val animated: Boolean = false,
+    val content: @Composable (SettingsItemPosition) -> Unit,
+)
+
 class SettingsGroupScope {
-    internal val items = mutableListOf<@Composable (SettingsItemPosition) -> Unit>()
+    internal val items = mutableListOf<SettingsGroupEntry>()
 
     fun item(content: @Composable (SettingsItemPosition) -> Unit) {
-        items += content
+        items += SettingsGroupEntry(visible = true, animated = false, content = content)
+    }
+
+    fun animatedItem(
+        visible: Boolean,
+        content: @Composable (SettingsItemPosition) -> Unit,
+    ) {
+        items += SettingsGroupEntry(visible = visible, animated = true, content = content)
     }
 }
 
@@ -67,7 +79,8 @@ fun SettingsGroup(
     content: SettingsGroupScope.() -> Unit
 ) {
     val scope = SettingsGroupScope().apply(content)
-    val itemCount = scope.items.size
+    val visibleIndices = scope.items.indices.filter { scope.items[it].visible }
+    val visibleCount = visibleIndices.size
 
     Column(
         modifier = Modifier
@@ -106,16 +119,43 @@ fun SettingsGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                scope.items.forEachIndexed { index, itemComposable ->
+                scope.items.forEachIndexed { index, entry ->
+                    val visibleRank = visibleIndices.indexOf(index)
                     val position = when {
-                        itemCount == 1 -> SettingsItemPosition.SINGLE
-                        index == 0 -> SettingsItemPosition.TOP
-                        index == itemCount - 1 -> SettingsItemPosition.BOTTOM
+                        visibleRank < 0 -> SettingsItemPosition.BOTTOM
+                        visibleCount == 1 -> SettingsItemPosition.SINGLE
+                        visibleRank == 0 -> SettingsItemPosition.TOP
+                        visibleRank == visibleCount - 1 -> SettingsItemPosition.BOTTOM
                         else -> SettingsItemPosition.MIDDLE
                     }
-                    itemComposable(position)
+                    val needsTopSpacing = visibleRank > 0 || (!entry.visible && visibleCount > 0)
+
+                    if (entry.animated) {
+                        AnimatedVisibility(
+                            visible = entry.visible,
+                            enter = expandVertically(
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                                expandFrom = Alignment.Top,
+                            ) + fadeIn(animationSpec = tween(durationMillis = 220)),
+                            exit = shrinkVertically(
+                                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                                shrinkTowards = Alignment.Top,
+                            ) + fadeOut(animationSpec = tween(durationMillis = 180)),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (needsTopSpacing) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                }
+                                entry.content(position)
+                            }
+                        }
+                    } else if (entry.visible) {
+                        if (visibleRank > 0) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                        }
+                        entry.content(position)
+                    }
                 }
             }
         }
@@ -133,7 +173,23 @@ fun SettingsItem(
     trailingContent: @Composable (() -> Unit)? = null,
     position: SettingsItemPosition = SettingsItemPosition.SINGLE,
 ) {
-    val itemShape = shapeForPosition(position)
+    val (targetTopCorner, targetBottomCorner) = targetCornersForPosition(position)
+    val topCorner by animateDpAsState(
+        targetValue = targetTopCorner,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "settingsTopCorner",
+    )
+    val bottomCorner by animateDpAsState(
+        targetValue = targetBottomCorner,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "settingsBottomCorner",
+    )
+    val itemShape: Shape = RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomStart = bottomCorner,
+        bottomEnd = bottomCorner,
+    )
     val colorScheme = MaterialTheme.colorScheme
     // Ensure distinct elevation in Dark, Material You, Light, and AMOLED (where background == Black)
     val isAmoledSurface = colorScheme.background == Color.Black
@@ -149,7 +205,6 @@ fun SettingsItem(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(itemShape)
             .then(
                 if (onClick != null) {
                     Modifier.bounceClick(scaleDown = 0.985f) { onClick() }

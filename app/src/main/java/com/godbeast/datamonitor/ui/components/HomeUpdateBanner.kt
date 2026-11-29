@@ -31,6 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.ui.theme.ByteMonitorTheme
+import com.godbeast.datamonitor.ui.theme.ThemeMode
+import com.godbeast.datamonitor.ui.theme.ThemePreviews
 import com.godbeast.datamonitor.ui.theme.bounceClick
 
 @Composable
@@ -111,5 +114,17 @@ fun HomeUpdateBanner(
                 )
             }
         }
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun HomeUpdateBannerPreview() {
+    ByteMonitorTheme(themeMode = ThemeMode.SYSTEM) {
+        HomeUpdateBanner(
+            visible = true,
+            latestVersion = "2.5.0",
+            onClick = {},
+        )
     }
 }

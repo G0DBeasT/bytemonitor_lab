@@ -84,8 +84,8 @@ fun OnboardingScreen(
                     enabled = isEnabled,
                     interactionSource = interactionSource,
                     colors = ButtonDefaults.buttonColors(
-                        disabledContainerColor = Color(0xFF2A2C33),
-                        disabledContentColor = Color(0xFF6B7080)
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

@@ -17,8 +17,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -40,6 +42,7 @@ import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
+import com.godbeast.datamonitor.ui.viewmodels.SpeedTestViewModel
 import com.godbeast.datamonitor.ui.viewmodels.UpdateViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -48,6 +51,9 @@ import kotlinx.serialization.Serializable
 sealed interface Destination {
     @Serializable
     data object Home : Destination
+
+    @Serializable
+    data object SpeedTest : Destination
 
     @Serializable
     data object Usage : Destination
@@ -63,6 +69,7 @@ sealed interface Destination {
 @Composable
 fun MainScreen(
     homeViewModel: HomeViewModel,
+    speedTestViewModel: SpeedTestViewModel,
     appUsageViewModel: AppUsageViewModel,
     settingsViewModel: SettingsViewModel,
     updateViewModel: UpdateViewModel,
@@ -70,8 +77,12 @@ fun MainScreen(
     initialDestination: Destination = Destination.Home,
     onCheckForUpdates: () -> Unit = {},
 ) {
-    val initialPage = if (initialDestination == Destination.Settings) 1 else 0
-    val pagerState = rememberPagerState(initialPage = initialPage) { 2 }
+    val initialPage = when (initialDestination) {
+        Destination.SpeedTest -> 1
+        Destination.Settings -> 2
+        else -> 0
+    }
+    val pagerState = rememberPagerState(initialPage = initialPage) { 3 }
     val coroutineScope = rememberCoroutineScope()
 
     val updateUiState by updateViewModel.uiState.collectAsState()
@@ -89,10 +100,10 @@ fun MainScreen(
         }
     }
 
-    val activeTabDestination = if (pagerState.currentPage == 0) {
-        Destination.Home
-    } else {
-        Destination.Settings
+    val activeTabDestination = when (pagerState.currentPage) {
+        0 -> Destination.Home
+        1 -> Destination.SpeedTest
+        else -> Destination.Settings
     }
 
     BackHandler(enabled = !widgetsOpen && !isDetailOpen && !updateUiState.isUpdateScreenOpen && pagerState.currentPage != 0) {
@@ -143,6 +154,23 @@ fun MainScreen(
                             }
                         }
                     )
+                    var railSpeedCenter by remember { mutableStateOf(Offset.Zero) }
+                    NavigationRailItem(
+                        modifier = Modifier.onGloballyPositioned { railSpeedCenter = it.boundsInRoot().center },
+                        icon = {
+                            Icon(
+                                imageVector = if (activeTabDestination == Destination.SpeedTest) Icons.Filled.Speed else Icons.Outlined.Speed,
+                                contentDescription = stringResource(R.string.nav_speed_test)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.nav_speed_test), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        selected = activeTabDestination == Destination.SpeedTest,
+                        onClick = {
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(1)
+                            }
+                        }
+                    )
                     var railSettingsCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationRailItem(
                         modifier = Modifier.onGloballyPositioned { railSettingsCenter = it.boundsInRoot().center },
@@ -156,7 +184,7 @@ fun MainScreen(
                         selected = activeTabDestination == Destination.Settings,
                         onClick = {
                             coroutineScope.launch {
-                                pagerState.animateScrollToPage(1)
+                                pagerState.animateScrollToPage(2)
                             }
                         }
                     )
@@ -170,7 +198,7 @@ fun MainScreen(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                    // Swipeable Page Container between Home and Settings
+                    // Swipeable Page Container between Home, Speed Test, and Settings
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier
@@ -207,7 +235,11 @@ fun MainScreen(
                                     onOpenUpdateScreen = { updateViewModel.openUpdateScreen() },
                                     modifier = Modifier.fillMaxSize()
                                 )
-                                1 -> SettingsScreen(
+                                1 -> SpeedTestScreen(
+                                    viewModel = speedTestViewModel,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                2 -> SettingsScreen(
                                     viewModel = settingsViewModel,
                                     onOpenWidgets = { widgetsOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
@@ -225,12 +257,17 @@ fun MainScreen(
                                 .navigationBarsPadding()
                                 .padding(bottom = 8.dp)
                         ) {
-                            val currentFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                            val currentFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
                             FloatingCapsuleNavigationBar(
                                 activeDestination = activeTabDestination,
                                 onNavigate = { destination, _ ->
                                     coroutineScope.launch {
-                                        val targetPage = if (destination == Destination.Settings) 1 else 0
+                                        val targetPage = when (destination) {
+                                            Destination.Home -> 0
+                                            Destination.SpeedTest -> 1
+                                            Destination.Settings -> 2
+                                            else -> 0
+                                        }
                                         pagerState.animateScrollToPage(targetPage)
                                     }
                                 },

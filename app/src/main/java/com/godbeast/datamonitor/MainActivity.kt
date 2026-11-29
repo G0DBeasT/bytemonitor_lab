@@ -24,10 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.godbeast.datamonitor.di.viewModelFactory
@@ -43,6 +43,8 @@ import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
 import com.godbeast.datamonitor.data.update.UpdateNotificationHelper
 import com.godbeast.datamonitor.ui.screens.MainScreen
 import com.godbeast.datamonitor.ui.screens.OnboardingScreen
+import com.godbeast.datamonitor.ui.theme.BackgroundDark
+import com.godbeast.datamonitor.ui.theme.BackgroundLight
 import com.godbeast.datamonitor.ui.theme.ByteMonitorTheme
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import com.godbeast.datamonitor.ui.theme.ThemeTransitionContainer
@@ -51,6 +53,7 @@ import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.OnboardingViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
+import com.godbeast.datamonitor.ui.viewmodels.SpeedTestViewModel
 import com.godbeast.datamonitor.ui.viewmodels.UpdateViewModel
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -220,27 +223,31 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isDark) Color(0xFF1A1B1E) else Color(0xFFFDFBFF))
+                        .background(if (isDark) BackgroundDark else BackgroundLight)
                 )
             } else {
                 val onboardingViewModel: OnboardingViewModel = viewModel(
                     factory = viewModelFactory { OnboardingViewModel(repository) },
                 )
                 val settingsViewModel: SettingsViewModel = viewModel(
-                    key = "Settings_${settings.themeMode}_${settings.useAmoled}_${settings.lightPalette}_${settings.darkPalette}",
+                    key = "Settings_${settings.themeMode}_${settings.useAmoled}_${settings.appTheme}",
                     factory = viewModelFactory {
                         SettingsViewModel(
                             repository = repository,
                             initialTheme = settings.themeMode,
                             initialAmoled = settings.useAmoled,
-                            initialLightPalette = settings.lightPalette,
-                            initialDarkPalette = settings.darkPalette,
+                            initialAppTheme = settings.appTheme,
                         )
                     },
                 )
                 val homeViewModel: HomeViewModel = viewModel(
                     factory = viewModelFactory {
                         HomeViewModel(container.appContext, repository, container.networkStatsDataSource)
+                    },
+                )
+                val speedTestViewModel: SpeedTestViewModel = viewModel(
+                    factory = viewModelFactory {
+                        SpeedTestViewModel(container.speedTestHistoryStore)
                     },
                 )
                 val appUsageViewModel: AppUsageViewModel = viewModel(
@@ -254,7 +261,7 @@ class MainActivity : ComponentActivity() {
                     },
                 )
 
-                val themeMode by settingsViewModel.themeMode.collectAsState()
+                val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
                 val systemInDark = isSystemInDarkTheme()
                 val isDark = when {
                     themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> true
@@ -268,9 +275,8 @@ class MainActivity : ComponentActivity() {
                     applySystemBarAppearance(isDark)
                     onDispose {}
                 }
-                val useAmoled by settingsViewModel.useAmoled.collectAsState()
-                val lightThemePalette by settingsViewModel.lightThemePalette.collectAsState()
-                val darkThemePalette by settingsViewModel.darkThemePalette.collectAsState()
+                val useAmoled by settingsViewModel.useAmoled.collectAsStateWithLifecycle()
+                val appTheme by settingsViewModel.appTheme.collectAsStateWithLifecycle()
                 val onboardingCompleted by repository.onboardingCompleted.collectAsState(null)
 
                 // English-only app: no runtime locale switching, always LTR.
@@ -347,8 +353,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             ByteMonitorTheme(
                                 themeMode = themeMode,
-                                lightPaletteKey = lightThemePalette,
-                                darkPaletteKey = darkThemePalette,
+                                appThemeKey = appTheme,
                                 useAmoled = useAmoled,
                             ) {
                                 val systemDark = isSystemInDarkTheme()
@@ -362,6 +367,7 @@ class MainActivity : ComponentActivity() {
                                     if (onboardingCompleted == true) {
                                         MainScreen(
                                             homeViewModel = homeViewModel,
+                                            speedTestViewModel = speedTestViewModel,
                                             appUsageViewModel = appUsageViewModel,
                                             settingsViewModel = settingsViewModel,
                                             updateViewModel = updateViewModel,

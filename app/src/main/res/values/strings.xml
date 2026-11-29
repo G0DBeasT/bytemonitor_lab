@@ -85,11 +85,15 @@
 
     <!-- Settings: Appearance -->
     <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme Mode</string>
+    <string name="dialog_select_mode_title">Select Mode</string>
     <string name="settings_app_theme">App Theme</string>
     <string name="dialog_select_theme_title">Select Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_dynamic">Dynamic</string>
+    <string name="theme_dynamic_desc">Wallpaper colors</string>
     <string name="theme_light_palettes_title">Light Color Themes</string>
     <string name="theme_dark_palettes_title">Dark Color Themes</string>
     <string name="settings_theme_transition">Theme Animation</string>
@@ -246,9 +250,37 @@
     <string name="settings_retention_policy_desc">Hourly detail is kept for 5 years. Older data is kept as weekly, monthly and yearly totals.</string>
     <string name="settings_history_horizon_title">History available from</string>
     <string name="settings_auto_backup_title">Automatic device backup</string>
-    <string name="toast_auto_backup_success">Device backup updated in Downloads/ByteMonitor</string>
+    <string name="toast_auto_backup_success">Device backup updated in Documents/ByteMonitor</string>
     <string name="toast_export_success">History archive exported successfully</string>
     <string name="toast_export_failed">Failed to export history archive</string>
     <string name="toast_import_success">History archive imported successfully</string>
     <string name="toast_import_failed">Failed to import history archive: invalid format</string>
+
+    <!-- Speed Test -->
+    <string name="title_speed_test">Speed Test</string>
+    <string name="nav_speed_test">Speed</string>
+    <string name="cd_clear_speed_history">Clear speed test history</string>
+    <string name="speed_test_ready_title">Ready when you are</string>
+    <string name="speed_test_ready_subtitle">Measures download, upload, latency, jitter and packet loss against the nearest server.</string>
+    <string name="speed_test_start_btn">Start test</string>
+    <string name="speed_test_stop_btn">Stop</string>
+    <string name="speed_test_again_btn">Test again</string>
+    <string name="speed_test_phase_connecting">Connecting to nearest server...</string>
+    <string name="speed_test_phase_latency">Measuring latency...</string>
+    <string name="speed_test_phase_download">Measuring download...</string>
+    <string name="speed_test_phase_upload">Measuring upload...</string>
+    <string name="speed_test_phase_packet_loss">Measuring packet loss...</string>
+    <string name="speed_test_error_generic">Speed test failed. Check your connection and try again.</string>
+    <string name="speed_test_waiting_sample">Waiting for the first sample...</string>
+    <string name="speed_test_peak">Peak</string>
+    <string name="speed_test_average">Average</string>
+    <string name="speed_test_latency">Latency</string>
+    <string name="speed_test_jitter">Jitter</string>
+    <string name="speed_test_packet_loss">Packet loss</string>
+    <string name="speed_test_ipv4">IPv4 address</string>
+    <string name="speed_test_ipv6">IPv6 address</string>
+    <string name="speed_test_server">Server</string>
+    <string name="speed_test_provider">Provider</string>
+    <string name="speed_test_best_on_network">Best on this network</string>
+    <string name="speed_test_recent_runs">Recent runs</string>
 </resources>

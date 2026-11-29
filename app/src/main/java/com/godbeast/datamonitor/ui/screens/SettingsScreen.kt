@@ -61,8 +61,7 @@ fun SettingsScreen(
     val themeTransition = LocalThemeTransition.current
     val themeMode by viewModel.themeMode.collectAsState()
     val useAmoled by viewModel.useAmoled.collectAsState()
-    val lightThemePalette by viewModel.lightThemePalette.collectAsState()
-    val darkThemePalette by viewModel.darkThemePalette.collectAsState()
+    val appTheme by viewModel.appTheme.collectAsState()
     val checkUpdatesAutomatically by viewModel.checkUpdatesAutomatically.collectAsState()
     val updateNotificationsEnabled by viewModel.updateNotificationsEnabled.collectAsState()
     val includePreReleases by viewModel.includePreReleases.collectAsState()
@@ -74,23 +73,16 @@ fun SettingsScreen(
     }
 
     val isSystemInDark = isSystemInDarkTheme()
-    val isDark = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
+    val isDark = when {
+        themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> true
+        themeMode.equals(ThemeMode.LIGHT, ignoreCase = true) -> false
         else -> isSystemInDark
     }
 
-    val activeLightPalette = com.godbeast.datamonitor.ui.theme.LightThemePalette.fromKey(lightThemePalette)
-    val activeDarkPalette = com.godbeast.datamonitor.ui.theme.DarkThemePalette.fromKey(darkThemePalette)
-
-    val activePaletteLabel = when (themeMode) {
-        ThemeMode.LIGHT -> activeLightPalette.displayName
-        ThemeMode.DARK -> activeDarkPalette.displayName
-        else -> com.godbeast.datamonitor.ui.theme.LightThemePalette.DEFAULT.displayName
-    }
-    val themeModeLabel = when (themeMode) {
-        ThemeMode.LIGHT -> stringResource(R.string.theme_light)
-        ThemeMode.DARK -> stringResource(R.string.theme_dark)
+    val activeAppTheme = com.godbeast.datamonitor.ui.theme.AppTheme.fromKey(appTheme)
+    val themeModeLabel = when {
+        themeMode.equals(ThemeMode.LIGHT, ignoreCase = true) -> stringResource(R.string.theme_light)
+        themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> stringResource(R.string.theme_dark)
         else -> stringResource(R.string.theme_system)
     }
 
@@ -115,6 +107,7 @@ fun SettingsScreen(
         }
     }
 
+    var showThemeModeDialog by remember { mutableStateOf(value = false) }
     var showThemeDialog by remember { mutableStateOf(value = false) }
 
     val scrollState = rememberScrollState()
@@ -135,12 +128,22 @@ fun SettingsScreen(
         }
     }
 
+    var horizonDay by remember {
+        mutableStateOf(UsageHistoryDb.get(context).meta("horizon_day"))
+    }
+    var linkedFolderUri by remember {
+        mutableStateOf(ArchiveBackup.getLinkedFolderUri(context))
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             coroutineScope.launch {
                 val ok = ArchiveBackup.importArchive(context, uri)
+                if (ok) {
+                    horizonDay = UsageHistoryDb.get(context).meta("horizon_day")
+                }
                 Toast.makeText(
                     context,
                     if (ok) R.string.toast_import_success else R.string.toast_import_failed,
@@ -150,12 +153,9 @@ fun SettingsScreen(
         }
     }
 
-    val horizonDay = remember {
-        UsageHistoryDb.get(context).meta("horizon_day")
-    }
     val horizonString = remember(horizonDay) {
         if (horizonDay != null) {
-            val date = java.time.LocalDate.ofEpochDay(horizonDay)
+            val date = java.time.LocalDate.ofEpochDay(horizonDay!!)
             date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
         } else {
             null
@@ -163,15 +163,37 @@ fun SettingsScreen(
     }
 
     var lastBackupMs by remember { mutableStateOf(ArchiveBackup.lastAutoBackupTimeMillis(context)) }
-    val autoBackupSubtitle = remember(lastBackupMs) {
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            ArchiveBackup.linkBackupFolder(context, treeUri)
+            linkedFolderUri = treeUri
+            coroutineScope.launch {
+                val restored = ArchiveBackup.restoreAllFromLinkedFolder(context)
+                val synced = ArchiveBackup.syncAutoBackup(context, force = true)
+                horizonDay = UsageHistoryDb.get(context).meta("horizon_day")
+                if (synced) lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+                val msg = when {
+                    restored > 0 -> "Linked folder & restored $restored backup(s)"
+                    synced -> "Backup folder linked & synced"
+                    else -> "Backup folder linked"
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val backupLocationLabel = if (linkedFolderUri != null) "Linked backup folder" else "Documents/ByteMonitor"
+    val autoBackupSubtitle = remember(lastBackupMs, backupLocationLabel) {
         if (lastBackupMs != null && (lastBackupMs ?: 0L) > 0L) {
             val formatted = com.godbeast.datamonitor.utils.DateFormats.format(
                 com.godbeast.datamonitor.utils.DateFormats.BACKUP_TIMESTAMP,
                 lastBackupMs!!
             )
-            "Auto-saved to Downloads/ByteMonitor ($formatted)"
+            "Auto-saved to $backupLocationLabel ($formatted)"
         } else {
-            "Automatically saves daily & monthly to Downloads/ByteMonitor"
+            "Tap to link Documents/ByteMonitor for reinstall-safe auto-backup"
         }
     }
 
@@ -231,40 +253,48 @@ fun SettingsScreen(
         ) {
             item { position ->
                 SettingsItem(
+                    icon = Icons.Rounded.Contrast,
+                    title = stringResource(R.string.settings_theme_mode),
+                    subtitle = themeModeLabel,
+                    onClick = { showThemeModeDialog = true },
+                    position = position
+                )
+            }
+
+            item { position ->
+                SettingsItem(
                     icon = Icons.Rounded.Palette,
                     title = stringResource(R.string.settings_app_theme),
-                    subtitle = "$themeModeLabel · $activePaletteLabel",
+                    subtitle = activeAppTheme.displayName,
                     onClick = { showThemeDialog = true },
                     position = position
                 )
             }
 
-            if (isDark) {
-                item { position ->
-                    SettingsItem(
-                        icon = Icons.Rounded.DarkMode,
-                        title = stringResource(R.string.settings_amoled_mode),
-                        subtitle = stringResource(R.string.settings_amoled_mode_desc),
-                        onClick = {
-                            themeTransition.startTransition {
-                                viewModel.setUseAmoled(!useAmoled)
-                            }
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = useAmoled,
-                                onCheckedChange = { checked ->
-                                    themeTransition.startTransition {
-                                        viewModel.setUseAmoled(checked)
-                                    }
-                                },
-                                colors = switchColors,
-                                thumbContent = { thumbContent(useAmoled) }
-                            )
-                        },
-                        position = position
-                    )
-                }
+            animatedItem(visible = isDark) { position ->
+                SettingsItem(
+                    icon = Icons.Rounded.DarkMode,
+                    title = stringResource(R.string.settings_amoled_mode),
+                    subtitle = stringResource(R.string.settings_amoled_mode_desc),
+                    onClick = {
+                        themeTransition.startTransition {
+                            viewModel.setUseAmoled(!useAmoled)
+                        }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = useAmoled,
+                            onCheckedChange = { checked ->
+                                themeTransition.startTransition {
+                                    viewModel.setUseAmoled(checked)
+                                }
+                            },
+                            colors = switchColors,
+                            thumbContent = { thumbContent(useAmoled) }
+                        )
+                    },
+                    position = position
+                )
             }
         }
 
@@ -315,16 +345,21 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_auto_backup_title),
                     subtitle = autoBackupSubtitle,
                     onClick = {
-                        coroutineScope.launch {
-                            val ok = ArchiveBackup.syncAutoBackup(context, force = true)
-                            if (ok) {
-                                lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+                        if (linkedFolderUri == null) {
+                            folderPickerLauncher.launch(ArchiveBackup.suggestedInitialDocumentsUri())
+                        } else {
+                            coroutineScope.launch {
+                                val ok = ArchiveBackup.syncAutoBackup(context, force = true)
+                                if (ok) {
+                                    lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+                                    horizonDay = UsageHistoryDb.get(context).meta("horizon_day")
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (ok) R.string.toast_auto_backup_success else R.string.toast_export_failed,
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
-                            Toast.makeText(
-                                context,
-                                if (ok) R.string.toast_auto_backup_success else R.string.toast_export_failed,
-                                Toast.LENGTH_SHORT
-                            ).show()
                         }
                     },
                     position = position
@@ -471,15 +506,19 @@ fun SettingsScreen(
         }
     }
 
+    if (showThemeModeDialog) {
+        ThemeModeDialog(
+            currentMode = themeMode,
+            onDismiss = { showThemeModeDialog = false },
+            onSelectMode = viewModel::setThemeMode,
+        )
+    }
+
     if (showThemeDialog) {
         ThemeDialog(
-            currentTheme = themeMode,
-            currentLightPalette = lightThemePalette,
-            currentDarkPalette = darkThemePalette,
+            currentAppTheme = appTheme,
             onDismiss = { showThemeDialog = false },
-            onSelectMode = viewModel::setThemeMode,
-            onSelectLightPalette = viewModel::setLightThemePalette,
-            onSelectDarkPalette = viewModel::setDarkThemePalette,
+            onSelectAppTheme = viewModel::setAppTheme,
         )
     }
 }

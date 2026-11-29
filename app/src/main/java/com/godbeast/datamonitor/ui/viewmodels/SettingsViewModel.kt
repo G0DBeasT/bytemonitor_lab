@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
+import com.godbeast.datamonitor.ui.theme.AppTheme
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,15 +18,18 @@ class SettingsViewModel(
     private val repository: UserPreferencesRepository,
     initialTheme: String = ThemeMode.SYSTEM,
     initialAmoled: Boolean = false,
-    initialLightPalette: String = "DEFAULT",
-    initialDarkPalette: String = "DEFAULT",
+    initialAppTheme: String = AppTheme.DEFAULT.key,
 ) : ViewModel() {
 
     init {
         // Migrate legacy configurations to modern options format where applicable.
         viewModelScope.launch {
-            when (repository.themeMode.first()) {
+            when (repository.rawThemeMode.first()) {
                 "Material" -> repository.saveThemeMode(ThemeMode.SYSTEM)
+                "Dynamic" -> {
+                    repository.saveThemeMode(ThemeMode.SYSTEM)
+                    repository.saveAppTheme(AppTheme.DYNAMIC.key)
+                }
                 "Amoled" -> {
                     repository.saveThemeMode(ThemeMode.DARK)
                     repository.setUseAmoled(enabled = true)
@@ -41,11 +45,8 @@ class SettingsViewModel(
     val useAmoled: StateFlow<Boolean> = repository.useAmoled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = initialAmoled)
 
-    val lightThemePalette: StateFlow<String> = repository.lightThemePalette
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialLightPalette)
-
-    val darkThemePalette: StateFlow<String> = repository.darkThemePalette
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialDarkPalette)
+    val appTheme: StateFlow<String> = repository.appTheme
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialAppTheme)
 
     val themeTransitionKind: StateFlow<String> = repository.themeTransitionKind
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "WIPE_RIGHT")
@@ -62,15 +63,9 @@ class SettingsViewModel(
         }
     }
 
-    fun setLightThemePalette(paletteKey: String) {
+    fun setAppTheme(themeKey: String) {
         viewModelScope.launch {
-            repository.saveLightThemePalette(paletteKey)
-        }
-    }
-
-    fun setDarkThemePalette(paletteKey: String) {
-        viewModelScope.launch {
-            repository.saveDarkThemePalette(paletteKey)
+            repository.saveAppTheme(themeKey)
         }
     }
 

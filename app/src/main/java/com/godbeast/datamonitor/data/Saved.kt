@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.godbeast.datamonitor.receiver.refreshAllWidgets
+import com.godbeast.datamonitor.ui.theme.AppTheme
+import com.godbeast.datamonitor.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -28,8 +30,7 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
 data class ThemeSettings(
     val themeMode: String,
     val useAmoled: Boolean,
-    val lightPalette: String,
-    val darkPalette: String,
+    val appTheme: String = AppTheme.DEFAULT.key,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -38,6 +39,8 @@ class UserPreferencesRepository(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_AMOLED = booleanPreferencesKey("use_amoled")
+        val APP_THEME = stringPreferencesKey("app_theme")
+        val SYSTEM_THEME_PALETTE = stringPreferencesKey("system_theme_palette")
         val LIGHT_THEME_PALETTE = stringPreferencesKey("light_theme_palette")
         val DARK_THEME_PALETTE = stringPreferencesKey("dark_theme_palette")
 
@@ -81,9 +84,14 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.ONBOARDING_COMPLETED] ?: false
         }.distinctUntilChanged()
 
+    val rawThemeMode: Flow<String?> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.THEME_MODE]
+        }.distinctUntilChanged()
+
     val themeMode: Flow<String> = preferencesFlow
         .map { preferences ->
-            preferences[PreferencesKeys.THEME_MODE] ?: "System"
+            ThemeMode.normalize(preferences[PreferencesKeys.THEME_MODE])
         }.distinctUntilChanged()
 
     val useAmoled: Flow<Boolean> = preferencesFlow
@@ -91,15 +99,22 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.USE_AMOLED] ?: false
         }.distinctUntilChanged()
 
-    val lightThemePalette: Flow<String> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.LIGHT_THEME_PALETTE] ?: "DEFAULT"
-        }.distinctUntilChanged()
+    private fun resolveAppTheme(preferences: Preferences): String {
+        val explicit = preferences[PreferencesKeys.APP_THEME]
+        if (explicit != null) return AppTheme.fromKey(explicit).key
+        val rawMode = preferences[PreferencesKeys.THEME_MODE]
+        if (rawMode.equals("Dynamic", ignoreCase = true)) return AppTheme.DYNAMIC.key
+        val legacyKey = when (ThemeMode.normalize(rawMode)) {
+            ThemeMode.LIGHT -> preferences[PreferencesKeys.LIGHT_THEME_PALETTE]
+            ThemeMode.DARK -> preferences[PreferencesKeys.DARK_THEME_PALETTE]
+            else -> preferences[PreferencesKeys.SYSTEM_THEME_PALETTE]
+        }
+        return AppTheme.fromKey(legacyKey).key
+    }
 
-    val darkThemePalette: Flow<String> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.DARK_THEME_PALETTE] ?: "DEFAULT"
-        }.distinctUntilChanged()
+    val appTheme: Flow<String> = preferencesFlow
+        .map { preferences -> resolveAppTheme(preferences) }
+        .distinctUntilChanged()
 
     val themeTransitionKind: Flow<String> = preferencesFlow
         .map { preferences ->
@@ -210,11 +225,11 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun getInitialThemeSettings(): ThemeSettings {
         val prefs = context.dataStore.data.first()
+        val rawMode = prefs[PreferencesKeys.THEME_MODE]
         return ThemeSettings(
-            themeMode = prefs[PreferencesKeys.THEME_MODE] ?: "System",
+            themeMode = ThemeMode.normalize(rawMode),
             useAmoled = prefs[PreferencesKeys.USE_AMOLED] ?: false,
-            lightPalette = prefs[PreferencesKeys.LIGHT_THEME_PALETTE] ?: "DEFAULT",
-            darkPalette = prefs[PreferencesKeys.DARK_THEME_PALETTE] ?: "DEFAULT",
+            appTheme = resolveAppTheme(prefs),
         )
     }
 
@@ -226,6 +241,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun saveThemeMode(mode: String) {
         context.dataStore.edit { preferences ->
+            if (preferences[PreferencesKeys.APP_THEME] == null) {
+                preferences[PreferencesKeys.APP_THEME] = resolveAppTheme(preferences)
+            }
             preferences[PreferencesKeys.THEME_MODE] = mode
         }
         refreshAllWidgets(context)
@@ -238,16 +256,9 @@ class UserPreferencesRepository(private val context: Context) {
         refreshAllWidgets(context)
     }
 
-    suspend fun saveLightThemePalette(paletteKey: String) {
+    suspend fun saveAppTheme(themeKey: String) {
         context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.LIGHT_THEME_PALETTE] = paletteKey
-        }
-        refreshAllWidgets(context)
-    }
-
-    suspend fun saveDarkThemePalette(paletteKey: String) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.DARK_THEME_PALETTE] = paletteKey
+            preferences[PreferencesKeys.APP_THEME] = AppTheme.fromKey(themeKey).key
         }
         refreshAllWidgets(context)
     }

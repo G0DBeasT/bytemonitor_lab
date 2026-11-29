@@ -13,8 +13,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,9 +43,8 @@ import com.godbeast.datamonitor.ui.theme.bounceClick
 
 /**
  * Compact floating capsule navigation bar proportionally matched to the Morphe app.
- * - Width: ~148dp for 2 tabs (~70dp per tab), leaving full screen visibility on both sides.
+ * - 3 tabs: Home (0), Speed Test (1), Settings (2) (~70dp per tab).
  * - Height: ~46dp outer capsule with 38dp active indicator pill.
- * - Overlay style: floats cleanly above list content without creating an empty void or blocking views.
  * - Real-time gesture sync: indicator pill and icon transitions glide seamlessly with pager swipes.
  * - Settings gear spin: dynamic rotation transition matching Morphe's iconic bottom bar.
  */
@@ -59,18 +60,21 @@ fun FloatingCapsuleNavigationBar(
     val itemGap = 2.dp
     val outerPadding = 3.dp
 
-    val isSettings = activeDestination == Destination.Settings
+    val destinationIndex = when (activeDestination) {
+        Destination.Home -> 0f
+        Destination.SpeedTest -> 1f
+        Destination.Settings -> 2f
+        else -> 0f
+    }
 
-    // Continuous fraction: 0f = Home, 1f = Settings
-    val effectiveFraction = pagerOffsetFraction?.coerceIn(0f, 1f)
-        ?: if (isSettings) 1f else 0f
-
+    // Continuous fraction: 0f = Home, 1f = Speed Test, 2f = Settings
+    val effectiveFraction = pagerOffsetFraction?.coerceIn(0f, 2f) ?: destinationIndex
     val totalSpan = itemWidth + itemGap
 
     val animatedOffset: Dp = if (pagerOffsetFraction != null) {
         totalSpan * effectiveFraction
     } else {
-        val targetOffset = if (isSettings) totalSpan else 0.dp
+        val targetOffset = totalSpan * destinationIndex
         val anim by animateDpAsState(
             targetValue = targetOffset,
             animationSpec = spring(
@@ -83,10 +87,11 @@ fun FloatingCapsuleNavigationBar(
     }
 
     val isHomeActive = effectiveFraction < 0.5f
-    val isSettingsActive = effectiveFraction >= 0.5f
+    val isSpeedActive = effectiveFraction >= 0.5f && effectiveFraction < 1.5f
+    val isSettingsActive = effectiveFraction >= 1.5f
 
-    // Signature Morphe Settings gear rotation (0° to 90° with spring physics)
-    val targetRotation = effectiveFraction * 90f
+    // Signature Morphe Settings gear rotation (0° to 90° with spring physics when entering Settings)
+    val targetRotation = (effectiveFraction - 1f).coerceIn(0f, 1f) * 90f
     val settingsRotation by animateFloatAsState(
         targetValue = targetRotation,
         animationSpec = spring(
@@ -140,138 +145,113 @@ fun FloatingCapsuleNavigationBar(
                 horizontalArrangement = Arrangement.spacedBy(itemGap)
             ) {
                 // 1. Home Item
-                var homeCenter by remember { mutableStateOf(Offset.Zero) }
-
-                val homeIconColor by animateColorAsState(
-                    targetValue = if (isHomeActive) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    },
-                    label = "HomeIconColor"
-                )
-                val homeTextColor by animateColorAsState(
-                    targetValue = if (isHomeActive) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    },
-                    label = "HomeTextColor"
-                )
-                val homeIconScale by animateFloatAsState(
-                    targetValue = if (isHomeActive) 1.04f else 0.96f,
-                    animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
-                    label = "HomeIconScale"
+                CapsuleNavItem(
+                    label = stringResource(R.string.title_home),
+                    icon = if (isHomeActive) Icons.Filled.Home else Icons.Outlined.Home,
+                    isActive = isHomeActive,
+                    itemWidth = itemWidth,
+                    itemHeight = itemHeight,
+                    onClick = { center -> onNavigate(Destination.Home, center) },
                 )
 
-                Box(
-                    modifier = Modifier
-                        .width(itemWidth)
-                        .height(itemHeight)
-                        .clip(CircleShape)
-                        .onGloballyPositioned { homeCenter = it.boundsInRoot().center }
-                        .bounceClick(scaleDown = 0.94f) {
-                            onNavigate(Destination.Home, homeCenter)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isHomeActive) Icons.Filled.Home else Icons.Outlined.Home,
-                            contentDescription = stringResource(R.string.title_home),
-                            tint = homeIconColor,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer {
-                                    scaleX = homeIconScale
-                                    scaleY = homeIconScale
-                                }
-                        )
-                        Spacer(modifier = Modifier.height(1.dp))
-                        Text(
-                            text = stringResource(R.string.title_home),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                lineHeight = 11.sp,
-                                fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = homeTextColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // 2. Settings Item
-                var settingsCenter by remember { mutableStateOf(Offset.Zero) }
-
-                val settingsIconColor by animateColorAsState(
-                    targetValue = if (isSettingsActive) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    },
-                    label = "SettingsIconColor"
-                )
-                val settingsTextColor by animateColorAsState(
-                    targetValue = if (isSettingsActive) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    },
-                    label = "SettingsTextColor"
-                )
-                val settingsIconScale by animateFloatAsState(
-                    targetValue = if (isSettingsActive) 1.04f else 0.96f,
-                    animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
-                    label = "SettingsIconScale"
+                // 2. Speed Test Item (between Home and Settings)
+                CapsuleNavItem(
+                    label = stringResource(R.string.nav_speed_test),
+                    icon = if (isSpeedActive) Icons.Filled.Speed else Icons.Outlined.Speed,
+                    isActive = isSpeedActive,
+                    itemWidth = itemWidth,
+                    itemHeight = itemHeight,
+                    onClick = { center -> onNavigate(Destination.SpeedTest, center) },
                 )
 
-                Box(
-                    modifier = Modifier
-                        .width(itemWidth)
-                        .height(itemHeight)
-                        .clip(CircleShape)
-                        .onGloballyPositioned { settingsCenter = it.boundsInRoot().center }
-                        .bounceClick(scaleDown = 0.94f) {
-                            onNavigate(Destination.Settings, settingsCenter)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isSettingsActive) Icons.Filled.Settings else Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.title_settings),
-                            tint = settingsIconColor,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer {
-                                    scaleX = settingsIconScale
-                                    scaleY = settingsIconScale
-                                    rotationZ = settingsRotation
-                                }
-                        )
-                        Spacer(modifier = Modifier.height(1.dp))
-                        Text(
-                            text = stringResource(R.string.title_settings),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                lineHeight = 11.sp,
-                                fontWeight = if (isSettingsActive) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = settingsTextColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                // 3. Settings Item
+                CapsuleNavItem(
+                    label = stringResource(R.string.title_settings),
+                    icon = if (isSettingsActive) Icons.Filled.Settings else Icons.Outlined.Settings,
+                    isActive = isSettingsActive,
+                    itemWidth = itemWidth,
+                    itemHeight = itemHeight,
+                    iconRotationZ = settingsRotation,
+                    onClick = { center -> onNavigate(Destination.Settings, center) },
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun CapsuleNavItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isActive: Boolean,
+    itemWidth: Dp,
+    itemHeight: Dp,
+    iconRotationZ: Float = 0f,
+    onClick: (Offset) -> Unit,
+) {
+    var itemCenter by remember { mutableStateOf(Offset.Zero) }
+
+    val iconColor by animateColorAsState(
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+        },
+        label = "${label}IconColor"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+        },
+        label = "${label}TextColor"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isActive) 1.04f else 0.96f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        label = "${label}IconScale"
+    )
+
+    Box(
+        modifier = Modifier
+            .width(itemWidth)
+            .height(itemHeight)
+            .clip(CircleShape)
+            .onGloballyPositioned { itemCenter = it.boundsInRoot().center }
+            .bounceClick(scaleDown = 0.94f) {
+                onClick(itemCenter)
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconColor,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                        rotationZ = iconRotationZ
+                    }
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

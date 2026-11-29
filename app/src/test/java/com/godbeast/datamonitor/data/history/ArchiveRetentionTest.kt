@@ -333,4 +333,22 @@ class ArchiveRetentionTest {
         // Ensure no exception thrown on clearCache
         assertTrue(true)
     }
+
+    @Test
+    fun testEffectiveHorizonPreservesOlderImportedHistory() {
+        val aug2 = LocalDate.of(2026, 8, 2).toEpochDay()
+        val aug17 = LocalDate.of(2026, 8, 17).toEpochDay()
+        val aug10 = LocalDate.of(2026, 8, 10).toEpochDay()
+
+        // Existing archived horizon (2 Aug) must not be overwritten by newer OS window (17 Aug)
+        assertEquals(aug2, AppUsageArchive.resolveEffectiveHorizon(aug2, aug2, aug17))
+        assertEquals(aug2, AppUsageArchive.resolveEffectiveHorizon(aug2, null, aug17))
+        // DB's oldest day (2 Aug) must be preserved even if existingHorizon meta was null or newer
+        assertEquals(aug2, AppUsageArchive.resolveEffectiveHorizon(null, aug2, aug17))
+        assertEquals(aug2, AppUsageArchive.resolveEffectiveHorizon(aug10, aug2, aug17))
+        // When OS discovers an even older day than existing/DB, adopt the older discovered day
+        assertEquals(aug2, AppUsageArchive.resolveEffectiveHorizon(aug10, aug17, aug2))
+        // Fresh install with no existing meta or DB rows uses OS discovered horizon
+        assertEquals(aug17, AppUsageArchive.resolveEffectiveHorizon(null, null, aug17))
+    }
 }

@@ -317,12 +317,23 @@ object AppUsageArchive {
 
         try {
             val db = UsageHistoryDb.get(context)
-            db.setMeta("horizon_day", horizon.toEpochDay())
-            db.updateArchiveMeta(horizonDay = horizon.toEpochDay())
+            val effectiveHorizon = resolveEffectiveHorizon(
+                existingHorizon = db.meta("horizon_day"),
+                dbOldestDay = db.bounds()?.first,
+                discoveredHorizon = horizon.toEpochDay(),
+            )
+            db.setMeta("horizon_day", effectiveHorizon)
+            db.updateArchiveMeta(horizonDay = effectiveHorizon)
         } catch (_: Exception) {}
 
         return horizon
     }
+
+    internal fun resolveEffectiveHorizon(
+        existingHorizon: Long?,
+        dbOldestDay: Long?,
+        discoveredHorizon: Long,
+    ): Long = listOfNotNull(existingHorizon, dbOldestDay, discoveredHorizon).min()
 
     // --- backfill ------------------------------------------------------------
 

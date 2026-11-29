@@ -1,0 +1,115 @@
+package com.godbeast.datamonitor.data.speedtest
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.godbeast.datamonitor.data.dataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import java.io.IOException
+
+/**
+ * Persists recent speed-test runs and per-network best records in ByteMonitor's DataStore.
+ */
+class SpeedTestHistoryStore(private val context: Context) {
+
+    private object Keys {
+        val RECENT_RUNS_JSON = stringPreferencesKey("speed_test_recent_runs_json")
+        val BEST_BY_NETWORK_JSON = stringPreferencesKey("speed_test_best_by_network_json")
+    }
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val prefsFlow = context.dataStore.data.catch { e ->
+        if (e is IOException) emit(emptyPreferences()) else throw e
+    }
+
+    val recentRuns: Flow<List<SpeedTestRun>> = prefsFlow.map { prefs ->
+        val raw = prefs[Keys.RECENT_RUNS_JSON] ?: return@map emptyList()
+        runCatching { json.decodeFromString<List<SpeedTestRun>>(raw) }.getOrDefault(emptyList())
+    }
+
+    val bestByNetwork: Flow<Map<String, NetworkBestMetrics>> = prefsFlow.map { prefs ->
+        val raw = prefs[Keys.BEST_BY_NETWORK_JSON] ?: return@map emptyMap()
+        runCatching { json.decodeFromString<Map<String, NetworkBestMetrics>>(raw) }
+            .getOrDefault(emptyMap())
+    }
+
+    fun resolveCurrentNetworkKey(): String {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return "default"
+        val network = cm.activeNetwork ?: return "offline"
+        val caps = cm.getNetworkCapabilities(network) ?: return "default"
+        return when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+            else -> "other"
+        }
+    }
+
+    suspend fun recordRun(run: SpeedTestRun) {
+        context.dataStore.edit { prefs ->
+            val currentRuns = prefs[Keys.RECENT_RUNS_JSON]?.let {
+                runCatching { json.decodeFromString<List<SpeedTestRun>>(it) }.getOrDefault(emptyList())
+            } ?: emptyList()
+
+            val updatedRuns = (listOf(run) + currentRuns).take(MAX_RECENT_RUNS)
+            prefs[Keys.RECENT_RUNS_JSON] = json.encodeToString(updatedRuns)
+
+            val currentBestMap = prefs[Keys.BEST_BY_NETWORK_JSON]?.let {
+                runCatching { json.decodeFromString<Map<String, NetworkBestMetrics>>(it) }
+                    .getOrDefault(emptyMap())
+            }?.toMutableMap() ?: mutableMapOf()
+
+            val existing = currentBestMap[run.networkKey]
+            val merged = if (existing == null) {
+                NetworkBestMetrics(
+                    networkKey = run.networkKey,
+                    bestDownloadMbps = run.downloadMbps,
+                    bestUploadMbps = run.uploadMbps,
+                    bestLatencyMs = run.latencyMs,
+                    bestJitterMs = run.jitterMs,
+                )
+            } else {
+                NetworkBestMetrics(
+                    networkKey = run.networkKey,
+                    bestDownloadMbps = maxOf(existing.bestDownloadMbps, run.downloadMbps),
+                    bestUploadMbps = maxOf(existing.bestUploadMbps, run.uploadMbps),
+                    bestLatencyMs = if (run.latencyMs > 0.0 && (existing.bestLatencyMs <= 0.0 || run.latencyMs < existing.bestLatencyMs)) {
+                        run.latencyMs
+                    } else {
+                        existing.bestLatencyMs
+                    },
+                    bestJitterMs = if (run.jitterMs >= 0.0 && (existing.bestJitterMs <= 0.0 || run.jitterMs < existing.bestJitterMs)) {
+                        run.jitterMs
+                    } else {
+                        existing.bestJitterMs
+                    },
+                )
+            }
+            currentBestMap[run.networkKey] = merged
+            prefs[Keys.BEST_BY_NETWORK_JSON] = json.encodeToString(currentBestMap)
+        }
+    }
+
+    suspend fun clearHistory() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.RECENT_RUNS_JSON)
+            prefs.remove(Keys.BEST_BY_NETWORK_JSON)
+        }
+    }
+
+    companion object {
+        private const val MAX_RECENT_RUNS = 20
+    }
+}
