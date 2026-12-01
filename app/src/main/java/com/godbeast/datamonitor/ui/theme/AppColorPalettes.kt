@@ -211,15 +211,17 @@ enum class AppTheme(
     ROYAL_AZURE("ROYAL_AZURE", "Royal Azure"),
     NORDIC_SLATE("NORDIC_SLATE", "Nordic Slate"),
     EMERALD_GOLD("EMERALD_GOLD", "Emerald Gold"),
-    OBSIDIAN_AMETHYST("OBSIDIAN_AMETHYST", "Obsidian Amethyst"),
     FOREST_MOSS("FOREST_MOSS", "Forest Moss"),
-    ESPRESSO_COPPER("ESPRESSO_COPPER", "Espresso Copper");
+    ESPRESSO_COPPER("ESPRESSO_COPPER", "Espresso Copper"),
+    MONOCHROME("MONOCHROME", "Monochrome");
 
     fun m3ThemeOrNull(): CuratedM3Theme? = CuratedM3Theme.fromKey(key)
 
     companion object {
-        fun fromKey(key: String?): AppTheme =
-            entries.find { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+        fun fromKey(key: String?): AppTheme {
+            if (key.equals("OBSIDIAN_AMETHYST", ignoreCase = true)) return MONOCHROME
+            return entries.find { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+        }
     }
 }
 
@@ -329,6 +331,40 @@ private val NordicSlateColorScheme = lightColorScheme(
     surfaceBright = Color(0xFFE8E6E6),
 )
 
+private val MonochromeLightColorScheme = lightColorScheme(
+    primary = Color(0xFF000000),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE2E2E2),
+    onPrimaryContainer = Color(0xFF000000),
+    secondary = Color(0xFF4A4A4A),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE4E4E4),
+    onSecondaryContainer = Color(0xFF000000),
+    tertiary = Color(0xFF6E6E6E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFECECEC),
+    onTertiaryContainer = Color(0xFF1A1A1A),
+    error = ErrorLight,
+    onError = OnErrorLight,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = OnErrorContainerLight,
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF000000),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFEDEDED),
+    onSurfaceVariant = Color(0xFF525252),
+    outline = Color(0xFF666666),
+    outlineVariant = Color(0xFFD4D4D4),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF5F5F5),
+    surfaceContainer = Color(0xFFEEEEEE),
+    surfaceContainerHigh = Color(0xFFE5E5E5),
+    surfaceContainerHighest = Color(0xFFDCDCDC),
+    surfaceDim = Color(0xFFDCDCDC),
+    surfaceBright = Color(0xFFFFFFFF),
+)
+
 // ============================================================================
 // DARK COLOR SCHEMES
 // ============================================================================
@@ -367,38 +403,38 @@ private val EmeraldGoldColorScheme = darkColorScheme(
     surfaceBright = Color(0xFF3E5A3F),
 )
 
-private val ObsidianAmethystColorScheme = darkColorScheme(
-    primary = Color(0xFF8B7CC7),
-    onPrimary = Color(0xFF0E0B1D),
-    primaryContainer = Color(0xFF5A3B8C),
-    onPrimaryContainer = Color(0xFFEAE5F9),
-    secondary = Color(0xFFC9C2E3),
-    onSecondary = Color(0xFF0E0B1D),
-    secondaryContainer = Color(0xFF392B63),
-    onSecondaryContainer = Color(0xFFEAE5F9),
-    tertiary = Color(0xFF5A3B8C),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFF3A3A52),
-    onTertiaryContainer = Color(0xFFC9C2E3),
+private val MonochromeDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFFFFFFF),
+    onPrimary = Color(0xFF000000),
+    primaryContainer = Color(0xFF2B2B2B),
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = Color(0xFFBDBDBD),
+    onSecondary = Color(0xFF111111),
+    secondaryContainer = Color(0xFF262626),
+    onSecondaryContainer = Color(0xFFFFFFFF),
+    tertiary = Color(0xFF8C8C8C),
+    onTertiary = Color(0xFF000000),
+    tertiaryContainer = Color(0xFF1F1F1F),
+    onTertiaryContainer = Color(0xFFE5E5E5),
     error = ErrorDark,
     onError = OnErrorDark,
     errorContainer = ErrorContainerDark,
     onErrorContainer = OnErrorContainerDark,
-    background = Color(0xFF0E0B1D),
-    onBackground = Color(0xFFEDE9FA),
-    surface = Color(0xFF0E0B1D),
-    onSurface = Color(0xFFEDE9FA),
-    surfaceVariant = Color(0xFF2A1E4D),
-    onSurfaceVariant = Color(0xFFB7AFD8),
-    outline = Color(0xFF5A3B8C),
-    outlineVariant = Color(0xFF3A3A52),
-    surfaceContainerLowest = Color(0xFF080612),
-    surfaceContainerLow = Color(0xFF1A1332),
-    surfaceContainer = Color(0xFF2A1E4D),
-    surfaceContainerHigh = Color(0xFF3A3A52),
-    surfaceContainerHighest = Color(0xFF494468),
-    surfaceDim = Color(0xFF0A0816),
-    surfaceBright = Color(0xFF4B3D78),
+    background = Color(0xFF0A0A0A),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF0A0A0A),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1C1C1C),
+    onSurfaceVariant = Color(0xFFA3A3A3),
+    outline = Color(0xFF8C8C8C),
+    outlineVariant = Color(0xFF2E2E2E),
+    surfaceContainerLowest = Color(0xFF050505),
+    surfaceContainerLow = Color(0xFF121212),
+    surfaceContainer = Color(0xFF181818),
+    surfaceContainerHigh = Color(0xFF212121),
+    surfaceContainerHighest = Color(0xFF2A2A2A),
+    surfaceDim = Color(0xFF080808),
+    surfaceBright = Color(0xFF333333),
 )
 
 private val ForestMossColorScheme = darkColorScheme(
@@ -512,16 +548,6 @@ private val EmeraldGoldLightColorScheme by lazy {
     )
 }
 
-private val ObsidianAmethystLightColorScheme by lazy {
-    dynamicColorScheme(
-        seedColor = Color(0xFF6D56B8),
-        isDark = false,
-        tertiary = Color(0xFF8B7CC7),
-        style = PaletteStyle.TonalSpot,
-        specVersion = ColorSpec.SpecVersion.SPEC_2025,
-    )
-}
-
 private val ForestMossLightColorScheme by lazy {
     dynamicColorScheme(
         seedColor = Color(0xFF4A6346),
@@ -554,9 +580,9 @@ fun AppTheme.toColorScheme(isDark: Boolean, isAmoled: Boolean = false): ColorSch
         AppTheme.ROYAL_AZURE -> if (isDark) RoyalAzureDarkColorScheme else RoyalAzureColorScheme
         AppTheme.NORDIC_SLATE -> if (isDark) NordicSlateDarkColorScheme else NordicSlateColorScheme
         AppTheme.EMERALD_GOLD -> if (isDark) EmeraldGoldColorScheme else EmeraldGoldLightColorScheme
-        AppTheme.OBSIDIAN_AMETHYST -> if (isDark) ObsidianAmethystColorScheme else ObsidianAmethystLightColorScheme
         AppTheme.FOREST_MOSS -> if (isDark) ForestMossColorScheme else ForestMossLightColorScheme
         AppTheme.ESPRESSO_COPPER -> if (isDark) EspressoCopperColorScheme else EspressoCopperLightColorScheme
+        AppTheme.MONOCHROME -> if (isDark) MonochromeDarkColorScheme else MonochromeLightColorScheme
         else -> if (isDark) DarkColorScheme else LightColorScheme
     }
     return if (isDark && isAmoled) base.toAmoled() else base
@@ -627,21 +653,6 @@ fun AppTheme.toExtendedColors(isDark: Boolean, isAmoled: Boolean = false): AppEx
                 removedAppBadge = Color(0xFF6A7D6A),
             )
         }
-        AppTheme.OBSIDIAN_AMETHYST -> if (isDark) {
-            pairedExtendedColors(
-                download = Color(0xFF8B7CC7),
-                upload = Color(0xFFD8D1F2),
-                tetheringBadge = Color(0xFF5A3B8C),
-                removedAppBadge = Color(0xFF4B4B6B),
-            )
-        } else {
-            pairedExtendedColors(
-                download = Color(0xFF6D56B8),
-                upload = Color(0xFFC4B5FD),
-                tetheringBadge = Color(0xFF6D56B8),
-                removedAppBadge = Color(0xFF8B7CC7),
-            )
-        }
         AppTheme.FOREST_MOSS -> if (isDark) {
             pairedExtendedColors(
                 download = Color(0xFF789273),
@@ -670,6 +681,21 @@ fun AppTheme.toExtendedColors(isDark: Boolean, isAmoled: Boolean = false): AppEx
                 upload = Color(0xFFE3B78E),
                 tetheringBadge = Color(0xFF8C5A34),
                 removedAppBadge = Color(0xFFA88462),
+            )
+        }
+        AppTheme.MONOCHROME -> if (isDark) {
+            pairedExtendedColors(
+                download = Color(0xFF828282),
+                upload = Color(0xFFF5F5F5),
+                tetheringBadge = Color(0xFFD4D4D4),
+                removedAppBadge = Color(0xFF737373),
+            )
+        } else {
+            pairedExtendedColors(
+                download = Color(0xFF333333),
+                upload = Color(0xFF7D7D7D),
+                tetheringBadge = Color(0xFF404040),
+                removedAppBadge = Color(0xFF8A8A8A),
             )
         }
         else -> if (isDark) DefaultDarkExtendedColors else DefaultLightExtendedColors

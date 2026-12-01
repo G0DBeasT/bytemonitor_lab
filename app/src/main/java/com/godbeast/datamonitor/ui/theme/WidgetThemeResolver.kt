@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 
@@ -131,6 +132,9 @@ object WidgetThemeResolver {
         )
     }
 
+    private fun Color.isAchromatic(): Boolean =
+        abs(red - green) < 0.002f && abs(green - blue) < 0.002f
+
     fun fromScheme(
         colorScheme: ColorScheme,
         extendedColors: AppExtendedColors,
@@ -140,6 +144,9 @@ object WidgetThemeResolver {
         backgroundOpacity: Float = 1f,
     ): WidgetThemeColors {
         val alphaFactor = backgroundOpacity.coerceIn(0f, 1f)
+        val isMonochrome = colorScheme.primary.isAchromatic() &&
+            colorScheme.background.isAchromatic() &&
+            extendedColors.chartDownload.isAchromatic()
 
         val baseCardBg = if (isAmoled) {
             Color.Black.toArgb()
@@ -149,7 +156,7 @@ object WidgetThemeResolver {
         val cardBg = scaleAlpha(baseCardBg, alphaFactor)
 
         val baseCardBorder = if (isAmoled) {
-            0xFF1C2128.toInt()
+            if (isMonochrome) 0xFF1F1F1F.toInt() else 0xFF1C2128.toInt()
         } else {
             colorScheme.outlineVariant.copy(alpha = if (isDark) 0.55f else 0.85f).toArgb()
         }
@@ -176,19 +183,25 @@ object WidgetThemeResolver {
         }
 
         val opaqueEmptyCell = if (isAmoled) {
-            0xFF161B22.toInt()
+            if (isMonochrome) 0xFF1A1A1A.toInt() else 0xFF161B22.toInt()
         } else {
             colorScheme.surfaceContainerHighest.toArgb()
         }
         // Keep empty heatmap cells softly visible even at 0% card opacity
         val emptyCell = scaleAlpha(opaqueEmptyCell, 0.28f + 0.72f * alphaFactor)
 
+        val maxLevelColor = if (isMonochrome && !isDark) {
+            ColorUtils.blendARGB(primaryAccent, colorScheme.onSurface.toArgb(), 0.25f)
+        } else {
+            ColorUtils.blendARGB(primaryAccent, activeAccent, 0.35f)
+        }
+
         val heatmapLevels = intArrayOf(
             emptyCell,
             ColorUtils.blendARGB(opaqueEmptyCell, primaryAccent, 0.30f),
             ColorUtils.blendARGB(opaqueEmptyCell, primaryAccent, 0.55f),
             ColorUtils.blendARGB(opaqueEmptyCell, primaryAccent, 0.82f),
-            ColorUtils.blendARGB(primaryAccent, activeAccent, 0.35f),
+            maxLevelColor,
         )
 
         val ringTrack = if (isAmoled) {
@@ -198,25 +211,28 @@ object WidgetThemeResolver {
         }
 
         val baseInnerSurface = if (isAmoled) {
-            0xFF0A0C10.toInt()
+            if (isMonochrome) 0xFF0A0A0A.toInt() else 0xFF0A0C10.toInt()
         } else {
             colorScheme.surfaceContainer.toArgb()
         }
         val innerCircleSurface = scaleAlpha(baseInnerSurface, alphaFactor)
 
         val baseOuterRim = if (isAmoled) {
-            0xFF20262E.toInt()
+            if (isMonochrome) 0xFF242424.toInt() else 0xFF20262E.toInt()
         } else {
             colorScheme.outlineVariant.copy(alpha = if (isDark) 0.48f else 0.72f).toArgb()
         }
         val outerRim = scaleAlpha(baseOuterRim, alphaFactor)
 
+        val barIdle = if (isMonochrome && !isDark) activeAccent else primaryAccent
+        val barActive = if (isMonochrome && !isDark) primaryAccent else activeAccent
+
         return WidgetThemeColors(
             cardBackground = cardBg,
             cardBorder = cardBorder,
             barTrack = barTrack,
-            barIdle = primaryAccent,
-            barActive = activeAccent,
+            barIdle = barIdle,
+            barActive = barActive,
             labelText = labelText,
             futureCell = futureCell,
             heatmapLevels = heatmapLevels,
