@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.godbeast.datamonitor.ui.theme.LocalIsDarkTheme
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 
@@ -191,11 +191,12 @@ fun SettingsItem(
         bottomEnd = bottomCorner,
     )
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
     // Ensure distinct elevation in Dark, Material You, Light, and AMOLED (where background == Black)
-    val isAmoledSurface = colorScheme.background == Color.Black
+    val isAmoledSurface = isDark && colorScheme.background == Color.Black
     val containerColor = when {
         isAmoledSurface -> colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
-        isSystemInDarkTheme() || colorScheme.background.red < 0.2f -> colorScheme.surfaceContainer
+        isDark -> colorScheme.surfaceContainer
         else -> colorScheme.surfaceContainerLow
     }
     val borderColor = colorScheme.outlineVariant.copy(

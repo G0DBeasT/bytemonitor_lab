@@ -40,6 +40,7 @@ import com.godbeast.datamonitor.receiver.MonthlyUsageWidget
 import com.godbeast.datamonitor.ui.components.CircularUsageWidgetPreview
 import com.godbeast.datamonitor.ui.components.DayGraphWidgetPreview
 import com.godbeast.datamonitor.ui.components.MonthHeatmapWidgetPreview
+import com.godbeast.datamonitor.ui.theme.AppTheme
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -56,6 +57,9 @@ fun WidgetsScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val savedOpacity by repository.widgetBackgroundOpacity.collectAsState(initial = 100)
+    val appTheme by repository.appTheme.collectAsState(initial = AppTheme.DEFAULT.key)
+    val usePrimaryAccent = AppTheme.fromKey(appTheme) == AppTheme.DYNAMIC &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     var sliderOpacity by remember(savedOpacity) { mutableFloatStateOf(savedOpacity.toFloat()) }
     val snappedOpacityPercent = snapToNearestFive(sliderOpacity)
     val liveOpacityFraction = (snappedOpacityPercent / 100f).coerceIn(0f, 1f)
@@ -152,7 +156,10 @@ fun WidgetsScreen(
                     showTransparencyBackdrop = showTransparencyBackdrop,
                     onAddClick = { pinWidget(context, DailyUsageWidget::class.java) }
                 ) {
-                    DayGraphWidgetPreview(backgroundOpacity = liveOpacityFraction)
+                    DayGraphWidgetPreview(
+                        backgroundOpacity = liveOpacityFraction,
+                        usePrimaryAccent = usePrimaryAccent,
+                    )
                 }
             }
 
@@ -164,7 +171,10 @@ fun WidgetsScreen(
                     showTransparencyBackdrop = showTransparencyBackdrop,
                     onAddClick = { pinWidget(context, MonthlyUsageWidget::class.java) }
                 ) {
-                    MonthHeatmapWidgetPreview(backgroundOpacity = liveOpacityFraction)
+                    MonthHeatmapWidgetPreview(
+                        backgroundOpacity = liveOpacityFraction,
+                        usePrimaryAccent = usePrimaryAccent,
+                    )
                 }
             }
 
@@ -176,7 +186,10 @@ fun WidgetsScreen(
                     showTransparencyBackdrop = showTransparencyBackdrop,
                     onAddClick = { pinWidget(context, CircularUsageWidget::class.java) }
                 ) {
-                    CircularUsageWidgetPreview(backgroundOpacity = liveOpacityFraction)
+                    CircularUsageWidgetPreview(
+                        backgroundOpacity = liveOpacityFraction,
+                        usePrimaryAccent = usePrimaryAccent,
+                    )
                 }
             }
         }

@@ -357,8 +357,12 @@ class MainActivity : ComponentActivity() {
                                 useAmoled = useAmoled,
                             ) {
                                 val systemDark = isSystemInDarkTheme()
+                                var previousSystemDark by remember { mutableStateOf(systemDark) }
                                 LaunchedEffect(systemDark) {
-                                    com.godbeast.datamonitor.receiver.refreshAllWidgets(applicationContext)
+                                    if (systemDark != previousSystemDark) {
+                                        previousSystemDark = systemDark
+                                        com.godbeast.datamonitor.receiver.refreshAllWidgets(applicationContext)
+                                    }
                                 }
                                 androidx.compose.material3.Surface(
                                     modifier = Modifier.fillMaxSize(),

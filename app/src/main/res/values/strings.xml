@@ -246,8 +246,6 @@
     <string name="settings_backup_export_desc">Save a .bmarchive file that survives app uninstall</string>
     <string name="settings_backup_import">Import history archive</string>
     <string name="settings_backup_import_desc">Restore history from a saved .bmarchive file</string>
-    <string name="settings_retention_policy_title">Data retention</string>
-    <string name="settings_retention_policy_desc">Hourly detail is kept for 5 years. Older data is kept as weekly, monthly and yearly totals.</string>
     <string name="settings_history_horizon_title">History available from</string>
     <string name="settings_auto_backup_title">Automatic device backup</string>
     <string name="toast_auto_backup_success">Device backup updated in Documents/ByteMonitor</string>
@@ -283,4 +281,41 @@
     <string name="speed_test_provider">Provider</string>
     <string name="speed_test_best_on_network">Best on this network</string>
     <string name="speed_test_recent_runs">Recent runs</string>
+
+    <!-- Backup & Restore -->
+    <string name="settings_backup_restore_title">Backup &amp; Restore</string>
+    <string name="settings_backup_restore_desc">Automatic backup, export &amp; import history</string>
+    <string name="settings_section_backup_options">Backup Options</string>
+
+    <!-- Network Info -->
+    <string name="settings_section_network">Network</string>
+    <string name="settings_network_info_title">Network Info</string>
+    <string name="settings_network_info_desc">Active connection, IP addresses, DNS &amp; link details</string>
+    <string name="network_info_section_connection">Connection</string>
+    <string name="network_info_section_link">Link &amp; Signal</string>
+    <string name="network_info_section_ip_dns">IP &amp; DNS</string>
+    <string name="network_info_transport">Active network</string>
+    <string name="network_info_status">Internet status</string>
+    <string name="network_info_metered">Metered state</string>
+    <string name="network_info_vpn">VPN</string>
+    <string name="network_info_roaming">Roaming</string>
+    <string name="network_info_interface">Interface</string>
+    <string name="network_info_bandwidth">Link bandwidth</string>
+    <string name="network_info_signal">Signal strength</string>
+    <string name="network_info_mtu">MTU</string>
+    <string name="network_info_ipv4">IPv4 address</string>
+    <string name="network_info_ipv6">IPv6 address</string>
+    <string name="network_info_dns">DNS servers</string>
+    <string name="network_info_private_dns">Private DNS</string>
+
+    <!-- Feedback & Support -->
+    <string name="settings_section_feedback">Feedback &amp; Support</string>
+    <string name="settings_report_bug_title">Report a bug</string>
+    <string name="settings_report_bug_desc">Submit a bug report with screenshots on GitHub</string>
+    <string name="settings_feature_request_title">Request a feature</string>
+    <string name="settings_feature_request_desc">Suggest a new feature or improvement</string>
+    <string name="settings_create_issue_title">Create an issue</string>
+    <string name="settings_create_issue_desc">Open a general issue or question on GitHub</string>
+    <string name="toast_open_link_failed">No browser found to open link</string>
+    <string name="toast_copied_value">%1$s copied to clipboard</string>
 </resources>

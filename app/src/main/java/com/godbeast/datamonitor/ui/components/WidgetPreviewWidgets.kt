@@ -27,7 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -42,6 +41,7 @@ import com.godbeast.datamonitor.receiver.currentMonthDailyTotals
 import com.godbeast.datamonitor.receiver.todayDownloadUploadTotals
 import com.godbeast.datamonitor.receiver.todayHourlyTotals
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
+import com.godbeast.datamonitor.ui.theme.LocalIsDarkTheme
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
 import com.godbeast.datamonitor.ui.theme.WidgetThemeResolver
 import com.godbeast.datamonitor.utils.PermissionHelper
@@ -55,18 +55,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun rememberWidgetThemeColors(backgroundOpacity: Float = 1f): WidgetThemeColors {
+private fun rememberWidgetThemeColors(
+    backgroundOpacity: Float = 1f,
+    usePrimaryAccent: Boolean = false,
+): WidgetThemeColors {
     val scheme = MaterialTheme.colorScheme
     val extended = LocalAppExtendedColors.current
-    val isDark = scheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val isAmoled = isDark && scheme.surface == Color.Black
     val clampedOpacity = backgroundOpacity.coerceIn(0f, 1f)
-    return remember(scheme, extended, isDark, isAmoled, clampedOpacity) {
+    return remember(scheme, extended, isDark, isAmoled, usePrimaryAccent, clampedOpacity) {
         WidgetThemeResolver.fromScheme(
             colorScheme = scheme,
             extendedColors = extended,
             isDark = isDark,
             isAmoled = isAmoled,
+            usePrimaryAccent = usePrimaryAccent,
             backgroundOpacity = clampedOpacity,
         )
     }
@@ -76,9 +80,10 @@ private fun rememberWidgetThemeColors(backgroundOpacity: Float = 1f): WidgetThem
 fun WidgetPreviewShell(
     height: Dp,
     backgroundOpacity: Float = 1f,
+    usePrimaryAccent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val theme = rememberWidgetThemeColors(backgroundOpacity)
+    val theme = rememberWidgetThemeColors(backgroundOpacity, usePrimaryAccent)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -105,9 +110,12 @@ private val SAMPLE_HOUR_SHAPE = doubleArrayOf(
 )
 
 @Composable
-fun DayGraphWidgetPreview(backgroundOpacity: Float = 1f) {
+fun DayGraphWidgetPreview(
+    backgroundOpacity: Float = 1f,
+    usePrimaryAccent: Boolean = false,
+) {
     val context = LocalContext.current
-    val theme = rememberWidgetThemeColors(backgroundOpacity)
+    val theme = rememberWidgetThemeColors(backgroundOpacity, usePrimaryAccent)
     val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
 
     var hourlyBytes by remember { mutableStateOf(LongArray(24)) }
@@ -131,7 +139,11 @@ fun DayGraphWidgetPreview(backgroundOpacity: Float = 1f) {
         letterSpacing = 0.sp,
     )
 
-    WidgetPreviewShell(height = 92.dp, backgroundOpacity = backgroundOpacity) {
+    WidgetPreviewShell(
+        height = 92.dp,
+        backgroundOpacity = backgroundOpacity,
+        usePrimaryAccent = usePrimaryAccent,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -207,9 +219,12 @@ fun DayGraphWidgetPreview(backgroundOpacity: Float = 1f) {
 }
 
 @Composable
-fun MonthHeatmapWidgetPreview(backgroundOpacity: Float = 1f) {
+fun MonthHeatmapWidgetPreview(
+    backgroundOpacity: Float = 1f,
+    usePrimaryAccent: Boolean = false,
+) {
     val context = LocalContext.current
-    val theme = rememberWidgetThemeColors(backgroundOpacity)
+    val theme = rememberWidgetThemeColors(backgroundOpacity, usePrimaryAccent)
     val today = remember { LocalDate.now() }
     val defaultDays = today.lengthOfMonth()
     val defaultElapsed = today.dayOfMonth
@@ -245,7 +260,11 @@ fun MonthHeatmapWidgetPreview(backgroundOpacity: Float = 1f) {
         WidgetBitmaps.heatmapLevels(dailyBytes, elapsedDays)
     }
 
-    WidgetPreviewShell(height = 92.dp, backgroundOpacity = backgroundOpacity) {
+    WidgetPreviewShell(
+        height = 92.dp,
+        backgroundOpacity = backgroundOpacity,
+        usePrimaryAccent = usePrimaryAccent,
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -290,9 +309,12 @@ fun MonthHeatmapWidgetPreview(backgroundOpacity: Float = 1f) {
 }
 
 @Composable
-fun CircularUsageWidgetPreview(backgroundOpacity: Float = 1f) {
+fun CircularUsageWidgetPreview(
+    backgroundOpacity: Float = 1f,
+    usePrimaryAccent: Boolean = false,
+) {
     val context = LocalContext.current
-    val theme = rememberWidgetThemeColors(backgroundOpacity)
+    val theme = rememberWidgetThemeColors(backgroundOpacity, usePrimaryAccent)
     val density = LocalDensity.current.density
 
     var split by remember {

@@ -1,18 +1,19 @@
-// System settings screen: appearance, refresh, widgets and app information.
-// English-only, no legal pages. Monitoring is permanent and notification-free.
+// System settings screen: appearance, widgets, network, history/backup, feedback, and app information.
 package com.godbeast.datamonitor.ui.screens
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -35,9 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import com.godbeast.datamonitor.BuildConfig
 import com.godbeast.datamonitor.R
-import com.godbeast.datamonitor.data.history.ArchiveBackup
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.ui.components.SettingsGroup
 import com.godbeast.datamonitor.ui.components.SettingsItem
@@ -45,15 +49,41 @@ import com.godbeast.datamonitor.ui.dialogs.*
 import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
-import kotlinx.coroutines.launch
 
 private const val REPO_URL = "https://github.com/G0DBeasT/bytemonitor"
+private const val FEATURE_REQUEST_URL =
+    "https://github.com/G0DBeasT/bytemonitor/issues/new?template=feature_request.yml"
+private const val NEW_ISSUE_URL =
+    "https://github.com/G0DBeasT/bytemonitor/issues/new"
+
+private fun buildBugReportUrl(): String {
+    val appVersion = Uri.encode("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    val device = Uri.encode("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+    return "https://github.com/G0DBeasT/bytemonitor/issues/new?template=bug_report.yml&app_version=$appVersion&device=$device"
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+    val activity = context.findActivity()
+    val targetContext = activity ?: context
+    if (targetContext !is Activity) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        targetContext.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, R.string.toast_open_link_failed, Toast.LENGTH_SHORT).show()
+    }
+}
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onOpenWidgets: () -> Unit,
+    onOpenNetworkInfo: () -> Unit,
+    onOpenBackupSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
+    historyRefreshToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -103,97 +133,22 @@ fun SettingsScreen(
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode
             "${packageInfo.versionName} ($code)"
         } catch (_: Exception) {
-            "2.4.0 (42)"
+            "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         }
     }
 
-    var showThemeModeDialog by remember { mutableStateOf(value = false) }
-    var showThemeDialog by remember { mutableStateOf(value = false) }
+    var showThemeModeDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
-    val coroutineScope = rememberCoroutineScope()
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val ok = ArchiveBackup.exportArchive(context, uri)
-                Toast.makeText(
-                    context,
-                    if (ok) R.string.toast_export_success else R.string.toast_export_failed,
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-    }
-
-    var horizonDay by remember {
+    val horizonDay by remember(historyRefreshToken) {
         mutableStateOf(UsageHistoryDb.get(context).meta("horizon_day"))
     }
-    var linkedFolderUri by remember {
-        mutableStateOf(ArchiveBackup.getLinkedFolderUri(context))
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val ok = ArchiveBackup.importArchive(context, uri)
-                if (ok) {
-                    horizonDay = UsageHistoryDb.get(context).meta("horizon_day")
-                }
-                Toast.makeText(
-                    context,
-                    if (ok) R.string.toast_import_success else R.string.toast_import_failed,
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-    }
-
     val horizonString = remember(horizonDay) {
-        if (horizonDay != null) {
-            val date = java.time.LocalDate.ofEpochDay(horizonDay!!)
-            date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
-        } else {
-            null
-        }
-    }
-
-    var lastBackupMs by remember { mutableStateOf(ArchiveBackup.lastAutoBackupTimeMillis(context)) }
-    val folderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri ->
-        if (treeUri != null) {
-            ArchiveBackup.linkBackupFolder(context, treeUri)
-            linkedFolderUri = treeUri
-            coroutineScope.launch {
-                val restored = ArchiveBackup.restoreAllFromLinkedFolder(context)
-                val synced = ArchiveBackup.syncAutoBackup(context, force = true)
-                horizonDay = UsageHistoryDb.get(context).meta("horizon_day")
-                if (synced) lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
-                val msg = when {
-                    restored > 0 -> "Linked folder & restored $restored backup(s)"
-                    synced -> "Backup folder linked & synced"
-                    else -> "Backup folder linked"
-                }
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    val backupLocationLabel = if (linkedFolderUri != null) "Linked backup folder" else "Documents/ByteMonitor"
-    val autoBackupSubtitle = remember(lastBackupMs, backupLocationLabel) {
-        if (lastBackupMs != null && (lastBackupMs ?: 0L) > 0L) {
-            val formatted = com.godbeast.datamonitor.utils.DateFormats.format(
-                com.godbeast.datamonitor.utils.DateFormats.BACKUP_TIMESTAMP,
-                lastBackupMs!!
-            )
-            "Auto-saved to $backupLocationLabel ($formatted)"
-        } else {
-            "Tap to link Documents/ByteMonitor for reinstall-safe auto-backup"
+        horizonDay?.let {
+            java.time.LocalDate.ofEpochDay(it)
+                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
         }
     }
 
@@ -245,264 +200,273 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
         ) {
+            // 1. Appearance
             SettingsGroup(
-            title = stringResource(R.string.settings_section_appearance),
-            icon = Icons.Outlined.Palette,
-            staggerIndex = 0,
-            isFirstGroup = true
-        ) {
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Contrast,
-                    title = stringResource(R.string.settings_theme_mode),
-                    subtitle = themeModeLabel,
-                    onClick = { showThemeModeDialog = true },
-                    position = position
-                )
-            }
-
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Palette,
-                    title = stringResource(R.string.settings_app_theme),
-                    subtitle = activeAppTheme.displayName,
-                    onClick = { showThemeDialog = true },
-                    position = position
-                )
-            }
-
-            animatedItem(visible = isDark) { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.DarkMode,
-                    title = stringResource(R.string.settings_amoled_mode),
-                    subtitle = stringResource(R.string.settings_amoled_mode_desc),
-                    onClick = {
-                        themeTransition.startTransition {
-                            viewModel.setUseAmoled(!useAmoled)
-                        }
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = useAmoled,
-                            onCheckedChange = { checked ->
-                                themeTransition.startTransition {
-                                    viewModel.setUseAmoled(checked)
-                                }
-                            },
-                            colors = switchColors,
-                            thumbContent = { thumbContent(useAmoled) }
-                        )
-                    },
-                    position = position
-                )
-            }
-        }
-
-        SettingsGroup(
-            title = stringResource(R.string.settings_section_widget),
-            icon = Icons.Outlined.Widgets,
-            staggerIndex = 1
-        ) {
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Widgets,
-                    title = stringResource(R.string.title_homescreen_widgets),
-                    subtitle = stringResource(R.string.settings_home_widgets_desc),
-                    onClick = onOpenWidgets,
-                    position = position
-                )
-            }
-        }
-
-        SettingsGroup(
-            title = stringResource(R.string.settings_section_history_backup),
-            icon = Icons.Outlined.CloudQueue,
-            staggerIndex = 2
-        ) {
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.History,
-                    title = stringResource(R.string.settings_retention_policy_title),
-                    subtitle = stringResource(R.string.settings_retention_policy_desc),
-                    position = position
-                )
-            }
-
-            if (horizonString != null) {
+                title = stringResource(R.string.settings_section_appearance),
+                icon = Icons.Outlined.Palette,
+                staggerIndex = 0,
+                isFirstGroup = true
+            ) {
                 item { position ->
                     SettingsItem(
-                        icon = Icons.Rounded.CalendarMonth,
-                        title = stringResource(R.string.settings_history_horizon_title),
-                        subtitle = horizonString,
+                        icon = Icons.Rounded.Contrast,
+                        title = stringResource(R.string.settings_theme_mode),
+                        subtitle = themeModeLabel,
+                        onClick = { showThemeModeDialog = true },
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.settings_app_theme),
+                        subtitle = activeAppTheme.displayName,
+                        onClick = { showThemeDialog = true },
+                        position = position
+                    )
+                }
+
+                animatedItem(visible = isDark) { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.DarkMode,
+                        title = stringResource(R.string.settings_amoled_mode),
+                        subtitle = stringResource(R.string.settings_amoled_mode_desc),
+                        onClick = {
+                            themeTransition.startTransition {
+                                viewModel.setUseAmoled(!useAmoled)
+                            }
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = useAmoled,
+                                onCheckedChange = { checked ->
+                                    themeTransition.startTransition {
+                                        viewModel.setUseAmoled(checked)
+                                    }
+                                },
+                                colors = switchColors,
+                                thumbContent = { thumbContent(useAmoled) }
+                            )
+                        },
                         position = position
                     )
                 }
             }
 
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Sync,
-                    title = stringResource(R.string.settings_auto_backup_title),
-                    subtitle = autoBackupSubtitle,
-                    onClick = {
-                        if (linkedFolderUri == null) {
-                            folderPickerLauncher.launch(ArchiveBackup.suggestedInitialDocumentsUri())
-                        } else {
-                            coroutineScope.launch {
-                                val ok = ArchiveBackup.syncAutoBackup(context, force = true)
-                                if (ok) {
-                                    lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
-                                    horizonDay = UsageHistoryDb.get(context).meta("horizon_day")
-                                }
-                                Toast.makeText(
-                                    context,
-                                    if (ok) R.string.toast_auto_backup_success else R.string.toast_export_failed,
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    },
-                    position = position
-                )
+            // 2. Home Widget
+            SettingsGroup(
+                title = stringResource(R.string.settings_section_widget),
+                icon = Icons.Outlined.Widgets,
+                staggerIndex = 1
+            ) {
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Widgets,
+                        title = stringResource(R.string.title_homescreen_widgets),
+                        subtitle = stringResource(R.string.settings_home_widgets_desc),
+                        onClick = onOpenWidgets,
+                        position = position
+                    )
+                }
             }
 
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Upload,
-                    title = stringResource(R.string.settings_backup_export),
-                    subtitle = stringResource(R.string.settings_backup_export_desc),
-                    onClick = {
-                        val dateStr = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"))
-                        exportLauncher.launch("bytemonitor-history-$dateStr.bmarchive")
-                    },
-                    position = position
-                )
+            // 3. Network (New)
+            SettingsGroup(
+                title = stringResource(R.string.settings_section_network),
+                icon = Icons.Outlined.Router,
+                staggerIndex = 2
+            ) {
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.NetworkCheck,
+                        title = stringResource(R.string.settings_network_info_title),
+                        subtitle = stringResource(R.string.settings_network_info_desc),
+                        onClick = onOpenNetworkInfo,
+                        position = position
+                    )
+                }
             }
 
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Download,
-                    title = stringResource(R.string.settings_backup_import),
-                    subtitle = stringResource(R.string.settings_backup_import_desc),
-                    onClick = {
-                        importLauncher.launch(arrayOf("*/*"))
-                    },
-                    position = position
-                )
-            }
-        }
-
-        SettingsGroup(
-            title = stringResource(R.string.settings_section_about),
-            icon = Icons.Outlined.Info,
-            staggerIndex = 3
-        ) {
-            item { position ->
-                SettingsItem(
-                    icon = painterResource(id = R.drawable.ic_github),
-                    title = stringResource(R.string.settings_repo_link),
-                    trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, REPO_URL.toUri())
-                        val activity = context.findActivity()
-                        val targetContext = activity ?: context
-                        if (targetContext !is Activity) {
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try {
-                            targetContext.startActivity(intent)
-                        } catch (_: Exception) {}
-                    },
-                    position = position
-                )
-            }
-
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Sync,
-                    title = stringResource(R.string.settings_auto_check_updates),
-                    subtitle = stringResource(R.string.settings_auto_check_updates_desc),
-                    onClick = { viewModel.setCheckUpdatesAutomatically(context, !checkUpdatesAutomatically) },
-                    trailingContent = {
-                        Switch(
-                            checked = checkUpdatesAutomatically,
-                            onCheckedChange = { viewModel.setCheckUpdatesAutomatically(context, it) },
-                            colors = switchColors,
-                            thumbContent = { thumbContent(checkUpdatesAutomatically) }
+            // 4. History & Backup (Retention removed; Auto-backup, Export & Import moved to Backup & Restore)
+            SettingsGroup(
+                title = stringResource(R.string.settings_section_history_backup),
+                icon = Icons.Outlined.CloudQueue,
+                staggerIndex = 3
+            ) {
+                if (horizonString != null) {
+                    item { position ->
+                        SettingsItem(
+                            icon = Icons.Rounded.CalendarMonth,
+                            title = stringResource(R.string.settings_history_horizon_title),
+                            subtitle = horizonString,
+                            position = position
                         )
-                    },
-                    position = position
-                )
-            }
-
-            item { position ->
-                val onToggleUpdateNotifs: (Boolean) -> Unit = { desired ->
-                    if (desired && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        viewModel.setUpdateNotificationsEnabled(context, desired)
                     }
                 }
-                SettingsItem(
-                    icon = Icons.Rounded.NotificationsActive,
-                    title = stringResource(R.string.settings_update_notifications),
-                    subtitle = stringResource(R.string.settings_update_notifications_desc),
-                    onClick = { onToggleUpdateNotifs(!updateNotificationsEnabled) },
-                    trailingContent = {
-                        Switch(
-                            checked = updateNotificationsEnabled,
-                            onCheckedChange = onToggleUpdateNotifs,
-                            colors = switchColors,
-                            thumbContent = { thumbContent(updateNotificationsEnabled) }
-                        )
-                    },
-                    position = position
-                )
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Backup,
+                        title = stringResource(R.string.settings_backup_restore_title),
+                        subtitle = stringResource(R.string.settings_backup_restore_desc),
+                        onClick = onOpenBackupSettings,
+                        position = position
+                    )
+                }
             }
 
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Science,
-                    title = stringResource(R.string.settings_include_prereleases),
-                    subtitle = stringResource(R.string.settings_include_prereleases_desc),
-                    onClick = { viewModel.setIncludePreReleases(!includePreReleases) },
-                    trailingContent = {
-                        Switch(
-                            checked = includePreReleases,
-                            onCheckedChange = { viewModel.setIncludePreReleases(it) },
-                            colors = switchColors,
-                            thumbContent = { thumbContent(includePreReleases) }
-                        )
-                    },
-                    position = position
-                )
+            // 5. Feedback & Support (New — 3 distinct GitHub links)
+            SettingsGroup(
+                title = stringResource(R.string.settings_section_feedback),
+                icon = Icons.Outlined.Feedback,
+                staggerIndex = 4
+            ) {
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.BugReport,
+                        title = stringResource(R.string.settings_report_bug_title),
+                        subtitle = stringResource(R.string.settings_report_bug_desc),
+                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openExternalUrl(context, buildBugReportUrl()) },
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Lightbulb,
+                        title = stringResource(R.string.settings_feature_request_title),
+                        subtitle = stringResource(R.string.settings_feature_request_desc),
+                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openExternalUrl(context, FEATURE_REQUEST_URL) },
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.RateReview,
+                        title = stringResource(R.string.settings_create_issue_title),
+                        subtitle = stringResource(R.string.settings_create_issue_desc),
+                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openExternalUrl(context, NEW_ISSUE_URL) },
+                        position = position
+                    )
+                }
             }
 
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Refresh,
-                    title = stringResource(R.string.settings_check_updates),
-                    subtitle = stringResource(R.string.settings_check_updates_desc),
-                    onClick = onCheckForUpdates,
-                    position = position
-                )
+            // 6. About
+            SettingsGroup(
+                title = stringResource(R.string.settings_section_about),
+                icon = Icons.Outlined.Info,
+                staggerIndex = 5
+            ) {
+                item { position ->
+                    SettingsItem(
+                        icon = painterResource(id = R.drawable.ic_github),
+                        title = stringResource(R.string.settings_repo_link),
+                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openExternalUrl(context, REPO_URL) },
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Sync,
+                        title = stringResource(R.string.settings_auto_check_updates),
+                        subtitle = stringResource(R.string.settings_auto_check_updates_desc),
+                        onClick = { viewModel.setCheckUpdatesAutomatically(context, !checkUpdatesAutomatically) },
+                        trailingContent = {
+                            Switch(
+                                checked = checkUpdatesAutomatically,
+                                onCheckedChange = { viewModel.setCheckUpdatesAutomatically(context, it) },
+                                colors = switchColors,
+                                thumbContent = { thumbContent(checkUpdatesAutomatically) }
+                            )
+                        },
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    val onToggleUpdateNotifs: (Boolean) -> Unit = { desired ->
+                        if (desired && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.setUpdateNotificationsEnabled(context, desired)
+                        }
+                    }
+                    SettingsItem(
+                        icon = Icons.Rounded.NotificationsActive,
+                        title = stringResource(R.string.settings_update_notifications),
+                        subtitle = stringResource(R.string.settings_update_notifications_desc),
+                        onClick = { onToggleUpdateNotifs(!updateNotificationsEnabled) },
+                        trailingContent = {
+                            Switch(
+                                checked = updateNotificationsEnabled,
+                                onCheckedChange = onToggleUpdateNotifs,
+                                colors = switchColors,
+                                thumbContent = { thumbContent(updateNotificationsEnabled) }
+                            )
+                        },
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Science,
+                        title = stringResource(R.string.settings_include_prereleases),
+                        subtitle = stringResource(R.string.settings_include_prereleases_desc),
+                        onClick = { viewModel.setIncludePreReleases(!includePreReleases) },
+                        trailingContent = {
+                            Switch(
+                                checked = includePreReleases,
+                                onCheckedChange = { viewModel.setIncludePreReleases(it) },
+                                colors = switchColors,
+                                thumbContent = { thumbContent(includePreReleases) }
+                            )
+                        },
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Refresh,
+                        title = stringResource(R.string.settings_check_updates),
+                        subtitle = stringResource(R.string.settings_check_updates_desc),
+                        onClick = onCheckForUpdates,
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Info,
+                        title = stringResource(R.string.settings_version_label),
+                        subtitle = versionName,
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("ByteMonitor Version", versionName))
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.toast_copied_value, "Version"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        trailingIcon = Icons.Rounded.ContentCopy,
+                        position = position
+                    )
+                }
             }
 
-            item { position ->
-                SettingsItem(
-                    icon = Icons.Rounded.Info,
-                    title = stringResource(R.string.settings_version_label),
-                    subtitle = versionName,
-                    showChevron = true,
-                    position = position
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(96.dp).navigationBarsPadding())
+            Spacer(modifier = Modifier.height(96.dp).navigationBarsPadding())
         }
     }
 
