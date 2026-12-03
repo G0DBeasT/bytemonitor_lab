@@ -39,6 +39,7 @@ class NetworkStatsDataSource(context: Context) {
         transportType: Int,
         startTime: Long,
         endTime: Long,
+        maxBucketSpanMs: Long = Long.MAX_VALUE,
     ): LongArray {
         if (endTime <= startTime) return longArrayOf(0L, 0L)
         var rx = 0L
@@ -48,6 +49,8 @@ class NetworkStatsDataSource(context: Context) {
                 val bucket = NetworkStats.Bucket()
                 while (stats.hasNextBucket()) {
                     stats.getNextBucket(bucket)
+                    val span = bucket.endTimeStamp - bucket.startTimeStamp
+                    if (span <= 0L || span > maxBucketSpanMs) continue
                     rx += bucket.rxBytes
                     tx += bucket.txBytes
                 }
@@ -60,10 +63,14 @@ class NetworkStatsDataSource(context: Context) {
      * Queries combined cellular + Wi-Fi device split over `[startTime, endTime]`.
      * Returns `[cellRx, cellTx, wifiRx, wifiTx]`.
      */
-    fun queryDeviceSplitArray(startTime: Long, endTime: Long): LongArray {
+    fun queryDeviceSplitArray(
+        startTime: Long,
+        endTime: Long,
+        maxBucketSpanMs: Long = Long.MAX_VALUE,
+    ): LongArray {
         if (endTime <= startTime) return LongArray(4)
-        val cellular = querySummarySplit(NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime)
-        val wifi = querySummarySplit(NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime)
+        val cellular = querySummarySplit(NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime, maxBucketSpanMs)
+        val wifi = querySummarySplit(NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime, maxBucketSpanMs)
         return longArrayOf(cellular[0], cellular[1], wifi[0], wifi[1])
     }
 

@@ -58,6 +58,8 @@ class AppDetailViewModel(
 
     var chartPeriodOffset by mutableIntStateOf(initialPeriodOffset)
         private set
+    var earliestDataDay by mutableStateOf<java.time.LocalDate?>(null)
+        private set
     var chartSelectedIndex by mutableIntStateOf(-1)
         private set
 
@@ -129,7 +131,7 @@ class AppDetailViewModel(
     }
 
     fun shiftChartPeriod(delta: Int) {
-        val maxBack = ChartPeriodPolicy.maxBackByRange[chartRange] ?: 0
+        val maxBack = ChartPeriodPolicy.maxBackOffset(chartRange, earliestDataDay)
         val next = (chartPeriodOffset + delta).coerceIn(-maxBack, 0)
         if (next == chartPeriodOffset) return
         chartPeriodOffset = next
@@ -139,7 +141,8 @@ class AppDetailViewModel(
         loadData()
     }
 
-    fun canGoBack(): Boolean = ChartPeriodPolicy.canGoBack(chartRange, chartPeriodOffset)
+    fun canGoBack(): Boolean =
+        ChartPeriodPolicy.canGoBack(chartRange, chartPeriodOffset, earliestDataDay)
 
     fun canGoForward(): Boolean = ChartPeriodPolicy.canGoForward(chartPeriodOffset)
 
@@ -203,6 +206,10 @@ class AppDetailViewModel(
             val todayDay = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute)
             val todayStart = UsageArchive.dayStart(todayDay, resetHour, resetMinute)
             val monthStart = UsageArchive.dayStart(todayDay.withDayOfMonth(1), resetHour, resetMinute)
+            val earliestEpoch = UsageHistoryDb.get(applicationContext).earliestAppUsageDay(uids)
+            val resolvedEarliest = earliestEpoch?.let { java.time.LocalDate.ofEpochDay(it) }
+            val maxBackNow = ChartPeriodPolicy.maxBackOffset(chartRange, resolvedEarliest, todayDay)
+            val clampedOffset = chartPeriodOffset.coerceIn(-maxBackNow, 0)
 
             val chartData = buildChartData(
                 range = chartRange,
@@ -213,12 +220,16 @@ class AppDetailViewModel(
                 currentTime = currentTime,
                 todayStart = todayStart,
                 monthStart = monthStart,
-                periodOffset = chartPeriodOffset,
+                periodOffset = clampedOffset,
             )
 
             currentChartData = chartData
 
             withContext(Dispatchers.Main) {
+                earliestDataDay = resolvedEarliest
+                if (chartPeriodOffset != clampedOffset) {
+                    chartPeriodOffset = clampedOffset
+                }
                 chartLabels = chartData.labels
                 chartAxisLabels = chartData.axisLabels
                 chartDates = chartData.dates

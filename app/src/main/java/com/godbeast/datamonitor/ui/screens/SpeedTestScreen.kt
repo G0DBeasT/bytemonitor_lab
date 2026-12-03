@@ -2,7 +2,7 @@ package com.godbeast.datamonitor.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -23,7 +23,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,25 +40,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +66,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -78,18 +78,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
-import com.godbeast.datamonitor.data.speedtest.NetworkBestMetrics
+import com.godbeast.datamonitor.data.speedtest.SpeedSample
 import com.godbeast.datamonitor.data.speedtest.SpeedTestChartTab
+import com.godbeast.datamonitor.data.speedtest.SpeedTestEngine
 import com.godbeast.datamonitor.data.speedtest.SpeedTestPhase
-import com.godbeast.datamonitor.data.speedtest.SpeedTestRun
 import com.godbeast.datamonitor.data.speedtest.SpeedTestUiState
+import com.godbeast.datamonitor.ui.components.SlidingPillSegmentedBar
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.viewmodels.SpeedTestViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.sqrt
 
 @Composable
 fun SpeedTestScreen(
@@ -110,23 +110,12 @@ fun SpeedTestScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = stringResource(R.string.title_speed_test),
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onBackground,
             )
-
-            if (uiState.recentRuns.isNotEmpty()) {
-                IconButton(onClick = { viewModel.clearHistory() }) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.cd_clear_speed_history),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
 
         AnimatedContent(
@@ -143,9 +132,7 @@ fun SpeedTestScreen(
             modifier = Modifier.weight(1f),
         ) { started ->
             if (!started) {
-                SpeedTestReadyView(
-                    onStartTest = { viewModel.startTest() },
-                )
+                SpeedTestReadyView(onStartTest = { viewModel.startTest() })
             } else {
                 SpeedTestActiveView(
                     uiState = uiState,
@@ -233,7 +220,6 @@ private fun SpeedTestReadyView(
 
         Spacer(modifier = Modifier.height(44.dp))
 
-        // Large Animated Circular "Start test" Button
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(256.dp),
@@ -269,9 +255,7 @@ private fun SpeedTestReadyView(
                 tonalElevation = 6.dp,
                 modifier = Modifier
                     .size(192.dp)
-                    .bounceClick(scaleDown = 0.92f) {
-                        onStartTest()
-                    },
+                    .bounceClick(scaleDown = 0.92f) { onStartTest() },
             ) {
                 Box(
                     modifier = Modifier
@@ -324,7 +308,7 @@ private fun SpeedTestActiveView(
 
     val animatedProgress by animateFloatAsState(
         targetValue = uiState.progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 280, easing = LinearEasing),
+        animationSpec = tween(durationMillis = 220, easing = LinearEasing),
         label = "SpeedTestProgress",
     )
 
@@ -333,11 +317,13 @@ private fun SpeedTestActiveView(
         SpeedTestPhase.LATENCY -> stringResource(R.string.speed_test_phase_latency)
         SpeedTestPhase.DOWNLOAD -> stringResource(R.string.speed_test_phase_download)
         SpeedTestPhase.UPLOAD -> stringResource(R.string.speed_test_phase_upload)
-        SpeedTestPhase.PACKET_LOSS -> stringResource(R.string.speed_test_phase_packet_loss)
         SpeedTestPhase.COMPLETE -> ""
         SpeedTestPhase.ERROR -> uiState.errorMessage ?: stringResource(R.string.speed_test_error_generic)
         SpeedTestPhase.IDLE -> ""
     }
+
+    val isGraphLive = (uiState.phase == SpeedTestPhase.DOWNLOAD && uiState.selectedTab == SpeedTestChartTab.DOWNLOAD) ||
+        (uiState.phase == SpeedTestPhase.UPLOAD && uiState.selectedTab == SpeedTestChartTab.UPLOAD)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -386,7 +372,7 @@ private fun SpeedTestActiveView(
             }
         }
 
-        // Live Graph Card with Download / Upload Segmented Pill
+        // Smooth Live Graph Card
         item(key = "live_graph_card") {
             SpeedTestGraphCard(
                 selectedTab = uiState.selectedTab,
@@ -394,6 +380,7 @@ private fun SpeedTestActiveView(
                 liveMbps = uiState.activeLiveMbps,
                 peakMbps = uiState.activePeakMbps,
                 averageMbps = uiState.activeAverageMbps,
+                isLiveSampling = isGraphLive,
                 lineColor = if (uiState.selectedTab == SpeedTestChartTab.DOWNLOAD) {
                     extendedColors.chartDownload
                 } else {
@@ -403,7 +390,7 @@ private fun SpeedTestActiveView(
             )
         }
 
-        // Primary Download & Upload Result Cards
+        // Download & Upload Result Cards
         item(key = "primary_speed_cards") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -441,71 +428,7 @@ private fun SpeedTestActiveView(
             }
         }
 
-        // Packet Loss
-        item(key = "packet_loss_card") {
-            InfoMetricCard(
-                label = stringResource(R.string.speed_test_packet_loss),
-                value = uiState.packetLossPercent?.let { "$it%" } ?: "-",
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // IPv4, IPv6, Server, Provider
-        item(key = "ipv4_card") {
-            InfoMetricCard(
-                label = stringResource(R.string.speed_test_ipv4),
-                value = uiState.ipv4Address ?: "-",
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item(key = "ipv6_card") {
-            InfoMetricCard(
-                label = stringResource(R.string.speed_test_ipv6),
-                value = uiState.ipv6Address ?: "-",
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item(key = "server_card") {
-            InfoMetricCard(
-                label = stringResource(R.string.speed_test_server),
-                value = uiState.serverLabel ?: "-",
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item(key = "provider_card") {
-            InfoMetricCard(
-                label = stringResource(R.string.speed_test_provider),
-                value = uiState.providerLabel ?: "-",
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // Best on this network
-        uiState.bestOnNetwork?.let { best ->
-            item(key = "best_on_network_section") {
-                BestOnNetworkSection(best = best)
-            }
-        }
-
-        // Recent runs
-        if (uiState.recentRuns.isNotEmpty()) {
-            item(key = "recent_runs_header") {
-                Text(
-                    text = stringResource(R.string.speed_test_recent_runs),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-                )
-            }
-            items(
-                items = uiState.recentRuns,
-                key = { "run_${it.timestampMillis}" },
-            ) { run ->
-                RecentRunCard(run = run)
-            }
-        }
-
-        // Bottom Action Pill ("Stop" while running, "Test again" when finished)
+        // Action Pill ("Stop" while running, "Test again" when finished)
         item(key = "action_button") {
             Spacer(modifier = Modifier.height(6.dp))
             if (uiState.isRunning) {
@@ -546,10 +469,11 @@ private fun SpeedTestActiveView(
 @Composable
 private fun SpeedTestGraphCard(
     selectedTab: SpeedTestChartTab,
-    samples: List<Float>,
+    samples: List<SpeedSample>,
     liveMbps: Double?,
     peakMbps: Double?,
     averageMbps: Double?,
+    isLiveSampling: Boolean,
     lineColor: Color,
     onSelectTab: (SpeedTestChartTab) -> Unit,
 ) {
@@ -563,38 +487,20 @@ private fun SpeedTestGraphCard(
                 .fillMaxWidth()
                 .padding(16.dp),
         ) {
-            // Segmented Pill Toggle: Download | Upload
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SegmentedTabItem(
-                        label = stringResource(R.string.label_download),
-                        selected = selectedTab == SpeedTestChartTab.DOWNLOAD,
-                        onClick = { onSelectTab(SpeedTestChartTab.DOWNLOAD) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    SegmentedTabItem(
-                        label = stringResource(R.string.label_upload),
-                        selected = selectedTab == SpeedTestChartTab.UPLOAD,
-                        onClick = { onSelectTab(SpeedTestChartTab.UPLOAD) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            SlidingPillSegmentedBar(
+                options = listOf(
+                    stringResource(R.string.label_download),
+                    stringResource(R.string.label_upload),
+                ),
+                selectedIndex = if (selectedTab == SpeedTestChartTab.DOWNLOAD) 0 else 1,
+                onSelect = { idx ->
+                    onSelectTab(if (idx == 0) SpeedTestChartTab.DOWNLOAD else SpeedTestChartTab.UPLOAD)
+                },
+                height = 42.dp,
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Live Speed Indicator Dot + Value
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -614,7 +520,6 @@ private fun SpeedTestGraphCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Live Area/Line Chart
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -629,9 +534,11 @@ private fun SpeedTestGraphCard(
                     )
                 } else {
                     LiveSpeedLineChart(
+                        tabKey = selectedTab,
                         samples = samples,
+                        isLiveSampling = isLiveSampling,
                         lineColor = lineColor,
-                        gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
                         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -640,7 +547,6 @@ private fun SpeedTestGraphCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Peak & Average Footer
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -676,65 +582,62 @@ private fun SpeedTestGraphCard(
     }
 }
 
-@Composable
-private fun SegmentedTabItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(220),
-        label = "SegTabBg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(220),
-        label = "SegTabText",
-    )
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(CircleShape)
-            .background(bgColor)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
+/**
+ * 60/120fps fixed-time left-to-right Monotone Cubic Hermite Spline chart:
+ * - Plots each sample at its elapsed phase fraction (zero horizontal squishing).
+ * - Smoothly interpolates the leading tip and Y-axis ceiling transitions.
+ */
 @Composable
 private fun LiveSpeedLineChart(
-    samples: List<Float>,
+    tabKey: SpeedTestChartTab,
+    samples: List<SpeedSample>,
+    isLiveSampling: Boolean,
     lineColor: Color,
     gridColor: Color,
     labelColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val rawMax = samples.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-    val ceiling = computeNiceCeiling(rawMax)
-    val ticks = remember(ceiling) {
+    val rawMax = samples.maxOfOrNull { it.mbps }?.coerceAtLeast(1f) ?: 1f
+    val targetCeiling = computeNiceCeiling(rawMax)
+
+    val animatedCeiling by animateFloatAsState(
+        targetValue = targetCeiling.toFloat(),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "SpeedChartCeiling",
+    )
+
+    val tipProgress = remember(tabKey) { Animatable(1f) }
+    var lastObservedSize by remember(tabKey) { mutableIntStateOf(samples.size) }
+
+    LaunchedEffect(tabKey, samples.size) {
+        val currentSize = samples.size
+        if (isLiveSampling && currentSize == lastObservedSize + 1 && currentSize >= 2) {
+            tipProgress.snapTo(0f)
+            tipProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = SpeedTestEngine.SAMPLE_INTERVAL_MS.toInt(),
+                    easing = LinearEasing,
+                ),
+            )
+        } else {
+            tipProgress.snapTo(1f)
+        }
+        lastObservedSize = currentSize
+    }
+
+    val ticks = remember(targetCeiling) {
         listOf(
-            ceiling,
-            (ceiling * 2f / 3f).toInt(),
-            (ceiling / 3f).toInt(),
+            targetCeiling,
+            (targetCeiling * 2f / 3f).toInt(),
+            (targetCeiling / 3f).toInt(),
             0,
         )
     }
 
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
+
     Row(modifier = modifier) {
-        // Y-axis numeric labels
         Column(
             modifier = Modifier
                 .width(34.dp)
@@ -755,7 +658,6 @@ private fun LiveSpeedLineChart(
             }
         }
 
-        // Line & gradient area canvas
         Canvas(
             modifier = Modifier
                 .weight(1f)
@@ -764,9 +666,10 @@ private fun LiveSpeedLineChart(
         ) {
             val w = size.width
             val h = size.height
-            if (w <= 0f || h <= 0f) return@Canvas
+            if (w <= 0f || h <= 0f || samples.isEmpty()) return@Canvas
 
-            // Horizontal subtle gridlines
+            val safeCeiling = animatedCeiling.coerceAtLeast(1f)
+
             for (i in 0..3) {
                 val y = h * (i / 3f)
                 drawLine(
@@ -774,39 +677,98 @@ private fun LiveSpeedLineChart(
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = 1.dp.toPx(),
+                    pathEffect = if (i in 1..2) dashEffect else null,
                 )
+            }
+
+            fun valueToY(mbps: Float): Float {
+                val ratio = (mbps / safeCeiling).coerceIn(0f, 1f)
+                return h - (ratio * h)
+            }
+
+            // Build time-anchored screen coordinates; anchor start at x = 0 so curve sweeps smoothly left -> right
+            val pts = ArrayList<Offset>(samples.size + 1)
+            val firstSample = samples.first()
+            if (firstSample.fraction > 0.005f) {
+                pts.add(Offset(0f, valueToY(firstSample.mbps)))
+            }
+
+            val t = tipProgress.value.coerceIn(0f, 1f)
+            val lastIdx = samples.lastIndex
+
+            for (i in 0 until lastIdx) {
+                val s = samples[i]
+                pts.add(Offset((s.fraction.coerceIn(0f, 1f)) * w, valueToY(s.mbps)))
             }
 
             if (samples.size == 1) {
-                val y = h - (samples.first().coerceIn(0f, ceiling.toFloat()) / ceiling.toFloat()) * h
-                drawLine(
-                    color = lineColor,
-                    start = Offset(0f, y),
-                    end = Offset(w, y),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                return@Canvas
+                pts.add(Offset((firstSample.fraction.coerceIn(0.02f, 1f)) * w, valueToY(firstSample.mbps)))
+            } else {
+                val prev = samples[lastIdx - 1]
+                val curr = samples[lastIdx]
+                val interpFrac = prev.fraction + (curr.fraction - prev.fraction) * t
+                val interpMbps = prev.mbps + (curr.mbps - prev.mbps) * t
+                pts.add(Offset(interpFrac.coerceIn(0f, 1f) * w, valueToY(interpMbps)))
             }
 
-            val stepX = w / (samples.size - 1).coerceAtLeast(1)
-            val strokePath = Path()
-            val fillPath = Path()
+            if (pts.size < 2) return@Canvas
 
-            samples.forEachIndexed { idx, value ->
-                val x = idx * stepX
-                val ratio = (value / ceiling.toFloat()).coerceIn(0f, 1f)
-                val y = h - (ratio * h)
-                if (idx == 0) {
-                    strokePath.moveTo(x, y)
-                    fillPath.moveTo(x, h)
-                    fillPath.lineTo(x, y)
+            // Fritsch–Carlson Monotone Cubic Hermite Spline (zero overshoot, silky curves)
+            val n = pts.size
+            val dx = FloatArray(n - 1)
+            val slopes = FloatArray(n - 1)
+            for (i in 0 until n - 1) {
+                dx[i] = (pts[i + 1].x - pts[i].x).coerceAtLeast(0.0001f)
+                slopes[i] = (pts[i + 1].y - pts[i].y) / dx[i]
+            }
+
+            val tangents = FloatArray(n)
+            tangents[0] = slopes[0]
+            tangents[n - 1] = slopes[n - 2]
+            for (i in 1 until n - 1) {
+                tangents[i] = if (slopes[i - 1] * slopes[i] <= 0f) {
+                    0f
                 } else {
-                    strokePath.lineTo(x, y)
-                    fillPath.lineTo(x, y)
+                    (slopes[i - 1] + slopes[i]) * 0.5f
                 }
             }
-            fillPath.lineTo(w, h)
+            // Clamp tangents to preserve monotonicity (no artificial dips below 0 or overshoots)
+            for (i in 0 until n - 1) {
+                if (slopes[i] == 0f) {
+                    tangents[i] = 0f
+                    tangents[i + 1] = 0f
+                } else {
+                    val a = tangents[i] / slopes[i]
+                    val b = tangents[i + 1] / slopes[i]
+                    val sq = a * a + b * b
+                    if (sq > 9f) {
+                        val scale = 3f / sqrt(sq)
+                        tangents[i] = scale * a * slopes[i]
+                        tangents[i + 1] = scale * b * slopes[i]
+                    }
+                }
+            }
+
+            val strokePath = Path().apply { moveTo(pts[0].x, pts[0].y) }
+            val fillPath = Path().apply {
+                moveTo(pts[0].x, h)
+                lineTo(pts[0].x, pts[0].y)
+            }
+
+            for (i in 0 until n - 1) {
+                val p0 = pts[i]
+                val p1 = pts[i + 1]
+                val step = dx[i] / 3f
+                val c1x = p0.x + step
+                val c1y = (p0.y + tangents[i] * step).coerceIn(0f, h)
+                val c2x = p1.x - step
+                val c2y = (p1.y - tangents[i + 1] * step).coerceIn(0f, h)
+                strokePath.cubicTo(c1x, c1y, c2x, c2y, p1.x, p1.y)
+                fillPath.cubicTo(c1x, c1y, c2x, c2y, p1.x, p1.y)
+            }
+
+            val tip = pts.last()
+            fillPath.lineTo(tip.x, h)
             fillPath.close()
 
             drawPath(
@@ -825,11 +787,24 @@ private fun LiveSpeedLineChart(
                 path = strokePath,
                 color = lineColor,
                 style = Stroke(
-                    width = 2.2.dp.toPx(),
+                    width = 2.5.dp.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
             )
+
+            if (isLiveSampling) {
+                drawCircle(
+                    color = lineColor.copy(alpha = 0.24f),
+                    radius = 8.dp.toPx(),
+                    center = tip,
+                )
+                drawCircle(
+                    color = lineColor,
+                    radius = 3.8.dp.toPx(),
+                    center = tip,
+                )
+            }
         }
     }
 }
@@ -899,89 +874,6 @@ private fun InfoMetricCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun BestOnNetworkSection(best: NetworkBestMetrics) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.speed_test_best_on_network),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            InfoMetricCard(
-                label = stringResource(R.string.label_download),
-                value = formatMbps(best.bestDownloadMbps),
-                modifier = Modifier.weight(1f),
-            )
-            InfoMetricCard(
-                label = stringResource(R.string.label_upload),
-                value = formatMbps(best.bestUploadMbps),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            InfoMetricCard(
-                label = stringResource(R.string.speed_test_latency),
-                value = formatMs(best.bestLatencyMs),
-                modifier = Modifier.weight(1f),
-            )
-            InfoMetricCard(
-                label = stringResource(R.string.speed_test_jitter),
-                value = formatMs(best.bestJitterMs),
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecentRunCard(run: SpeedTestRun) {
-    val formatter = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale.getDefault()) }
-    val dateStr = remember(run.timestampMillis) { formatter.format(Date(run.timestampMillis)) }
-
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Text(
-                text = dateStr,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = formatMbps(run.downloadMbps),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = formatMbps(run.uploadMbps),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

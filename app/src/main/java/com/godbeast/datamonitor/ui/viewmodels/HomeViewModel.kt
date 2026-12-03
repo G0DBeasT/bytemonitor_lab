@@ -92,6 +92,8 @@ class HomeViewModel(
     var chartAnimationEpoch by mutableIntStateOf(0)
         private set
     var chartPeriodOffset by mutableIntStateOf(0)
+    var earliestDataDay by mutableStateOf<java.time.LocalDate?>(null)
+        private set
 
     var periodDownBytes by mutableLongStateOf(0L)
         private set
@@ -134,6 +136,19 @@ class HomeViewModel(
 
     init {
         seedInitialChartSkeleton()
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val resolvedEarliest = UsageHistoryDb.get(applicationContext)
+                .earliestUsageDay()
+                ?.let { java.time.LocalDate.ofEpochDay(it) }
+            withContext(Dispatchers.Main) {
+                earliestDataDay = resolvedEarliest
+                val maxBack = ChartPeriodPolicy.maxBackOffset(chartRange, resolvedEarliest)
+                if (chartPeriodOffset < -maxBack) {
+                    chartPeriodOffset = (-maxBack).coerceAtMost(0)
+                }
+            }
+        }
 
         var initialCollected = false
         viewModelScope.launch {
@@ -247,7 +262,7 @@ class HomeViewModel(
 
     /** Walks to the previous (-1) or next (+1) period. */
     fun shiftChartPeriod(delta: Int, fromPan: Boolean = false) {
-        val maxBack = ChartPeriodPolicy.maxBackByRange[chartRange] ?: 0
+        val maxBack = currentMaxBack()
         val next = (chartPeriodOffset + delta).coerceIn(-maxBack, 0)
         if (next == chartPeriodOffset) return
 
@@ -280,7 +295,14 @@ class HomeViewModel(
         updateTotalUsage()
     }
 
-    fun canGoBack(): Boolean = ChartPeriodPolicy.canGoBack(chartRange, chartPeriodOffset)
+    private fun currentMaxBack(range: ChartRange = chartRange): Int {
+        val today = java.time.LocalDate.now()
+        return ChartPeriodPolicy.maxBackOffset(range, earliestDataDay, today)
+    }
+
+    fun canGoBack(): Boolean =
+        ChartPeriodPolicy.canGoBack(chartRange, chartPeriodOffset, earliestDataDay)
+
     fun canGoForward(): Boolean = ChartPeriodPolicy.canGoForward(chartPeriodOffset)
 
     /** Daily/Today granularity is disabled when the selected range starts >5 years ago. */
@@ -343,6 +365,11 @@ class HomeViewModel(
             val resetHour = repository.resetTimeHour.first()
             val resetMinute = repository.resetTimeMinute.first()
             val currentTime = System.currentTimeMillis()
+            val earliestEpoch = UsageHistoryDb.get(applicationContext).earliestUsageDay()
+            val resolvedEarliest = earliestEpoch?.let { java.time.LocalDate.ofEpochDay(it) }
+            val todayLocal = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute)
+            val maxBackNow = ChartPeriodPolicy.maxBackOffset(range, resolvedEarliest, todayLocal)
+            val clampedOffset = chartPeriodOffset.coerceIn(-maxBackNow, 0)
 
             if (!isSilent && currentTime - lastWidgetRefreshTime >= 5 * 60 * 1000L) {
                 lastWidgetRefreshTime = currentTime
@@ -353,7 +380,7 @@ class HomeViewModel(
             }
 
             val (startTimeDay, startTimeMonth) = resolveDayAndMonthStarts(currentTime, resetHour, resetMinute)
-            val offset = chartPeriodOffset
+            val offset = clampedOffset
             val selected = chartSelectedIndex
             val metric = _selectedChartType.value
 
@@ -408,6 +435,10 @@ class HomeViewModel(
                 periodWifiBytes = totals.wifi
                 periodMobileBytes = totals.mobile
                 periodTotalBytes = totals.total
+                earliestDataDay = resolvedEarliest
+                if (chartPeriodOffset != clampedOffset) {
+                    chartPeriodOffset = clampedOffset
+                }
                 isChartLoading = false
             }
 
@@ -423,6 +454,7 @@ class HomeViewModel(
                     monthStart = startTimeMonth,
                     centerOffset = offset,
                     metric = metric,
+                    earliestDay = resolvedEarliest,
                 )
             }
 
@@ -456,6 +488,7 @@ class HomeViewModel(
         monthStart: Long,
         centerOffset: Int,
         metric: ChartType,
+        earliestDay: java.time.LocalDate?,
     ) {
         if (range == ChartRange.CUSTOM) {
             viewModelScope.launch(Dispatchers.Main) {
@@ -466,7 +499,8 @@ class HomeViewModel(
         }
         adjacentPrefetchJob?.cancel()
         adjacentPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
-            val maxBack = ChartPeriodPolicy.maxBackByRange[range] ?: 0
+            val todayLocal = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute)
+            val maxBack = ChartPeriodPolicy.maxBackOffset(range, earliestDay, todayLocal)
             val prevOffset = centerOffset - 1
             val nextOffset = centerOffset + 1
 
@@ -687,7 +721,11 @@ class HomeViewModel(
         synchronized(bucketCache) { bucketCache[key]?.let { return it } }
 
         val archived = archiveBucketSplit(start, end, unit, resetHour, resetMinute)
-        val value = archived ?: networkStatsDataSource.queryDeviceSplitArray(start, end).also { split ->
+        val value = archived ?: networkStatsDataSource.queryDeviceSplitArray(
+            startTime = start,
+            endTime = end,
+            maxBucketSpanMs = UsageArchive.MAX_BUCKET_SPAN_MS,
+        ).also { split ->
             if (split[0] + split[1] + split[2] + split[3] > 0L && unit == BucketUnit.DAILY) {
                 val epochDay = UsageArchive.usageDayOf(start, resetHour, resetMinute).toEpochDay()
                 UsageHistoryDb.get(applicationContext)

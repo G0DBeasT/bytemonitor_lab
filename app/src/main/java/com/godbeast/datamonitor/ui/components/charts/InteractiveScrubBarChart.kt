@@ -397,7 +397,7 @@ fun InteractiveScrubBarChart(
             val offsetX = panOffsetPx.value
             val width = size.width
 
-            if (offsetX > 1f && prevBuckets.isNotEmpty()) {
+            if (offsetX > 1f && canGoBack && prevBuckets.isNotEmpty()) {
                 drawPane(
                     paneBuckets = prevBuckets,
                     paneMaxBytes = prevMaxBytes,
@@ -417,7 +417,7 @@ fun InteractiveScrubBarChart(
                 applyLoadingWave = showLoadingWave,
             )
 
-            if (offsetX < -1f && nextBuckets.isNotEmpty()) {
+            if (offsetX < -1f && canGoForward && nextBuckets.isNotEmpty()) {
                 drawPane(
                     paneBuckets = nextBuckets,
                     paneMaxBytes = nextMaxBytes,
@@ -437,11 +437,11 @@ fun InteractiveScrubBarChart(
         ) {
             val offsetX = panOffsetPx.value
             val width = size.width
-            if (offsetX > 1f && prevBuckets.isNotEmpty()) {
+            if (offsetX > 1f && canGoBack && prevBuckets.isNotEmpty()) {
                 drawPaneAxisLabels(prevBuckets, offsetX - width, null)
             }
             drawPaneAxisLabels(buckets, offsetX, if (isPanning) null else selectedIndex)
-            if (offsetX < -1f && nextBuckets.isNotEmpty()) {
+            if (offsetX < -1f && canGoForward && nextBuckets.isNotEmpty()) {
                 drawPaneAxisLabels(nextBuckets, offsetX + width, null)
             }
         }

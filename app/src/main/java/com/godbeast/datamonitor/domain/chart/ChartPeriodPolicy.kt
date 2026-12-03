@@ -39,8 +39,49 @@ object ChartPeriodPolicy {
         1 * GIGABYTE, 2 * GIGABYTE, 4 * GIGABYTE, 8 * GIGABYTE, 16 * GIGABYTE, 32 * GIGABYTE,
     )
 
-    fun canGoBack(range: ChartRange, offset: Int): Boolean =
-        -offset < (maxBackByRange[range] ?: 0)
+    /**
+     * Computes how many periods back the user may navigate for [range] given [earliestDataDay].
+     *
+     * Rules:
+     * - If [earliestDataDay] is null or after [today], returns 0 (locked to current period).
+     * - Partial first periods (e.g., data starts mid-August or mid-week) include that entire
+     *   calendar period so its full X-axis renders with bars only on days that have data.
+     * - Empty gap periods strictly between [earliestDataDay] and [today] remain reachable.
+     * - Respects the static retention hard cap [maxBackByRange].
+     */
+    fun maxBackOffset(
+        range: ChartRange,
+        earliestDataDay: java.time.LocalDate?,
+        today: java.time.LocalDate = java.time.LocalDate.now(),
+    ): Int {
+        val hardCap = maxBackByRange[range] ?: 0
+        if (hardCap == 0 || earliestDataDay == null || earliestDataDay.isAfter(today)) return 0
+
+        val dynamic = when (range) {
+            ChartRange.TODAY -> java.time.temporal.ChronoUnit.DAYS.between(earliestDataDay, today).toInt()
+            ChartRange.WEEK -> {
+                // Match ChartSkeletonBuilder's fixed Sunday–Saturday calendar week
+                val earliestSun = earliestDataDay.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY))
+                val todaySun = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY))
+                java.time.temporal.ChronoUnit.WEEKS.between(earliestSun, todaySun).toInt()
+            }
+            ChartRange.MONTH -> {
+                val earliestYm = java.time.YearMonth.from(earliestDataDay)
+                val todayYm = java.time.YearMonth.from(today)
+                java.time.temporal.ChronoUnit.MONTHS.between(earliestYm, todayYm).toInt()
+            }
+            ChartRange.YEAR -> today.year - earliestDataDay.year
+            ChartRange.CUSTOM -> 0
+        }
+        return dynamic.coerceIn(0, hardCap)
+    }
+
+    fun canGoBack(
+        range: ChartRange,
+        offset: Int,
+        earliestDataDay: java.time.LocalDate?,
+        today: java.time.LocalDate = java.time.LocalDate.now(),
+    ): Boolean = -offset < maxBackOffset(range, earliestDataDay, today)
 
     fun canGoForward(offset: Int): Boolean = offset < 0
 

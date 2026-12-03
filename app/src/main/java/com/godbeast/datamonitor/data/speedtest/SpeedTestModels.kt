@@ -8,7 +8,6 @@ enum class SpeedTestPhase {
     LATENCY,
     DOWNLOAD,
     UPLOAD,
-    PACKET_LOSS,
     COMPLETE,
     ERROR,
 }
@@ -18,6 +17,11 @@ enum class SpeedTestChartTab {
     UPLOAD,
 }
 
+data class SpeedSample(
+    val fraction: Float, // 0f..1f elapsed fraction across the phase
+    val mbps: Float,
+)
+
 @Serializable
 data class SpeedTestRun(
     val timestampMillis: Long,
@@ -26,9 +30,8 @@ data class SpeedTestRun(
     val uploadMbps: Double,
     val latencyMs: Double,
     val jitterMs: Double,
-    val packetLossPercent: Int,
-    val serverLabel: String,
-    val providerLabel: String,
+    val serverLabel: String = "-",
+    val providerLabel: String = "-",
 )
 
 @Serializable
@@ -40,20 +43,13 @@ data class NetworkBestMetrics(
     val bestJitterMs: Double,
 )
 
-data class ConnectionMetadata(
-    val ipv4: String? = null,
-    val ipv6: String? = null,
-    val serverLabel: String? = null,
-    val providerLabel: String? = null,
-)
-
 data class SpeedTestUiState(
     val hasStartedSession: Boolean = false,
     val phase: SpeedTestPhase = SpeedTestPhase.IDLE,
     val progress: Float = 0f,
     val selectedTab: SpeedTestChartTab = SpeedTestChartTab.DOWNLOAD,
-    val downloadSamples: List<Float> = emptyList(),
-    val uploadSamples: List<Float> = emptyList(),
+    val downloadSamples: List<SpeedSample> = emptyList(),
+    val uploadSamples: List<SpeedSample> = emptyList(),
     val liveDownloadMbps: Double? = null,
     val liveUploadMbps: Double? = null,
     val downloadPeakMbps: Double? = null,
@@ -64,24 +60,15 @@ data class SpeedTestUiState(
     val finalUploadMbps: Double? = null,
     val latencyMs: Double? = null,
     val jitterMs: Double? = null,
-    val packetLossPercent: Int? = null,
-    val ipv4Address: String? = null,
-    val ipv6Address: String? = null,
-    val serverLabel: String? = null,
-    val providerLabel: String? = null,
-    val networkKey: String = "default",
-    val bestOnNetwork: NetworkBestMetrics? = null,
-    val recentRuns: List<SpeedTestRun> = emptyList(),
     val errorMessage: String? = null,
 ) {
     val isRunning: Boolean
         get() = phase == SpeedTestPhase.CONNECTING ||
             phase == SpeedTestPhase.LATENCY ||
             phase == SpeedTestPhase.DOWNLOAD ||
-            phase == SpeedTestPhase.UPLOAD ||
-            phase == SpeedTestPhase.PACKET_LOSS
+            phase == SpeedTestPhase.UPLOAD
 
-    val activeSamples: List<Float>
+    val activeSamples: List<SpeedSample>
         get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) downloadSamples else uploadSamples
 
     val activeLiveMbps: Double?

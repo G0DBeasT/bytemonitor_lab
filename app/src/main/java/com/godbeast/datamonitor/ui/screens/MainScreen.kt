@@ -88,17 +88,19 @@ fun MainScreen(
     val updateUiState by updateViewModel.uiState.collectAsState()
     var widgetsOpen by remember { mutableStateOf(initialDestination == Destination.Widgets) }
     var networkInfoOpen by remember { mutableStateOf(false) }
+    var cellInfoOpen by remember { mutableStateOf(false) }
     var backupSettingsOpen by remember { mutableStateOf(false) }
     var historyRefreshToken by remember { mutableIntStateOf(0) }
     var selectedAppForDetail by remember { mutableStateOf<AppUsageInfo?>(null) }
     val isDetailOpen = selectedAppForDetail != null
-    val hasOpenOverlay = widgetsOpen || networkInfoOpen || backupSettingsOpen || isDetailOpen || updateUiState.isUpdateScreenOpen
+    val hasOpenOverlay = widgetsOpen || networkInfoOpen || cellInfoOpen || backupSettingsOpen || isDetailOpen || updateUiState.isUpdateScreenOpen
     var isGraphPanning by remember { mutableStateOf(false) }
 
     LaunchedEffect(homeTabRequestToken) {
         if (homeTabRequestToken > 0) {
             widgetsOpen = false
             networkInfoOpen = false
+            cellInfoOpen = false
             backupSettingsOpen = false
             selectedAppForDetail = null
             updateViewModel.closeUpdateScreen()
@@ -249,6 +251,7 @@ fun MainScreen(
                                     viewModel = settingsViewModel,
                                     onOpenWidgets = { widgetsOpen = true },
                                     onOpenNetworkInfo = { networkInfoOpen = true },
+                                    onOpenCellInfo = { cellInfoOpen = true },
                                     onOpenBackupSettings = { backupSettingsOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
                                     historyRefreshToken = historyRefreshToken,
@@ -320,6 +323,18 @@ fun MainScreen(
             )
         }
 
+        // Fullscreen Cell Info Page Overlay
+        AnimatedVisibility(
+            visible = cellInfoOpen,
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(350, easing = EaseOutCubic)) + fadeIn(tween(250)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300, easing = EaseOutCubic)) + fadeOut(tween(200))
+        ) {
+            CellInfoScreen(
+                onBack = { cellInfoOpen = false },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
         // Fullscreen Backup & Restore Page Overlay
         AnimatedVisibility(
             visible = backupSettingsOpen,
@@ -328,7 +343,10 @@ fun MainScreen(
         ) {
             BackupSettingsScreen(
                 onBack = { backupSettingsOpen = false },
-                onHistoryUpdated = { historyRefreshToken++ },
+                onHistoryUpdated = {
+                    historyRefreshToken++
+                    homeViewModel.updateTotalUsage()
+                },
                 modifier = Modifier.fillMaxSize()
             )
         }

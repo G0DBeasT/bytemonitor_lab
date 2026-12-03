@@ -81,6 +81,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onOpenWidgets: () -> Unit,
     onOpenNetworkInfo: () -> Unit,
+    onOpenCellInfo: () -> Unit,
     onOpenBackupSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
     historyRefreshToken: Int = 0,
@@ -271,7 +272,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Network (New)
+            // 3. Network
             SettingsGroup(
                 title = stringResource(R.string.settings_section_network),
                 icon = Icons.Outlined.Router,
@@ -283,6 +284,16 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_network_info_title),
                         subtitle = stringResource(R.string.settings_network_info_desc),
                         onClick = onOpenNetworkInfo,
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.CellTower,
+                        title = stringResource(R.string.settings_cell_info_title),
+                        subtitle = stringResource(R.string.settings_cell_info_desc),
+                        onClick = onOpenCellInfo,
                         position = position
                     )
                 }
@@ -447,6 +458,7 @@ fun SettingsScreen(
                 }
 
                 item { position ->
+                    val copiedVersionToast = stringResource(R.string.toast_copied_value, "Version")
                     SettingsItem(
                         icon = Icons.Rounded.Info,
                         title = stringResource(R.string.settings_version_label),
@@ -456,7 +468,7 @@ fun SettingsScreen(
                             clipboard?.setPrimaryClip(ClipData.newPlainText("ByteMonitor Version", versionName))
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.toast_copied_value, "Version"),
+                                copiedVersionToast,
                                 Toast.LENGTH_SHORT
                             ).show()
                         },

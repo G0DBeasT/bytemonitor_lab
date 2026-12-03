@@ -214,7 +214,9 @@ fun AppDetailScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                     contentDescription = stringResource(R.string.cd_chart_previous),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = if (viewModel.canGoBack()) 1f else 0.3f
+                                    )
                                 )
                             }
 
@@ -241,7 +243,9 @@ fun AppDetailScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     contentDescription = stringResource(R.string.cd_chart_next),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = if (viewModel.canGoForward()) 1f else 0.3f
+                                    )
                                 )
                             }
                         }

@@ -295,6 +295,99 @@ class UsageHistoryDb private constructor(context: Context) :
         return null
     }
 
+    /**
+     * Earliest epoch day across all archive tiers that has strictly non-zero traffic (> 0 bytes).
+     * Ignores explicit zero-byte placeholder rows written by syncDeviceTotals().
+     */
+    fun earliestUsageDay(): Long? {
+        val db = readableDatabase
+        val candidates = ArrayList<Long>(5)
+
+        fun queryMin(sql: String): Long? {
+            db.rawQuery(sql, null).use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0)
+            }
+            return null
+        }
+
+        queryMin(
+            "SELECT MIN(day) FROM $TABLE_TOTALS WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { candidates.add(it) }
+
+        queryMin(
+            "SELECT MIN(day) FROM $TABLE_TIER_DAY WHERE (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { candidates.add(it) }
+
+        // Only check rolled-up tiers for >5-year archived data
+        val fiveYearCutoff = java.time.LocalDate.now().minusYears(AppUsageArchive.HOURLY_RETENTION_YEARS)
+        queryMin(
+            "SELECT MIN(week_start) FROM $TABLE_TIER_WEEK WHERE week_start < ${fiveYearCutoff.toEpochDay()} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { candidates.add(it) }
+
+        val cutoffMonth = (fiveYearCutoff.year * 12 + (fiveYearCutoff.monthValue - 1)).toLong()
+        queryMin(
+            "SELECT MIN(month) FROM $TABLE_TIER_MONTH WHERE month < $cutoffMonth AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { m ->
+            val year = (m / 12L).toInt()
+            val monthOfYear = ((m % 12L).toInt() + 1).coerceIn(1, 12)
+            candidates.add(java.time.LocalDate.of(year, monthOfYear, 1).toEpochDay())
+        }
+
+        queryMin(
+            "SELECT MIN(year) FROM $TABLE_TIER_YEAR WHERE year < ${fiveYearCutoff.year} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { y ->
+            candidates.add(java.time.LocalDate.of(y.toInt(), 1, 1).toEpochDay())
+        }
+
+        val minValid = UsageArchive.minimumValidDay()
+        return candidates.filter { it >= minValid }.minOrNull()
+    }
+
+    /**
+     * Earliest epoch day with non-zero traffic for a specific app's UIDs across all tiers.
+     */
+    fun earliestAppUsageDay(uids: Collection<Int>): Long? {
+        if (uids.isEmpty()) return null
+        val db = readableDatabase
+        val inClause = uids.joinToString(",") { "?" }
+        val args = uids.map { it.toString() }.toTypedArray()
+        val candidates = ArrayList<Long>(4)
+
+        fun queryMin(sql: String): Long? {
+            db.rawQuery(sql, args).use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0)
+            }
+            return null
+        }
+
+        queryMin(
+            "SELECT MIN(day) FROM $TABLE_TIER_DAY WHERE uid IN ($inClause) AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { candidates.add(it) }
+
+        val fiveYearCutoff = java.time.LocalDate.now().minusYears(AppUsageArchive.HOURLY_RETENTION_YEARS)
+        queryMin(
+            "SELECT MIN(week_start) FROM $TABLE_TIER_WEEK WHERE uid IN ($inClause) AND week_start < ${fiveYearCutoff.toEpochDay()} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { candidates.add(it) }
+
+        val cutoffMonth = (fiveYearCutoff.year * 12 + (fiveYearCutoff.monthValue - 1)).toLong()
+        queryMin(
+            "SELECT MIN(month) FROM $TABLE_TIER_MONTH WHERE uid IN ($inClause) AND month < $cutoffMonth AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { m ->
+            val year = (m / 12L).toInt()
+            val monthOfYear = ((m % 12L).toInt() + 1).coerceIn(1, 12)
+            candidates.add(java.time.LocalDate.of(year, monthOfYear, 1).toEpochDay())
+        }
+
+        queryMin(
+            "SELECT MIN(year) FROM $TABLE_TIER_YEAR WHERE uid IN ($inClause) AND year < ${fiveYearCutoff.year} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+        )?.let { y ->
+            candidates.add(java.time.LocalDate.of(y.toInt(), 1, 1).toEpochDay())
+        }
+
+        val minValid = UsageArchive.minimumValidDay()
+        return candidates.filter { it >= minValid }.minOrNull()
+    }
+
     fun deleteTotalsBefore(day: Long): Int =
         writableDatabase.delete(TABLE_TOTALS, "day < ?", arrayOf(day.toString()))
 

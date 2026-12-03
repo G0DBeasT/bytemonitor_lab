@@ -10,152 +10,66 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedInputStream
 import java.net.HttpURLConnection
-import java.net.Inet4Address
-import java.net.Inet6Address
-import java.net.NetworkInterface
 import java.net.URL
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
  * Pure-JDK multi-stream internet speed test engine using Cloudflare's global Anycast edge
- * endpoints (speed.cloudflare.com). Zero third-party networking dependencies.
+ * endpoints (speed.cloudflare.com).
  *
  * Phases:
- * 1. Metadata lookup (client IPv4/IPv6, nearest edge city/country/colo, ISP organization)
- * 2. Latency & Jitter (12 sequential probes, discarding 2 warm-up RTTs)
- * 3. Download (4 parallel uncached binary streams over 10s, 1.5s TCP slow-start warm-up discard)
- * 4. Upload (3 parallel streaming POST requests over 10s with incompressible random payload)
- * 5. Packet Loss (20 rapid probes measuring timeout/failure ratio)
+ * 1. Latency & Jitter (12 sequential probes, discarding 2 warm-up RTTs)
+ * 2. Download (4 parallel uncached binary streams over 10s, 1.5s TCP slow-start warm-up discard)
+ * 3. Upload (3 parallel streaming POST requests over 10s with incompressible random payload)
  */
 class SpeedTestEngine {
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     interface Listener {
-        fun onMetadata(metadata: ConnectionMetadata)
         fun onPhaseChanged(phase: SpeedTestPhase, progress: Float)
         fun onLatencyResult(latencyMs: Double, jitterMs: Double)
-        fun onDownloadSample(currentMbps: Double, peakMbps: Double, averageMbps: Double, progress: Float)
+        fun onDownloadSample(
+            currentMbps: Double,
+            peakMbps: Double,
+            averageMbps: Double,
+            phaseFraction: Float,
+            overallProgress: Float,
+        )
         fun onDownloadComplete(finalMbps: Double, peakMbps: Double)
-        fun onUploadSample(currentMbps: Double, peakMbps: Double, averageMbps: Double, progress: Float)
+        fun onUploadSample(
+            currentMbps: Double,
+            peakMbps: Double,
+            averageMbps: Double,
+            phaseFraction: Float,
+            overallProgress: Float,
+        )
         fun onUploadComplete(finalMbps: Double, peakMbps: Double)
-        fun onPacketLossProgress(progress: Float)
-        fun onPacketLossComplete(lossPercent: Int)
     }
 
     suspend fun runFullTest(listener: Listener) = withContext(Dispatchers.IO) {
-        // 1. Fetch connection metadata (IPv4/IPv6, server colo, ISP)
-        listener.onPhaseChanged(SpeedTestPhase.CONNECTING, 0.02f)
-        val metadata = fetchConnectionMetadata()
-        listener.onMetadata(metadata)
-
-        // 2. Measure Latency & Jitter
-        listener.onPhaseChanged(SpeedTestPhase.LATENCY, 0.05f)
+        // 1. Measure Latency & Jitter
+        listener.onPhaseChanged(SpeedTestPhase.LATENCY, 0.03f)
         val (latencyMs, jitterMs) = measureLatencyAndJitter { frac ->
-            listener.onPhaseChanged(SpeedTestPhase.LATENCY, 0.05f + frac * 0.12f)
+            listener.onPhaseChanged(SpeedTestPhase.LATENCY, 0.03f + frac * 0.14f)
         }
         listener.onLatencyResult(latencyMs, jitterMs)
 
-        // 3. Measure Download Speed (4 parallel streams, 10s)
+        // 2. Measure Download Speed (4 parallel streams, 10s)
         listener.onPhaseChanged(SpeedTestPhase.DOWNLOAD, 0.18f)
         val (finalDownMbps, peakDownMbps) = measureDownload { current, peak, avg, frac ->
-            listener.onDownloadSample(current, peak, avg, 0.18f + frac * 0.37f)
+            listener.onDownloadSample(current, peak, avg, frac, 0.18f + frac * 0.42f)
         }
         listener.onDownloadComplete(finalDownMbps, peakDownMbps)
 
-        // 4. Measure Upload Speed (3 parallel streams, 10s)
-        listener.onPhaseChanged(SpeedTestPhase.UPLOAD, 0.56f)
+        // 3. Measure Upload Speed (3 parallel streams, 10s)
+        listener.onPhaseChanged(SpeedTestPhase.UPLOAD, 0.61f)
         val (finalUpMbps, peakUpMbps) = measureUpload { current, peak, avg, frac ->
-            listener.onUploadSample(current, peak, avg, 0.56f + frac * 0.30f)
+            listener.onUploadSample(current, peak, avg, frac, 0.61f + frac * 0.39f)
         }
         listener.onUploadComplete(finalUpMbps, peakUpMbps)
-
-        // 5. Measure Packet Loss (20 rapid probes)
-        listener.onPhaseChanged(SpeedTestPhase.PACKET_LOSS, 0.87f)
-        val lossPercent = measurePacketLoss { frac ->
-            listener.onPacketLossProgress(0.87f + frac * 0.13f)
-        }
-        listener.onPacketLossComplete(lossPercent)
-    }
-
-    private suspend fun fetchConnectionMetadata(): ConnectionMetadata {
-        var ipv4: String? = null
-        var ipv6: String? = null
-        var serverLabel: String? = null
-        var providerLabel: String? = null
-
-        try {
-            withConnection(
-                urlString = "$BASE_URL/meta",
-                connectTimeoutMs = 5_000,
-                readTimeoutMs = 5_000,
-            ) { conn ->
-                if (conn.responseCode in 200..299) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val obj = json.parseToJsonElement(body).jsonObject
-                    val clientIp = obj["clientIp"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                    if (clientIp != null) {
-                        if (clientIp.contains(':')) ipv6 = clientIp else ipv4 = clientIp
-                    }
-                    val city = obj["city"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                    val country = obj["country"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                    val colo = obj["colo"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                    serverLabel = buildString {
-                        if (city != null) append(city)
-                        if (country != null) {
-                            if (isNotEmpty()) append(", ")
-                            append(country)
-                        }
-                        if (colo != null) {
-                            if (isNotEmpty()) append(" ")
-                            append("($colo)")
-                        }
-                    }.takeIf { it.isNotBlank() }
-
-                    providerLabel = obj["asOrganization"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // Fallback to local interface inspection if metadata endpoint is unreachable
-        }
-
-        // Fill in any missing IP family from local non-loopback network interfaces if available
-        if (ipv4 == null || ipv6 == null) {
-            runCatching {
-                val interfaces = NetworkInterface.getNetworkInterfaces()
-                while (interfaces != null && interfaces.hasMoreElements()) {
-                    val iface = interfaces.nextElement()
-                    if (!iface.isUp || iface.isLoopback) continue
-                    val addrs = iface.inetAddresses
-                    while (addrs.hasMoreElements()) {
-                        val addr = addrs.nextElement()
-                        if (addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
-                        if (addr is Inet4Address && ipv4 == null && !addr.isSiteLocalAddress) {
-                            ipv4 = addr.hostAddress
-                        } else if (addr is Inet6Address && ipv6 == null && !addr.isSiteLocalAddress) {
-                            ipv6 = addr.hostAddress?.substringBefore('%')
-                        }
-                    }
-                }
-            }
-        }
-
-        return ConnectionMetadata(
-            ipv4 = ipv4,
-            ipv6 = ipv6,
-            serverLabel = serverLabel,
-            providerLabel = providerLabel,
-        )
     }
 
     private suspend fun measureLatencyAndJitter(
@@ -214,12 +128,11 @@ class SpeedTestEngine {
     }
 
     private suspend fun measureDownload(
-        onSample: (currentMbps: Double, peakMbps: Double, averageMbps: Double, fraction: Float) -> Unit,
+        onSample: (currentMbps: Double, peakMbps: Double, averageMbps: Double, phaseFraction: Float) -> Unit,
     ): Pair<Double, Double> = coroutineScope {
         val totalBytes = AtomicLong(0L)
         val testStartNs = System.nanoTime()
         val durationMs = DOWNLOAD_DURATION_MS
-        val warmupMs = WARMUP_DISCARD_MS
 
         val workerJobs = mutableListOf<Job>()
         repeat(DOWNLOAD_STREAMS) { streamIndex ->
@@ -251,61 +164,25 @@ class SpeedTestEngine {
             }
         }
 
-        var prevBytes = 0L
-        var prevTimeNs = testStartNs
-        var warmupBytes = -1L
-        var warmupTimeNs = -1L
-        var peakMbps = 0.0
-        var lastAvgMbps = 0.0
-
-        while (isActive) {
-            delay(SAMPLE_INTERVAL_MS)
-            val nowNs = System.nanoTime()
-            val elapsedTotalMs = (nowNs - testStartNs) / 1_000_000L
-            val currentBytes = totalBytes.get()
-
-            val intervalSec = ((nowNs - prevTimeNs) / 1_000_000_000.0).coerceAtLeast(0.05)
-            val intervalBytes = (currentBytes - prevBytes).coerceAtLeast(0L)
-            val instantMbps = bytesToMbps(intervalBytes, intervalSec)
-
-            prevBytes = currentBytes
-            prevTimeNs = nowNs
-
-            if (elapsedTotalMs >= warmupMs && warmupBytes < 0L) {
-                warmupBytes = currentBytes
-                warmupTimeNs = nowNs
-            }
-
-            val avgMbps = if (warmupBytes >= 0L && nowNs > warmupTimeNs) {
-                val measuredSec = ((nowNs - warmupTimeNs) / 1_000_000_000.0).coerceAtLeast(0.1)
-                bytesToMbps((currentBytes - warmupBytes).coerceAtLeast(0L), measuredSec)
-            } else {
-                val totalSec = ((nowNs - testStartNs) / 1_000_000_000.0).coerceAtLeast(0.1)
-                bytesToMbps(currentBytes, totalSec)
-            }
-
-            if (instantMbps > peakMbps) peakMbps = instantMbps
-            lastAvgMbps = avgMbps
-
-            val frac = (elapsedTotalMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            onSample(instantMbps, peakMbps, avgMbps, frac)
-
-            if (elapsedTotalMs >= durationMs) break
-        }
+        val result = sampleSmoothedThroughput(
+            testStartNs = testStartNs,
+            durationMs = durationMs,
+            warmupMs = WARMUP_DISCARD_MS,
+            totalBytes = totalBytes,
+            onSample = onSample,
+        )
 
         workerJobs.forEach { it.cancel() }
-        lastAvgMbps to peakMbps
+        result
     }
 
     private suspend fun measureUpload(
-        onSample: (currentMbps: Double, peakMbps: Double, averageMbps: Double, fraction: Float) -> Unit,
+        onSample: (currentMbps: Double, peakMbps: Double, averageMbps: Double, phaseFraction: Float) -> Unit,
     ): Pair<Double, Double> = coroutineScope {
-        // Pre-allocate incompressible random payload shared across upload workers
         val payloadBlock = ByteArray(32 * 1024).also { Random.nextBytes(it) }
         val totalBytes = AtomicLong(0L)
         val testStartNs = System.nanoTime()
         val durationMs = UPLOAD_DURATION_MS
-        val warmupMs = WARMUP_DISCARD_MS
 
         val workerJobs = mutableListOf<Job>()
         repeat(UPLOAD_STREAMS) { streamIndex ->
@@ -334,7 +211,6 @@ class SpeedTestEngine {
                                 }
                                 out.flush()
                             }
-                            // Read small response so keep-alive / server receipt completes cleanly
                             runCatching { conn.inputStream.use { it.readBytes() } }
                         }
                     } catch (e: CancellationException) {
@@ -346,8 +222,32 @@ class SpeedTestEngine {
             }
         }
 
-        var prevBytes = 0L
-        var prevTimeNs = testStartNs
+        val result = sampleSmoothedThroughput(
+            testStartNs = testStartNs,
+            durationMs = durationMs,
+            warmupMs = WARMUP_DISCARD_MS,
+            totalBytes = totalBytes,
+            onSample = onSample,
+        )
+
+        workerJobs.forEach { it.cancel() }
+        result
+    }
+
+    /**
+     * Samples cumulative bytes at 10 Hz using a rolling 800ms sliding window + EMA smoothing
+     * so brief TCP ACK stalls never emit 0.0 Mbps sawtooth dropouts.
+     */
+    private suspend fun sampleSmoothedThroughput(
+        testStartNs: Long,
+        durationMs: Long,
+        warmupMs: Long,
+        totalBytes: AtomicLong,
+        onSample: (smoothedMbps: Double, peakMbps: Double, averageMbps: Double, phaseFraction: Float) -> Unit,
+    ): Pair<Double, Double> = coroutineScope {
+        val windowHistory = ArrayDeque<Pair<Long, Long>>() // (timeNs, cumulativeBytes)
+        windowHistory.addLast(testStartNs to 0L)
+        var emaMbps: Double? = null
         var warmupBytes = -1L
         var warmupTimeNs = -1L
         var peakMbps = 0.0
@@ -359,12 +259,21 @@ class SpeedTestEngine {
             val elapsedTotalMs = (nowNs - testStartNs) / 1_000_000L
             val currentBytes = totalBytes.get()
 
-            val intervalSec = ((nowNs - prevTimeNs) / 1_000_000_000.0).coerceAtLeast(0.05)
-            val intervalBytes = (currentBytes - prevBytes).coerceAtLeast(0L)
-            val instantMbps = bytesToMbps(intervalBytes, intervalSec)
+            windowHistory.addLast(nowNs to currentBytes)
+            val windowCutoffNs = nowNs - SMOOTH_WINDOW_MS * 1_000_000L
+            while (windowHistory.size > 2 && windowHistory.first().first < windowCutoffNs) {
+                windowHistory.removeFirst()
+            }
 
-            prevBytes = currentBytes
-            prevTimeNs = nowNs
+            val (oldestNs, oldestBytes) = windowHistory.first()
+            val windowSec = ((nowNs - oldestNs) / 1_000_000_000.0).coerceAtLeast(0.10)
+            val rawWindowMbps = bytesToMbps((currentBytes - oldestBytes).coerceAtLeast(0L), windowSec)
+
+            val smoothedMbps = when (val prev = emaMbps) {
+                null -> rawWindowMbps
+                else -> (EMA_ALPHA * rawWindowMbps) + ((1.0 - EMA_ALPHA) * prev)
+            }
+            emaMbps = smoothedMbps
 
             if (elapsedTotalMs >= warmupMs && warmupBytes < 0L) {
                 warmupBytes = currentBytes
@@ -379,56 +288,18 @@ class SpeedTestEngine {
                 bytesToMbps(currentBytes, totalSec)
             }
 
-            if (instantMbps > peakMbps) peakMbps = instantMbps
+            if (smoothedMbps > peakMbps) peakMbps = smoothedMbps
             lastAvgMbps = avgMbps
 
-            val frac = (elapsedTotalMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            onSample(instantMbps, peakMbps, avgMbps, frac)
+            val phaseFrac = (elapsedTotalMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            onSample(smoothedMbps, peakMbps, avgMbps, phaseFrac)
 
             if (elapsedTotalMs >= durationMs) break
         }
 
-        workerJobs.forEach { it.cancel() }
         lastAvgMbps to peakMbps
     }
 
-    private suspend fun measurePacketLoss(
-        onProgress: (Float) -> Unit,
-    ): Int = coroutineScope {
-        val totalProbes = 20
-        var failedCount = 0
-
-        for (i in 0 until totalProbes) {
-            if (!isActive) throw CancellationException()
-            try {
-                withConnection(
-                    urlString = "$BASE_URL/__down?bytes=0&pl=$i&t=${System.nanoTime()}",
-                    connectTimeoutMs = 1_500,
-                    readTimeoutMs = 1_500,
-                ) { conn ->
-                    val code = conn.responseCode
-                    if (code !in 200..299) {
-                        failedCount++
-                    } else {
-                        conn.inputStream.use { it.readBytes() }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                failedCount++
-            }
-            onProgress((i + 1).toFloat() / totalProbes.toFloat())
-            delay(50L)
-        }
-
-        ((failedCount.toDouble() / totalProbes.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
-    }
-
-    /**
-     * Opens an [HttpURLConnection] and registers an immediate [HttpURLConnection.disconnect]
-     * callback on the active coroutine's [Job] so cancellation unblocks socket I/O at once.
-     */
     private suspend inline fun <T> withConnection(
         urlString: String,
         method: String = "GET",
@@ -481,7 +352,9 @@ class SpeedTestEngine {
         private const val DOWNLOAD_DURATION_MS = 10_000L
         private const val UPLOAD_DURATION_MS = 10_000L
         private const val WARMUP_DISCARD_MS = 1_500L
-        private const val SAMPLE_INTERVAL_MS = 250L
+        const val SAMPLE_INTERVAL_MS = 100L
+        private const val SMOOTH_WINDOW_MS = 800L
+        private const val EMA_ALPHA = 0.35
         private const val DOWNLOAD_CHUNK_BYTES = 25_000_000
         private const val UPLOAD_CHUNK_BYTES = 4_000_000
     }

@@ -259,7 +259,7 @@
     <string name="nav_speed_test">Speed</string>
     <string name="cd_clear_speed_history">Clear speed test history</string>
     <string name="speed_test_ready_title">Ready when you are</string>
-    <string name="speed_test_ready_subtitle">Measures download, upload, latency, jitter and packet loss against the nearest server.</string>
+    <string name="speed_test_ready_subtitle">Measures download, upload, latency and jitter.</string>
     <string name="speed_test_start_btn">Start test</string>
     <string name="speed_test_stop_btn">Stop</string>
     <string name="speed_test_again_btn">Test again</string>
@@ -267,14 +267,12 @@
     <string name="speed_test_phase_latency">Measuring latency...</string>
     <string name="speed_test_phase_download">Measuring download...</string>
     <string name="speed_test_phase_upload">Measuring upload...</string>
-    <string name="speed_test_phase_packet_loss">Measuring packet loss...</string>
     <string name="speed_test_error_generic">Speed test failed. Check your connection and try again.</string>
     <string name="speed_test_waiting_sample">Waiting for the first sample...</string>
     <string name="speed_test_peak">Peak</string>
     <string name="speed_test_average">Average</string>
     <string name="speed_test_latency">Latency</string>
     <string name="speed_test_jitter">Jitter</string>
-    <string name="speed_test_packet_loss">Packet loss</string>
     <string name="speed_test_ipv4">IPv4 address</string>
     <string name="speed_test_ipv6">IPv6 address</string>
     <string name="speed_test_server">Server</string>
@@ -307,6 +305,41 @@
     <string name="network_info_ipv6">IPv6 address</string>
     <string name="network_info_dns">DNS servers</string>
     <string name="network_info_private_dns">Private DNS</string>
+
+    <!-- Cell Info -->
+    <string name="settings_cell_info_title">Cell Info</string>
+    <string name="settings_cell_info_desc">Serving &amp; neighbouring cellular towers, signal &amp; bands</string>
+    <string name="cd_cell_info_pause">Pause live updates</string>
+    <string name="cd_cell_info_resume">Resume live updates</string>
+    <string name="cd_cell_info_refresh">Refresh cell info</string>
+    <string name="cell_info_tab_serving">Serving</string>
+    <string name="cell_info_tab_neighbours">Neighbours</string>
+    <string name="cell_info_stat_visible">Visible</string>
+    <string name="cell_info_stat_serving">Serving</string>
+    <string name="cell_info_stat_band">Band</string>
+    <string name="cell_info_section_serving">Serving cells</string>
+    <string name="cell_info_section_neighbours">Neighbouring cells</string>
+    <string name="cell_info_badge_primary">Primary</string>
+    <string name="cell_info_badge_serving">Serving</string>
+    <string name="cell_info_group_identity">Identity</string>
+    <string name="cell_info_group_spectrum">Spectrum</string>
+    <string name="cell_info_group_range">Range</string>
+    <string name="cell_info_carrier">Carrier</string>
+    <string name="cell_info_sim">SIM</string>
+    <string name="cell_info_mcc_mnc">MCC-MNC</string>
+    <string name="cell_info_cell_id">Cell ID</string>
+    <string name="cell_info_bandwidth">Bandwidth</string>
+    <string name="cell_info_timing_advance">Timing advance</string>
+    <string name="cell_info_distance">Distance</string>
+    <string name="cell_info_copy_details">Copy details</string>
+    <string name="cell_info_perm_title">Location &amp; Phone permission required</string>
+    <string name="cell_info_perm_desc">Android requires Fine Location and Phone State permissions to inspect serving and neighbouring cellular towers, bands, and signal metrics.</string>
+    <string name="cell_info_grant_permissions">Grant permissions</string>
+    <string name="cell_info_location_off_title">Location is turned off</string>
+    <string name="cell_info_location_off_desc">Turn on device Location so Android can report live cell tower details.</string>
+    <string name="cell_info_enable">Enable</string>
+    <string name="cell_info_empty_title">No cellular towers detected</string>
+    <string name="cell_info_empty_desc">Make sure a SIM card is active and cellular radio is enabled.</string>
 
     <!-- Feedback & Support -->
     <string name="settings_section_feedback">Feedback &amp; Support</string>
