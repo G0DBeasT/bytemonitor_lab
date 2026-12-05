@@ -76,6 +76,17 @@ object ChartPeriodPolicy {
         return dynamic.coerceIn(0, hardCap)
     }
 
+    fun minOffsetForEarliestDay(
+        range: ChartRange,
+        todayEpochDay: Long,
+        earliestDataEpochDay: Long?,
+    ): Int {
+        if (earliestDataEpochDay == null || earliestDataEpochDay > todayEpochDay) return 0
+        val today = java.time.LocalDate.ofEpochDay(todayEpochDay)
+        val earliest = java.time.LocalDate.ofEpochDay(earliestDataEpochDay)
+        return -maxBackOffset(range, earliest, today)
+    }
+
     fun canGoBack(
         range: ChartRange,
         offset: Int,

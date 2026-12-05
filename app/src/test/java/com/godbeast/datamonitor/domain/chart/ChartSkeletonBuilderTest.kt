@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.domain.chart
 
+import com.godbeast.datamonitor.data.network.UsageSplit
 import java.util.Calendar
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
@@ -382,5 +383,73 @@ class ChartSkeletonBuilderTest {
         )
         assertEquals(BucketUnit.DAILY, customSkeleton.unit)
         assertEquals(2, customSkeleton.starts.size)
+    }
+
+    @Test
+    fun testChartSeriesDataExactTransportSplitsAndPeriodTotalsOverride() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val skeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.TODAY,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        val count = skeleton.starts.size
+        // Make mobile heavily upload-skewed and wifi heavily download-skewed to prove no directionRatio estimation
+        val mDown = LongArray(count) { if (it == 0) 100L else 0L }
+        val mUp = LongArray(count) { if (it == 0) 900L else 0L }
+        val wDown = LongArray(count) { if (it == 0) 4000L else 0L }
+        val wUp = LongArray(count) { if (it == 0) 200L else 0L }
+        val mobile = LongArray(count) { mDown[it] + mUp[it] }
+        val wifi = LongArray(count) { wDown[it] + wUp[it] }
+        val down = LongArray(count) { mDown[it] + wDown[it] }
+        val up = LongArray(count) { mUp[it] + wUp[it] }
+
+        val override = UsageSplit(mobileDown = 3000L, mobileUp = 1000L, wifiDown = 5000L, wifiUp = 500L)
+        val series = ChartSeriesData(
+            skeleton = skeleton,
+            mobile = List(count) { 0f },
+            wifi = List(count) { 0f },
+            yLabels = listOf("10 KB", "0 B"),
+            maxLabel = "10 KB",
+            mobileBytes = mobile,
+            wifiBytes = wifi,
+            downBytes = down,
+            upBytes = up,
+            mobileDownBytes = mDown,
+            mobileUpBytes = mUp,
+            wifiDownBytes = wDown,
+            wifiUpBytes = wUp,
+            periodTotalsOverride = override,
+            isHourlyUnavailable = true,
+        )
+
+        val wholeCombined = series.totalsFor(-1, ChartType.COMBINED)
+        assertEquals(8000L, wholeCombined.down)
+        assertEquals(1500L, wholeCombined.up)
+        assertEquals(4000L, wholeCombined.mobile)
+        assertEquals(5500L, wholeCombined.wifi)
+        assertEquals(9500L, wholeCombined.total)
+
+        val wholeWifi = series.totalsFor(-1, ChartType.WIFI)
+        assertEquals(5000L, wholeWifi.down)
+        assertEquals(500L, wholeWifi.up)
+        assertEquals(5500L, wholeWifi.total)
+
+        val slot0Mobile = series.totalsFor(0, ChartType.MOBILE)
+        assertEquals(100L, slot0Mobile.down)
+        assertEquals(900L, slot0Mobile.up)
+        assertEquals(1000L, slot0Mobile.mobile)
+        assertEquals(0L, slot0Mobile.wifi)
+
+        val mobileBuckets = series.toUiBuckets(ChartType.MOBILE)
+        assertEquals(100L, mobileBuckets[0].downloadBytes)
+        assertEquals(900L, mobileBuckets[0].uploadBytes)
+        assertEquals(true, series.isHourlyUnavailable)
     }
 }

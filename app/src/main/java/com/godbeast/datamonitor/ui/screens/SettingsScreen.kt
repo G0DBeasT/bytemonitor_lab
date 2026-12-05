@@ -49,6 +49,8 @@ import com.godbeast.datamonitor.ui.dialogs.*
 import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val REPO_URL = "https://github.com/G0DBeasT/bytemonitor"
 private const val FEATURE_REQUEST_URL =
@@ -143,8 +145,12 @@ fun SettingsScreen(
 
     val scrollState = rememberScrollState()
 
-    val horizonDay by remember(historyRefreshToken) {
-        mutableStateOf(UsageHistoryDb.get(context).meta("horizon_day"))
+    var horizonDay by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(historyRefreshToken) {
+        horizonDay = withContext(Dispatchers.IO) {
+            val db = UsageHistoryDb.get(context)
+            db.earliestUsageDay() ?: db.meta("horizon_day")
+        }
     }
     val horizonString = remember(horizonDay) {
         horizonDay?.let {

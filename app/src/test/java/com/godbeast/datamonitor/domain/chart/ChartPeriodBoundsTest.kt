@@ -52,4 +52,34 @@ class ChartPeriodBoundsTest {
         val earliest = LocalDate.of(2025, 1, 1)
         assertEquals(0, ChartPeriodPolicy.maxBackOffset(ChartRange.CUSTOM, earliest, today))
     }
+
+    @Test
+    fun weeklyNavigationAllowsWeekContainingEarliestSaturdayAndBlocksPriorWeek() {
+        val earliest = LocalDate.of(2026, 8, 1) // Saturday
+        val wednesday = LocalDate.of(2026, 8, 5) // Week 2 Aug - 8 Aug
+
+        val minOffset = ChartPeriodPolicy.minOffsetForEarliestDay(
+            range = ChartRange.WEEK,
+            todayEpochDay = wednesday.toEpochDay(),
+            earliestDataEpochDay = earliest.toEpochDay(),
+        )
+        assertEquals(-1, minOffset)
+        assertTrue(ChartPeriodPolicy.canGoBack(ChartRange.WEEK, 0, earliest, wednesday))
+        assertFalse(ChartPeriodPolicy.canGoBack(ChartRange.WEEK, -1, earliest, wednesday))
+    }
+
+    @Test
+    fun dailyNavigationStepsAcross15BlankDaysDownToEarliestDay() {
+        val earliest = LocalDate.of(2026, 8, 1)
+        val aug17 = LocalDate.of(2026, 8, 17) // 2 Aug..16 Aug are 15 blank days
+
+        val minOffset = ChartPeriodPolicy.minOffsetForEarliestDay(
+            range = ChartRange.TODAY,
+            todayEpochDay = aug17.toEpochDay(),
+            earliestDataEpochDay = earliest.toEpochDay(),
+        )
+        assertEquals(-16, minOffset)
+        assertTrue(ChartPeriodPolicy.canGoBack(ChartRange.TODAY, -15, earliest, aug17))
+        assertFalse(ChartPeriodPolicy.canGoBack(ChartRange.TODAY, -16, earliest, aug17))
+    }
 }

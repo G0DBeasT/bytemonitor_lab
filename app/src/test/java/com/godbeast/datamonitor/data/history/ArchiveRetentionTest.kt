@@ -351,4 +351,56 @@ class ArchiveRetentionTest {
         // Fresh install with no existing meta or DB rows uses OS discovered horizon
         assertEquals(aug17, AppUsageArchive.resolveEffectiveHorizon(null, null, aug17))
     }
+
+    @Test
+    fun testGapImmuneChunkProbeDiscoversEarliestDayAcross15DayGap() {
+        val today = LocalDate.of(2026, 9, 5)
+        val earliest = LocalDate.of(2026, 8, 1)
+        val recentStart = LocalDate.of(2026, 8, 17) // 2 Aug..16 Aug = 15-day blank gap
+
+        val discovered = AppUsageArchive.discoverOldestDayInChunks(
+            today = today,
+            maxDaysBack = 180,
+        ) { startDay, endDayInclusive ->
+            // True if range [startDay..endDayInclusive] contains earliest (Aug 1) or any day >= Aug 17
+            val hitsEarliest = !earliest.isBefore(startDay) && !earliest.isAfter(endDayInclusive)
+            val hitsRecent = !endDayInclusive.isBefore(recentStart)
+            hitsEarliest || hitsRecent
+        }
+
+        assertEquals(earliest, discovered)
+    }
+
+    @Test
+    fun testHourBlobPartialDayMergePreservesAllHours() {
+        val localHours = hashMapOf(
+            20 to longArrayOf(100L, 50L, 200L, 80L),
+            21 to longArrayOf(300L, 100L, 0L, 0L),
+        )
+        val importedHours = HourBlob.decode(
+            HourBlob.encode(
+                mapOf(
+                    2 to longArrayOf(500L, 250L, 1000L, 400L),
+                    20 to longArrayOf(50L, 60L, 150L, 90L),
+                )
+            )
+        )
+
+        importedHours.forEach { (h, impVals) ->
+            val cur = localHours[h]
+            if (cur == null) {
+                localHours[h] = impVals
+            } else {
+                for (k in 0..3) {
+                    if (impVals[k] > cur[k]) cur[k] = impVals[k]
+                }
+            }
+        }
+
+        val merged = HourBlob.decode(HourBlob.encode(localHours))
+        assertEquals(3, merged.size)
+        assertArrayEquals(longArrayOf(500L, 250L, 1000L, 400L), merged[2])
+        assertArrayEquals(longArrayOf(100L, 60L, 200L, 90L), merged[20])
+        assertArrayEquals(longArrayOf(300L, 100L, 0L, 0L), merged[21])
+    }
 }

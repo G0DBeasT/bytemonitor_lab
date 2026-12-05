@@ -16,6 +16,15 @@ import com.godbeast.datamonitor.data.history.db.inTransaction
 import com.godbeast.datamonitor.data.history.db.queryList
 import com.godbeast.datamonitor.data.history.db.upsertBatch
 
+data class ArchiveCoverageSummary(
+    val dailyFirstDay: Long?,
+    val dailyLastDay: Long?,
+    val dailyDaysCount: Int,
+    val hourlyFirstDay: Long?,
+    val hourlyLastDay: Long?,
+    val hourlyDaysCount: Int,
+)
+
 /**
  * Local SQLite archive for usage history across device-total and multi-tier per-app tables.
  */
@@ -310,18 +319,22 @@ class UsageHistoryDb private constructor(context: Context) :
             return null
         }
 
+        val minValid = UsageArchive.minimumValidDay()
+
         queryMin(
-            "SELECT MIN(day) FROM $TABLE_TOTALS WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0"
+            "SELECT MIN(day) FROM $TABLE_TOTALS WHERE day >= $minValid AND (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0"
         )?.let { candidates.add(it) }
 
         queryMin(
-            "SELECT MIN(day) FROM $TABLE_TIER_DAY WHERE (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+            "SELECT MIN(day) FROM $TABLE_TIER_DAY WHERE day >= $minValid AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
         )?.let { candidates.add(it) }
+
+        earliestNonZeroHourDay(minValid)?.let { candidates.add(it) }
 
         // Only check rolled-up tiers for >5-year archived data
         val fiveYearCutoff = java.time.LocalDate.now().minusYears(AppUsageArchive.HOURLY_RETENTION_YEARS)
         queryMin(
-            "SELECT MIN(week_start) FROM $TABLE_TIER_WEEK WHERE week_start < ${fiveYearCutoff.toEpochDay()} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+            "SELECT MIN(week_start) FROM $TABLE_TIER_WEEK WHERE week_start >= $minValid AND week_start < ${fiveYearCutoff.toEpochDay()} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
         )?.let { candidates.add(it) }
 
         val cutoffMonth = (fiveYearCutoff.year * 12 + (fiveYearCutoff.monthValue - 1)).toLong()
@@ -339,7 +352,6 @@ class UsageHistoryDb private constructor(context: Context) :
             candidates.add(java.time.LocalDate.of(y.toInt(), 1, 1).toEpochDay())
         }
 
-        val minValid = UsageArchive.minimumValidDay()
         return candidates.filter { it >= minValid }.minOrNull()
     }
 
@@ -351,7 +363,8 @@ class UsageHistoryDb private constructor(context: Context) :
         val db = readableDatabase
         val inClause = uids.joinToString(",") { "?" }
         val args = uids.map { it.toString() }.toTypedArray()
-        val candidates = ArrayList<Long>(4)
+        val candidates = ArrayList<Long>(5)
+        val minValid = UsageArchive.minimumValidDay()
 
         fun queryMin(sql: String): Long? {
             db.rawQuery(sql, args).use { c ->
@@ -361,12 +374,14 @@ class UsageHistoryDb private constructor(context: Context) :
         }
 
         queryMin(
-            "SELECT MIN(day) FROM $TABLE_TIER_DAY WHERE uid IN ($inClause) AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+            "SELECT MIN(day) FROM $TABLE_TIER_DAY WHERE day >= $minValid AND uid IN ($inClause) AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
         )?.let { candidates.add(it) }
+
+        earliestNonZeroHourDayForUids(minValid, uids)?.let { candidates.add(it) }
 
         val fiveYearCutoff = java.time.LocalDate.now().minusYears(AppUsageArchive.HOURLY_RETENTION_YEARS)
         queryMin(
-            "SELECT MIN(week_start) FROM $TABLE_TIER_WEEK WHERE uid IN ($inClause) AND week_start < ${fiveYearCutoff.toEpochDay()} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
+            "SELECT MIN(week_start) FROM $TABLE_TIER_WEEK WHERE uid IN ($inClause) AND week_start >= $minValid AND week_start < ${fiveYearCutoff.toEpochDay()} AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0"
         )?.let { candidates.add(it) }
 
         val cutoffMonth = (fiveYearCutoff.year * 12 + (fiveYearCutoff.monthValue - 1)).toLong()
@@ -384,8 +399,42 @@ class UsageHistoryDb private constructor(context: Context) :
             candidates.add(java.time.LocalDate.of(y.toInt(), 1, 1).toEpochDay())
         }
 
-        val minValid = UsageArchive.minimumValidDay()
         return candidates.filter { it >= minValid }.minOrNull()
+    }
+
+    private fun earliestNonZeroHourDay(minValid: Long): Long? {
+        readableDatabase.rawQuery(
+            "SELECT day, hours FROM $TABLE_TIER_HOUR WHERE day >= ? AND length(hours) > 0 ORDER BY day ASC",
+            arrayOf(minValid.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val blob = c.getBlob(1) ?: continue
+                if (blobHasNonZeroTraffic(blob)) return c.getLong(0)
+            }
+        }
+        return null
+    }
+
+    private fun earliestNonZeroHourDayForUids(minValid: Long, uids: Collection<Int>): Long? {
+        val inClause = uids.joinToString(",") { "?" }
+        val args = arrayOf(minValid.toString()) + uids.map { it.toString() }.toTypedArray()
+        readableDatabase.rawQuery(
+            "SELECT day, hours FROM $TABLE_TIER_HOUR WHERE day >= ? AND uid IN ($inClause) AND length(hours) > 0 ORDER BY day ASC",
+            args,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val blob = c.getBlob(1) ?: continue
+                if (blobHasNonZeroTraffic(blob)) return c.getLong(0)
+            }
+        }
+        return null
+    }
+
+    private fun blobHasNonZeroTraffic(blob: ByteArray): Boolean {
+        for (v in HourBlob.decode(blob).values) {
+            if (v[0] > 0L || v[1] > 0L || v[2] > 0L || v[3] > 0L) return true
+        }
+        return false
     }
 
     fun deleteTotalsBefore(day: Long): Int =
@@ -480,6 +529,106 @@ class UsageHistoryDb private constructor(context: Context) :
             delete(TABLE_TIER_HOUR, "day < ?", arrayOf(day.toString()))
             delete(TABLE_HOUR_COVERAGE, "day < ?", arrayOf(day.toString()))
         }
+    }
+
+    /** Total per-app hourly bytes currently stored in [TABLE_TIER_HOUR] for [day]. */
+    fun dayHourlyTotalBytes(day: Long): Long {
+        var sum = 0L
+        readAppHours(day).forEach { row ->
+            for (v in HourBlob.decode(row.hours).values) {
+                sum += v[0] + v[1] + v[2] + v[3]
+            }
+        }
+        return sum
+    }
+
+    /** Atomically stores per-UID hourly blobs for [day] and updates [TABLE_HOUR_COVERAGE] in one transaction. */
+    fun recordDayHours(day: Long, rows: List<AppHourRow>, coverageMask: Long) {
+        writableDatabase.inTransaction {
+            for (row in rows) {
+                if (row.hours.isEmpty()) {
+                    delete(TABLE_TIER_HOUR, "day = ? AND uid = ?", arrayOf(day.toString(), row.uid.toString()))
+                } else {
+                    insertWithOnConflict(
+                        TABLE_TIER_HOUR,
+                        null,
+                        ContentValues(3).apply {
+                            put("day", day)
+                            put("uid", row.uid)
+                            put("hours", row.hours)
+                        },
+                        SQLiteDatabase.CONFLICT_REPLACE,
+                    )
+                }
+            }
+            val mergedMask = hourMask(day) or coverageMask
+            insertWithOnConflict(
+                TABLE_HOUR_COVERAGE,
+                null,
+                ContentValues(2).apply { put("day", day); put("mask", mergedMask) },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+    }
+
+    /** Summarizes archived daily & hourly date coverage for diagnostics UI. */
+    fun archiveCoverageSummary(): ArchiveCoverageSummary {
+        val db = readableDatabase
+        val minValid = UsageArchive.minimumValidDay()
+
+        var dailyFirst: Long? = null
+        var dailyLast: Long? = null
+        var dailyCount = 0
+        db.rawQuery(
+            "SELECT MIN(day), MAX(day), COUNT(*) FROM $TABLE_TOTALS WHERE day >= ? AND (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0",
+            arrayOf(minValid.toString()),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                if (!c.isNull(0)) dailyFirst = c.getLong(0)
+                if (!c.isNull(1)) dailyLast = c.getLong(1)
+                dailyCount = c.getInt(2)
+            }
+        }
+
+        // Also include tier_day if it extends earlier or fills missing days
+        db.rawQuery(
+            "SELECT MIN(day), MAX(day), COUNT(DISTINCT day) FROM $TABLE_TIER_DAY WHERE day >= ? AND (cell_rx + cell_tx + wifi_rx + wifi_tx) > 0",
+            arrayOf(minValid.toString()),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                val appMin = if (c.isNull(0)) null else c.getLong(0)
+                val appMax = if (c.isNull(1)) null else c.getLong(1)
+                val appCnt = c.getInt(2)
+                val currentFirst = dailyFirst
+                val currentLast = dailyLast
+                if (appMin != null && (currentFirst == null || appMin < currentFirst)) dailyFirst = appMin
+                if (appMax != null && (currentLast == null || appMax > currentLast)) dailyLast = appMax
+                if (appCnt > dailyCount) dailyCount = appCnt
+            }
+        }
+
+        var hourlyFirst: Long? = null
+        var hourlyLast: Long? = null
+        var hourlyCount = 0
+        db.rawQuery(
+            "SELECT MIN(day), MAX(day), COUNT(DISTINCT day) FROM $TABLE_TIER_HOUR WHERE day >= ? AND length(hours) > 0",
+            arrayOf(minValid.toString()),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                if (!c.isNull(0)) hourlyFirst = c.getLong(0)
+                if (!c.isNull(1)) hourlyLast = c.getLong(1)
+                hourlyCount = c.getInt(2)
+            }
+        }
+
+        return ArchiveCoverageSummary(
+            dailyFirstDay = dailyFirst,
+            dailyLastDay = dailyLast,
+            dailyDaysCount = dailyCount,
+            hourlyFirstDay = hourlyFirst,
+            hourlyLastDay = hourlyLast,
+            hourlyDaysCount = hourlyCount,
+        )
     }
 
     // --- per-app daily tier (tier_day, 0..5y) --------------------------------

@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.*
@@ -24,13 +26,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.data.history.ArchiveBackup
+import com.godbeast.datamonitor.data.history.ArchiveCoverageSummary
+import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.ui.components.SettingsGroup
 import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.utils.DateFormats
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +51,21 @@ fun BackupSettingsScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var linkedFolderUri by remember { mutableStateOf(ArchiveBackup.getLinkedFolderUri(context)) }
-    var lastBackupMs by remember { mutableStateOf(ArchiveBackup.lastAutoBackupTimeMillis(context)) }
+    var lastBackupMs by remember { mutableStateOf<Long?>(null) }
+    var coverage by remember { mutableStateOf<ArchiveCoverageSummary?>(null) }
+    var isRescuingHours by remember { mutableStateOf(false) }
+    var localRefreshToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(localRefreshToken) {
+        withContext(Dispatchers.IO) {
+            val backupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+            val summary = UsageHistoryDb.get(context).archiveCoverageSummary()
+            withContext(Dispatchers.Main) {
+                lastBackupMs = backupMs
+                coverage = summary
+            }
+        }
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -55,7 +76,10 @@ fun BackupSettingsScreen(
             coroutineScope.launch {
                 val restored = ArchiveBackup.restoreAllFromLinkedFolder(context)
                 val synced = ArchiveBackup.syncAutoBackup(context, force = true)
-                if (synced) lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+                if (synced) {
+                    lastBackupMs = withContext(Dispatchers.IO) { ArchiveBackup.lastAutoBackupTimeMillis(context) }
+                }
+                localRefreshToken++
                 onHistoryUpdated()
                 val msg = when {
                     restored > 0 -> "Linked folder & restored $restored backup(s)"
@@ -88,7 +112,10 @@ fun BackupSettingsScreen(
         if (uri != null) {
             coroutineScope.launch {
                 val ok = ArchiveBackup.importArchive(context, uri)
-                if (ok) onHistoryUpdated()
+                if (ok) {
+                    localRefreshToken++
+                    onHistoryUpdated()
+                }
                 Toast.makeText(
                     context,
                     if (ok) R.string.toast_import_success else R.string.toast_import_failed,
@@ -107,6 +134,19 @@ fun BackupSettingsScreen(
         } else {
             "Tap to link Documents/ByteMonitor for reinstall-safe auto-backup"
         }
+    }
+
+    val coverageSubtitle = remember(coverage) {
+        val c = coverage ?: return@remember "Loading saved history…"
+        val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+        fun fmtRange(first: Long?, last: Long?, count: Int): String {
+            if (first == null || last == null || count <= 0) return "None yet"
+            val f = LocalDate.ofEpochDay(first).format(fmt)
+            val l = LocalDate.ofEpochDay(last).format(fmt)
+            return if (f == l) "$f (1 day)" else "$f – $l ($count days)"
+        }
+        "Daily: ${fmtRange(c.dailyFirstDay, c.dailyLastDay, c.dailyDaysCount)}\n" +
+            "Hourly: ${fmtRange(c.hourlyFirstDay, c.hourlyLastDay, c.hourlyDaysCount)}"
     }
 
     BackHandler { onBack() }
@@ -168,12 +208,61 @@ fun BackupSettingsScreen(
                                 coroutineScope.launch {
                                     val ok = ArchiveBackup.syncAutoBackup(context, force = true)
                                     if (ok) {
-                                        lastBackupMs = ArchiveBackup.lastAutoBackupTimeMillis(context)
+                                        lastBackupMs = withContext(Dispatchers.IO) {
+                                            ArchiveBackup.lastAutoBackupTimeMillis(context)
+                                        }
+                                        localRefreshToken++
                                         onHistoryUpdated()
                                     }
                                     Toast.makeText(
                                         context,
                                         if (ok) R.string.toast_auto_backup_success else R.string.toast_export_failed,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        position = position,
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.Storage,
+                        title = stringResource(R.string.settings_archive_coverage_title),
+                        subtitle = coverageSubtitle,
+                        position = position,
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.settings_rescue_hourly_title),
+                        subtitle = if (isRescuingHours) {
+                            stringResource(R.string.settings_rescue_hourly_running)
+                        } else {
+                            stringResource(R.string.settings_rescue_hourly_desc)
+                        },
+                        onClick = {
+                            if (!isRescuingHours) {
+                                isRescuingHours = true
+                                coroutineScope.launch {
+                                    val rescued = AppUsageArchive.backfillAppHours(context, force = true)
+                                    val caught = AppUsageArchive.catchUp(context, force = true)
+                                    val ok = rescued && caught
+                                    if (ok) {
+                                        ArchiveBackup.syncAutoBackup(context, force = true)
+                                        lastBackupMs = withContext(Dispatchers.IO) {
+                                            ArchiveBackup.lastAutoBackupTimeMillis(context)
+                                        }
+                                    }
+                                    localRefreshToken++
+                                    onHistoryUpdated()
+                                    isRescuingHours = false
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) R.string.toast_rescue_hourly_done else R.string.toast_rescue_hourly_failed,
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }

@@ -204,7 +204,10 @@ object ArchiveBackup {
                 FileOutputStream(probe).use { out -> input.copyTo(out) }
             } ?: return false
             SQLiteDatabase.openDatabase(probe.path, null, SQLiteDatabase.OPEN_READONLY).use { bdb ->
-                bdb.rawQuery("SELECT MIN(day) FROM daily_usage", null).use { c ->
+                bdb.rawQuery(
+                    "SELECT MIN(day) FROM daily_usage WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0",
+                    null,
+                ).use { c ->
                     c.moveToFirst() && !c.isNull(0) && c.getLong(0) < localOldestDay
                 }
             }
@@ -473,17 +476,66 @@ object ArchiveBackup {
                     """.trimIndent()
                 )
 
-                // Merge hourly blobs and coverage masks for days
-                try {
-                    writable.execSQL(
-                        "INSERT OR IGNORE INTO tier_hour (day, uid, hours) SELECT day, uid, hours FROM imported.app_hour"
-                    )
-                } catch (_: Exception) {
-                    try {
-                        writable.execSQL(
-                            "INSERT OR IGNORE INTO tier_hour (day, uid, hours) SELECT day, uid, hours FROM imported.tier_hour"
-                        )
-                    } catch (_: Exception) {}
+                // Merge hourly blobs (per-hour HourBlob merge so partial days never lose hours)
+                val importedHoursSource = runCatching {
+                    writable.rawQuery("SELECT 1 FROM imported.tier_hour LIMIT 1", null).use { "imported.tier_hour" }
+                }.getOrElse {
+                    runCatching {
+                        writable.rawQuery("SELECT 1 FROM imported.app_hour LIMIT 1", null).use { "imported.app_hour" }
+                    }.getOrNull()
+                }
+                if (importedHoursSource != null) {
+                    val existingByDayUid = HashMap<Pair<Long, Int>, MutableMap<Int, LongArray>>()
+                    writable.rawQuery("SELECT day, uid, hours FROM tier_hour", null).use { cur ->
+                        while (cur.moveToNext()) {
+                            val d = cur.getLong(0)
+                            val u = cur.getInt(1)
+                            val blob = cur.getBlob(2) ?: continue
+                            existingByDayUid[d to u] = HourBlob.decode(blob)
+                        }
+                    }
+                    writable.rawQuery("SELECT day, uid, hours FROM $importedHoursSource", null).use { cur ->
+                        val cv = ContentValues(3)
+                        while (cur.moveToNext()) {
+                            val d = cur.getLong(0)
+                            val u = cur.getInt(1)
+                            val importedBlob = cur.getBlob(2) ?: continue
+                            val importedMap = HourBlob.decode(importedBlob)
+                            if (importedMap.isEmpty()) continue
+                            val targetMap = existingByDayUid[d to u]
+                            val mergedBlob = if (targetMap == null) {
+                                importedBlob
+                            } else {
+                                var changed = false
+                                importedMap.forEach { (h, impVals) ->
+                                    val curVals = targetMap[h]
+                                    if (curVals == null) {
+                                        targetMap[h] = impVals
+                                        changed = true
+                                    } else {
+                                        for (k in 0..3) {
+                                            if (impVals[k] > curVals[k]) {
+                                                curVals[k] = impVals[k]
+                                                changed = true
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!changed) continue
+                                HourBlob.encode(targetMap)
+                            }
+                            cv.clear()
+                            cv.put("day", d)
+                            cv.put("uid", u)
+                            cv.put("hours", mergedBlob)
+                            writable.insertWithOnConflict(
+                                UsageHistoryDb.TABLE_TIER_HOUR,
+                                null,
+                                cv,
+                                SQLiteDatabase.CONFLICT_REPLACE,
+                            )
+                        }
+                    }
                 }
 
                 try {
@@ -581,8 +633,11 @@ object ArchiveBackup {
                     )
                 } catch (_: Exception) {}
 
-                // Recompute oldest horizon_day from merged data
-                writable.rawQuery("SELECT MIN(day) FROM daily_usage", null).use { c ->
+                // Recompute oldest horizon_day from merged non-zero data
+                writable.rawQuery(
+                    "SELECT MIN(day) FROM daily_usage WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0",
+                    null,
+                ).use { c ->
                     if (c.moveToFirst() && !c.isNull(0)) {
                         val oldest = c.getLong(0)
                         historyDb.setMeta("horizon_day", oldest)
@@ -599,6 +654,10 @@ object ArchiveBackup {
                 }
             }
 
+            historyDb.earliestUsageDay()?.let { trueOldest ->
+                historyDb.setMeta("horizon_day", trueOldest)
+                historyDb.updateArchiveMeta(firstDay = trueOldest, horizonDay = trueOldest)
+            }
             historyDb.checkpoint()
             UsageArchive.invalidateClosedWindows()
             true

@@ -206,18 +206,19 @@ fun AppDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            IconButton(
-                                onClick = { viewModel.shiftChartPeriod(-1) },
-                                enabled = viewModel.canGoBack(),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = stringResource(R.string.cd_chart_previous),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = if (viewModel.canGoBack()) 1f else 0.3f
-                                    )
-                                )
+                            Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                                if (viewModel.canGoBack()) {
+                                    IconButton(
+                                        onClick = { viewModel.shiftChartPeriod(-1) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                            contentDescription = stringResource(R.string.cd_chart_previous),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -235,38 +236,54 @@ fun AppDetailScreen(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { viewModel.shiftChartPeriod(1) },
-                                enabled = viewModel.canGoForward(),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = stringResource(R.string.cd_chart_next),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = if (viewModel.canGoForward()) 1f else 0.3f
-                                    )
-                                )
+                            Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                                if (viewModel.canGoForward()) {
+                                    IconButton(
+                                        onClick = { viewModel.shiftChartPeriod(1) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = stringResource(R.string.cd_chart_next),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
 
                         // 3. Edge-to-Edge Graph Canvas Slot (Zero Card Wrapper, Full Bleed Interactive Dual-Tone Chart)
-                        InteractiveScrubBarChart(
-                            buckets = viewModel.chartBuckets,
-                            selectedIndex = if (viewModel.chartSelectedIndex >= 0) viewModel.chartSelectedIndex else null,
-                            onSelectIndex = { idx -> viewModel.selectChartBucket(idx ?: -1) },
-                            onScrubStateChanged = { /* active scrub state */ },
-                            onSwipePreviousPeriod = { viewModel.shiftChartPeriod(-1) },
-                            onSwipeNextPeriod = { viewModel.shiftChartPeriod(1) },
-                            canGoBack = viewModel.canGoBack(),
-                            canGoForward = viewModel.canGoForward(),
-                            isLoading = viewModel.isChartLoading,
-                            animationEpoch = viewModel.chartAnimationEpoch,
-                            maxLabel = viewModel.chartMaxLabel,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp)
-                        )
+                        ) {
+                            InteractiveScrubBarChart(
+                                buckets = viewModel.chartBuckets,
+                                selectedIndex = if (viewModel.chartSelectedIndex >= 0) viewModel.chartSelectedIndex else null,
+                                onSelectIndex = { idx -> viewModel.selectChartBucket(idx ?: -1) },
+                                onScrubStateChanged = { /* active scrub state */ },
+                                onSwipePreviousPeriod = { viewModel.shiftChartPeriod(-1) },
+                                onSwipeNextPeriod = { viewModel.shiftChartPeriod(1) },
+                                canGoBack = viewModel.canGoBack(),
+                                canGoForward = viewModel.canGoForward(),
+                                isLoading = viewModel.isChartLoading,
+                                animationEpoch = viewModel.chartAnimationEpoch,
+                                maxLabel = viewModel.chartMaxLabel,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (viewModel.isHourlyUnavailable && !viewModel.isChartLoading) {
+                                Text(
+                                    text = stringResource(R.string.msg_hourly_breakdown_unavailable),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = 24.dp)
+                                )
+                            }
+                        }
 
                         // Subtle M3 Edge-to-Edge Divider below Graph
                         HorizontalDivider(

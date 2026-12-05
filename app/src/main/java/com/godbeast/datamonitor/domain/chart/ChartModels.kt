@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.domain.chart
 
+import com.godbeast.datamonitor.data.network.UsageSplit
 import com.godbeast.datamonitor.ui.components.charts.UsageBarBucket
 import java.util.Calendar
 
@@ -65,6 +66,12 @@ data class ChartSeriesData(
     val wifiBytes: LongArray,
     val downBytes: LongArray,
     val upBytes: LongArray,
+    val mobileDownBytes: LongArray? = null,
+    val mobileUpBytes: LongArray? = null,
+    val wifiDownBytes: LongArray? = null,
+    val wifiUpBytes: LongArray? = null,
+    val periodTotalsOverride: UsageSplit? = null,
+    val isHourlyUnavailable: Boolean = false,
 ) {
     val labels: List<String> get() = skeleton.labels
     val axisLabels: List<String> get() = skeleton.axisLabels
@@ -94,9 +101,77 @@ data class ChartSeriesData(
         return (next - 1L).coerceAtMost(now)
     }
 
+    private val hasExactTransportSplit: Boolean
+        get() = mobileDownBytes != null &&
+            mobileUpBytes != null &&
+            wifiDownBytes != null &&
+            wifiUpBytes != null
+
     /** Totals of the whole period, or of a single bucket when [index] is in bounds. */
     fun totalsFor(index: Int, metric: ChartType): ChartTotals {
+        if (index !in starts.indices && periodTotalsOverride != null) {
+            return when (metric) {
+                ChartType.COMBINED -> ChartTotals(
+                    down = periodTotalsOverride.totalDown,
+                    up = periodTotalsOverride.totalUp,
+                    wifi = periodTotalsOverride.wifiTotal,
+                    mobile = periodTotalsOverride.mobileTotal,
+                    total = periodTotalsOverride.grandTotal,
+                )
+                ChartType.WIFI -> ChartTotals(
+                    down = periodTotalsOverride.wifiDown,
+                    up = periodTotalsOverride.wifiUp,
+                    wifi = periodTotalsOverride.wifiTotal,
+                    mobile = 0L,
+                    total = periodTotalsOverride.wifiTotal,
+                )
+                ChartType.MOBILE -> ChartTotals(
+                    down = periodTotalsOverride.mobileDown,
+                    up = periodTotalsOverride.mobileUp,
+                    wifi = 0L,
+                    mobile = periodTotalsOverride.mobileTotal,
+                    total = periodTotalsOverride.mobileTotal,
+                )
+            }
+        }
+
         val indices = if (index in starts.indices) index..index else starts.indices
+        if (hasExactTransportSplit) {
+            var mDown = 0L
+            var mUp = 0L
+            var wDown = 0L
+            var wUp = 0L
+            for (i in indices) {
+                mDown += mobileDownBytes!![i]
+                mUp += mobileUpBytes!![i]
+                wDown += wifiDownBytes!![i]
+                wUp += wifiUpBytes!![i]
+            }
+            return when (metric) {
+                ChartType.COMBINED -> ChartTotals(
+                    down = mDown + wDown,
+                    up = mUp + wUp,
+                    wifi = wDown + wUp,
+                    mobile = mDown + mUp,
+                    total = mDown + mUp + wDown + wUp,
+                )
+                ChartType.WIFI -> ChartTotals(
+                    down = wDown,
+                    up = wUp,
+                    wifi = wDown + wUp,
+                    mobile = 0L,
+                    total = wDown + wUp,
+                )
+                ChartType.MOBILE -> ChartTotals(
+                    down = mDown,
+                    up = mUp,
+                    wifi = 0L,
+                    mobile = mDown + mUp,
+                    total = mDown + mUp,
+                )
+            }
+        }
+
         var down = 0L
         var up = 0L
         var wifi = 0L
@@ -124,19 +199,38 @@ data class ChartSeriesData(
     /** Maps raw series arrays to dual-segment stacked UI buckets for InteractiveScrubBarChart. */
     fun toUiBuckets(metric: ChartType): List<UsageBarBucket> =
         starts.indices.map { i ->
-            val rawDown = downBytes.getOrElse(i) { 0L }
-            val rawUp = upBytes.getOrElse(i) { 0L }
-            val rawTotal = rawDown + rawUp
-            val ratio = if (rawTotal > 0L) rawDown.toDouble() / rawTotal else 1.0
-            val down = when (metric) {
-                ChartType.WIFI -> (wifiBytes.getOrElse(i) { 0L } * ratio).toLong()
-                ChartType.MOBILE -> (mobileBytes.getOrElse(i) { 0L } * ratio).toLong()
-                ChartType.COMBINED -> rawDown
-            }
-            val up = when (metric) {
-                ChartType.WIFI -> wifiBytes.getOrElse(i) { 0L } - down
-                ChartType.MOBILE -> mobileBytes.getOrElse(i) { 0L } - down
-                ChartType.COMBINED -> rawUp
+            val down: Long
+            val up: Long
+            if (hasExactTransportSplit) {
+                val mDown = mobileDownBytes!!.getOrElse(i) { 0L }
+                val mUp = mobileUpBytes!!.getOrElse(i) { 0L }
+                val wDown = wifiDownBytes!!.getOrElse(i) { 0L }
+                val wUp = wifiUpBytes!!.getOrElse(i) { 0L }
+                down = when (metric) {
+                    ChartType.WIFI -> wDown
+                    ChartType.MOBILE -> mDown
+                    ChartType.COMBINED -> mDown + wDown
+                }
+                up = when (metric) {
+                    ChartType.WIFI -> wUp
+                    ChartType.MOBILE -> mUp
+                    ChartType.COMBINED -> mUp + wUp
+                }
+            } else {
+                val rawDown = downBytes.getOrElse(i) { 0L }
+                val rawUp = upBytes.getOrElse(i) { 0L }
+                val rawTotal = rawDown + rawUp
+                val ratio = if (rawTotal > 0L) rawDown.toDouble() / rawTotal else 1.0
+                down = when (metric) {
+                    ChartType.WIFI -> (wifiBytes.getOrElse(i) { 0L } * ratio).toLong()
+                    ChartType.MOBILE -> (mobileBytes.getOrElse(i) { 0L } * ratio).toLong()
+                    ChartType.COMBINED -> rawDown
+                }
+                up = when (metric) {
+                    ChartType.WIFI -> wifiBytes.getOrElse(i) { 0L } - down
+                    ChartType.MOBILE -> mobileBytes.getOrElse(i) { 0L } - down
+                    ChartType.COMBINED -> rawUp
+                }
             }
             UsageBarBucket(
                 label = axisLabels.getOrNull(i) ?: "",

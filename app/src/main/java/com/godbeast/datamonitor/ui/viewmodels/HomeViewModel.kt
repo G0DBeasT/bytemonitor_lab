@@ -18,6 +18,7 @@ import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.data.history.db.DayUsage
 import com.godbeast.datamonitor.data.network.NetworkStatsDataSource
+import com.godbeast.datamonitor.data.network.UsageSplit
 import com.godbeast.datamonitor.domain.chart.BucketUnit
 import com.godbeast.datamonitor.domain.chart.ChartPeriodPolicy
 import com.godbeast.datamonitor.domain.chart.ChartRange
@@ -86,6 +87,8 @@ class HomeViewModel(
         private set
     var isChartLoading by mutableStateOf(true)
         private set
+    var isHourlyUnavailable by mutableStateOf(false)
+        private set
 
     var chartSelectedIndex by mutableIntStateOf(-1)
         private set
@@ -123,6 +126,8 @@ class HomeViewModel(
     private var _selectedChartType = mutableStateOf(ChartType.COMBINED)
     val selectedChartType: State<ChartType> = _selectedChartType
 
+    private var cachedResetHour = 0
+    private var cachedResetMinute = 0
     private var adjacentPrefetchJob: Job? = null
     private var appResolveJob: Job? = null
     private var updateJob: Job? = null
@@ -138,12 +143,15 @@ class HomeViewModel(
         seedInitialChartSkeleton()
 
         viewModelScope.launch(Dispatchers.IO) {
+            cachedResetHour = repository.resetTimeHour.first()
+            cachedResetMinute = repository.resetTimeMinute.first()
+            val todayLocal = UsageArchive.usageDayOf(System.currentTimeMillis(), cachedResetHour, cachedResetMinute)
             val resolvedEarliest = UsageHistoryDb.get(applicationContext)
                 .earliestUsageDay()
                 ?.let { java.time.LocalDate.ofEpochDay(it) }
             withContext(Dispatchers.Main) {
                 earliestDataDay = resolvedEarliest
-                val maxBack = ChartPeriodPolicy.maxBackOffset(chartRange, resolvedEarliest)
+                val maxBack = ChartPeriodPolicy.maxBackOffset(chartRange, resolvedEarliest, todayLocal)
                 if (chartPeriodOffset < -maxBack) {
                     chartPeriodOffset = (-maxBack).coerceAtMost(0)
                 }
@@ -266,6 +274,7 @@ class HomeViewModel(
         val next = (chartPeriodOffset + delta).coerceIn(-maxBack, 0)
         if (next == chartPeriodOffset) return
 
+        appResolveJob?.cancel()
         val promotedBuckets = when {
             fromPan && delta == -1 && prevChartBuckets.isNotEmpty() -> prevChartBuckets
             fromPan && delta == 1 && nextChartBuckets.isNotEmpty() -> nextChartBuckets
@@ -274,6 +283,7 @@ class HomeViewModel(
 
         chartPeriodOffset = next
         chartSelectedIndex = -1
+        isHourlyUnavailable = false
 
         if (promotedBuckets != null) {
             val oldCurrent = chartBuckets
@@ -285,7 +295,7 @@ class HomeViewModel(
                 prevChartBuckets = oldCurrent
                 nextChartBuckets = emptyList()
             }
-            applySkeletonHeaderOnly(buildCurrentSkeleton(resetHour = 0, resetMinute = 0))
+            applySkeletonHeaderOnly(buildCurrentSkeleton(resetHour = cachedResetHour, resetMinute = cachedResetMinute))
             lastChartViewKey = "$chartRange|$chartPeriodOffset|$chartCustomStartMillis|$chartCustomEndMillis|${_selectedChartType.value}"
         } else {
             prevChartBuckets = emptyList()
@@ -296,12 +306,14 @@ class HomeViewModel(
     }
 
     private fun currentMaxBack(range: ChartRange = chartRange): Int {
-        val today = java.time.LocalDate.now()
+        val today = UsageArchive.usageDayOf(System.currentTimeMillis(), cachedResetHour, cachedResetMinute)
         return ChartPeriodPolicy.maxBackOffset(range, earliestDataDay, today)
     }
 
-    fun canGoBack(): Boolean =
-        ChartPeriodPolicy.canGoBack(chartRange, chartPeriodOffset, earliestDataDay)
+    fun canGoBack(): Boolean {
+        val today = UsageArchive.usageDayOf(System.currentTimeMillis(), cachedResetHour, cachedResetMinute)
+        return ChartPeriodPolicy.canGoBack(chartRange, chartPeriodOffset, earliestDataDay, today)
+    }
 
     fun canGoForward(): Boolean = ChartPeriodPolicy.canGoForward(chartPeriodOffset)
 
@@ -333,6 +345,14 @@ class HomeViewModel(
         updateTotalUsage()
     }
 
+    /** Invalidates cached periods & buckets after backup import, rescue, or catch-up. */
+    fun invalidateArchiveCachesAndReload() {
+        synchronized(periodBucketsCache) { periodBucketsCache.clear() }
+        synchronized(bucketCache) { bucketCache.clear() }
+        UsageArchive.invalidateClosedWindows()
+        updateTotalUsage()
+    }
+
     /** Refreshes all usage statistics for the UI (full update, shows loading state). */
     fun updateTotalUsage() {
         launchUpdate(isSilent = false)
@@ -348,6 +368,7 @@ class HomeViewModel(
     private fun launchUpdate(isSilent: Boolean) {
         if (!isSilent) {
             updateJob?.cancel()
+            appResolveJob?.cancel()
             isHomeAppsLoading = true
             isChartLoading = true
             val viewKey = "$chartRange|$chartPeriodOffset|$chartCustomStartMillis|$chartCustomEndMillis|${_selectedChartType.value}"
@@ -364,6 +385,8 @@ class HomeViewModel(
         val job = viewModelScope.launch(Dispatchers.IO) {
             val resetHour = repository.resetTimeHour.first()
             val resetMinute = repository.resetTimeMinute.first()
+            cachedResetHour = resetHour
+            cachedResetMinute = resetMinute
             val currentTime = System.currentTimeMillis()
             val earliestEpoch = UsageHistoryDb.get(applicationContext).earliestUsageDay()
             val resolvedEarliest = earliestEpoch?.let { java.time.LocalDate.ofEpochDay(it) }
@@ -374,7 +397,11 @@ class HomeViewModel(
             if (!isSilent && currentTime - lastWidgetRefreshTime >= 5 * 60 * 1000L) {
                 lastWidgetRefreshTime = currentTime
                 viewModelScope.launch(Dispatchers.IO) {
-                    AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute)
+                    val updated = AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute)
+                    if (updated) {
+                        synchronized(periodBucketsCache) { periodBucketsCache.clear() }
+                        synchronized(bucketCache) { bucketCache.clear() }
+                    }
                     refreshAllWidgets(applicationContext)
                 }
             }
@@ -428,7 +455,11 @@ class HomeViewModel(
                 chartSelectedIndex = index
 
                 chartBuckets = mappedBuckets
-                cachePeriodBuckets("$range|$offset|$metric", mappedBuckets)
+                isHourlyUnavailable = chartData.isHourlyUnavailable
+                cachePeriodBuckets(
+                    "$range|$offset|$metric|$startTimeDay|$customStart|$customEnd|$resetHour|$resetMinute",
+                    mappedBuckets,
+                )
 
                 periodDownBytes = totals.down
                 periodUpBytes = totals.up
@@ -505,7 +536,7 @@ class HomeViewModel(
             val nextOffset = centerOffset + 1
 
             suspend fun loadOffset(targetOffset: Int): List<UsageBarBucket> {
-                val key = "$range|$targetOffset|$metric"
+                val key = "$range|$targetOffset|$metric|$todayStart|$customStart|$customEnd|$resetHour|$resetMinute"
                 synchronized(periodBucketsCache) { periodBucketsCache[key] }?.let { return it }
                 val data = buildChartData(
                     range, customStart, customEnd, resetHour, resetMinute,
@@ -594,8 +625,9 @@ class HomeViewModel(
     }
 
     private fun seedInitialChartSkeleton() {
-        val skeleton = buildCurrentSkeleton(resetHour = 0, resetMinute = 0)
+        val skeleton = buildCurrentSkeleton(resetHour = cachedResetHour, resetMinute = cachedResetMinute)
         applySkeletonHeaderOnly(skeleton)
+        isHourlyUnavailable = false
         chartMobileData = List(skeleton.starts.size) { 0f }
         chartWifiData = List(skeleton.starts.size) { 0f }
         chartHighlightIndex = skeleton.highlightIndex
@@ -633,6 +665,7 @@ class HomeViewModel(
         )
         val starts = skeleton.starts
         val unit = skeleton.unit
+        val windowStart = skeleton.windowStart
         val windowEnd = skeleton.windowEnd
 
         val periodBaseKey = "$range|$customStart|$customEnd|$resetHour|$resetMinute|$todayStart"
@@ -646,10 +679,14 @@ class HomeViewModel(
         val wifiBytes = LongArray(bucketCount)
         val downBytes = LongArray(bucketCount)
         val upBytes = LongArray(bucketCount)
+        val mobileDownBytes = LongArray(bucketCount)
+        val mobileUpBytes = LongArray(bucketCount)
+        val wifiDownBytes = LongArray(bucketCount)
+        val wifiUpBytes = LongArray(bucketCount)
 
+        val db = UsageHistoryDb.get(applicationContext)
         val hourlyMap = if (unit == BucketUnit.HOURLY && starts.isNotEmpty()) {
             val epochDay = UsageArchive.usageDayOf(starts[0], resetHour, resetMinute).toEpochDay()
-            val db = UsageHistoryDb.get(applicationContext)
             val mask = db.hourMask(epochDay)
             HashMap<Int, LongArray>().apply {
                 if (mask != 0L) {
@@ -668,21 +705,89 @@ class HomeViewModel(
             null
         }
 
+        // Single-pass queryDetails fallback when any hourly slot is unarchived or live (2 Binder calls vs 48)
+        val osHourlyBuckets = if (unit == BucketUnit.HOURLY && starts.isNotEmpty()) {
+            val needsOsLookup = (0 until bucketCount).any { i ->
+                val start = starts[i]
+                val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
+                val endExclusive = minOf(nextStart, currentTime)
+                endExclusive > start && (hourlyMap == null || i !in hourlyMap || endExclusive >= currentTime)
+            }
+            if (needsOsLookup) {
+                networkStatsDataSource.queryDeviceWindowBuckets(
+                    starts = starts,
+                    windowStart = windowStart,
+                    windowEndExclusive = minOf(windowEnd + 1L, currentTime),
+                )
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
         for (i in 0 until bucketCount) {
             val start = starts[i]
             val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
-            val end = minOf(nextStart - 1, currentTime)
-            if (end <= start) continue
+            val endExclusive = minOf(nextStart, currentTime)
+            if (endExclusive <= start) continue
 
-            val split = if (hourlyMap != null && i in hourlyMap && end < currentTime) {
+            val split = if (hourlyMap != null && i in hourlyMap && endExclusive < currentTime) {
                 hourlyMap[i] ?: LongArray(4)
+            } else if (osHourlyBuckets != null) {
+                longArrayOf(
+                    osHourlyBuckets.mobileDown[i],
+                    osHourlyBuckets.mobileUp[i],
+                    osHourlyBuckets.wifiDown[i],
+                    osHourlyBuckets.wifiUp[i],
+                )
             } else {
-                cachedBucketSplit(start, end, unit, resetHour, resetMinute, currentTime)
+                cachedBucketSplit(start, endExclusive, unit, resetHour, resetMinute, currentTime)
             }
+            mobileDownBytes[i] = split[0]
+            mobileUpBytes[i] = split[1]
+            wifiDownBytes[i] = split[2]
+            wifiUpBytes[i] = split[3]
             mobileBytes[i] = split[0] + split[1]
             wifiBytes[i] = split[2] + split[3]
             downBytes[i] = split[0] + split[2]
             upBytes[i] = split[1] + split[3]
+        }
+
+        var periodTotalsOverride: UsageSplit? = null
+        var hourlyUnavailable = false
+        if (unit == BucketUnit.HOURLY && starts.isNotEmpty() && windowEnd < todayStart) {
+            val hourlySum = (0 until bucketCount).sumOf { mobileBytes[it] + wifiBytes[it] }
+            val closedDay = UsageArchive.readClosedWindow(
+                applicationContext, windowStart, windowEnd, resetHour, resetMinute
+            )
+            val authoritative = if (closedDay != null) {
+                UsageSplit(
+                    mobileDown = closedDay.cellularRx,
+                    mobileUp = closedDay.cellularTx,
+                    wifiDown = closedDay.wifiRx,
+                    wifiUp = closedDay.wifiTx,
+                )
+            } else {
+                val epochDay = UsageArchive.usageDayOf(starts[0], resetHour, resetMinute).toEpochDay()
+                val appDays = db.readAppDays(epochDay, epochDay)
+                if (appDays.isNotEmpty()) {
+                    UsageSplit(
+                        mobileDown = appDays.sumOf { it.cellularRx },
+                        mobileUp = appDays.sumOf { it.cellularTx },
+                        wifiDown = appDays.sumOf { it.wifiRx },
+                        wifiUp = appDays.sumOf { it.wifiTx },
+                    )
+                } else {
+                    null
+                }
+            }
+            if (authoritative != null && authoritative.grandTotal > hourlySum) {
+                periodTotalsOverride = authoritative
+            }
+            if (hourlySum == 0L && (authoritative?.grandTotal ?: 0L) > 0L) {
+                hourlyUnavailable = true
+            }
         }
 
         val maxValue = (0 until bucketCount).maxOfOrNull { mobileBytes[it] + wifiBytes[it] } ?: 0L
@@ -702,28 +807,35 @@ class HomeViewModel(
             wifiBytes = wifiBytes,
             downBytes = downBytes,
             upBytes = upBytes,
+            mobileDownBytes = mobileDownBytes,
+            mobileUpBytes = mobileUpBytes,
+            wifiDownBytes = wifiDownBytes,
+            wifiUpBytes = wifiUpBytes,
+            periodTotalsOverride = periodTotalsOverride,
+            isHourlyUnavailable = hourlyUnavailable,
         )
     }
 
     private fun cachedBucketSplit(
         start: Long,
-        end: Long,
+        endExclusive: Long,
         unit: BucketUnit,
         resetHour: Int,
         resetMinute: Int,
         now: Long,
     ): LongArray {
-        if (end >= now) {
-            return networkStatsDataSource.queryDeviceSplitArray(start, end)
+        if (endExclusive >= now) {
+            return networkStatsDataSource.queryDeviceSplitArray(start, endExclusive)
         }
 
-        val key = "$unit:$start:$end"
+        val key = "$unit:$start:$endExclusive"
         synchronized(bucketCache) { bucketCache[key]?.let { return it } }
 
-        val archived = archiveBucketSplit(start, end, unit, resetHour, resetMinute)
+        val closedEndInclusive = endExclusive - 1L
+        val archived = archiveBucketSplit(start, closedEndInclusive, unit, resetHour, resetMinute)
         val value = archived ?: networkStatsDataSource.queryDeviceSplitArray(
             startTime = start,
-            endTime = end,
+            endTime = endExclusive,
             maxBucketSpanMs = UsageArchive.MAX_BUCKET_SPAN_MS,
         ).also { split ->
             if (split[0] + split[1] + split[2] + split[3] > 0L && unit == BucketUnit.DAILY) {

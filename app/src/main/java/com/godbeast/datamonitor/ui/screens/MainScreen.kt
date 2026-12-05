@@ -345,7 +345,7 @@ fun MainScreen(
                 onBack = { backupSettingsOpen = false },
                 onHistoryUpdated = {
                     historyRefreshToken++
-                    homeViewModel.updateTotalUsage()
+                    homeViewModel.invalidateArchiveCachesAndReload()
                 },
                 modifier = Modifier.fillMaxSize()
             )

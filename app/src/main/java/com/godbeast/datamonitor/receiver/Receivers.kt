@@ -84,10 +84,11 @@ class MonitoringBootstrapWorker(context: Context, params: WorkerParameters) : Co
         ArchiveBackup.autoRestoreIfNeeded(applicationContext)
         val totals = UsageArchive.backfillTotals(applicationContext, resetHour, resetMinute)
         val appDays = AppUsageArchive.backfillAppDays(applicationContext)
+        val appHours = AppUsageArchive.backfillAppHours(applicationContext)
         val hours = AppUsageArchive.catchUp(applicationContext, resetHour, resetMinute, force)
         val rolled = AppUsageArchive.rollup(applicationContext, force)
         ArchiveBackup.syncAutoBackup(applicationContext, force = false)
-        return if (totals && appDays && hours && rolled) Result.success() else Result.retry()
+        return if (totals && appDays && appHours && hours && rolled) Result.success() else Result.retry()
     }
 
     companion object {

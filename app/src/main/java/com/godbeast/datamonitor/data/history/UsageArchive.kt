@@ -219,7 +219,7 @@ object UsageArchive {
                 val slices = closedAppSlices(
                     context, startMillis, closedEnd, resetHour, resetMinute
                 )
-                if (!slices.isNullOrEmpty()) {
+                if (slices != null) {
                     slices.forEach { slice ->
                         merge(slice.uid, longArrayOf(slice.cellularRx, slice.cellularTx, slice.wifiRx, slice.wifiTx))
                     }
@@ -264,47 +264,39 @@ object UsageArchive {
         var succeeded = true
 
         val transports = arrayOf(NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_WIFI)
-        var curDay = usageDayOf(from, resetHour, resetMinute)
-        val endDay = usageDayOf(to, resetHour, resetMinute)
+        val fromEpoch = usageDayOf(from, resetHour, resetMinute).toEpochDay()
+        val queryStart = maxOf(0L, from - 2L * 3_600_000L)
 
-        while (!curDay.isAfter(endDay)) {
-            val epoch = curDay.toEpochDay()
-            if (epoch >= todayEpochDay) break
-            val d0 = maxOf(from, dayStart(curDay, resetHour, resetMinute))
-            val d1 = minOf(to, dayStart(curDay.plusDays(1), resetHour, resetMinute))
-
-            if (d1 > d0) {
-                for (slot in transports.indices) {
-                    val allDays = HashMap<Long, LongArray>()   // device-wide buckets
-                    val uidDays = HashMap<Long, LongArray>()   // per-UID buckets, summed
-                    var stats: NetworkStats? = null
-                    try {
-                        stats = manager.querySummary(transports[slot], null, d0, d1)
-                        val bucket = NetworkStats.Bucket()
-                        while (stats.hasNextBucket()) {
-                            stats.getNextBucket(bucket)
-                            val target = if (bucket.uid == UID_ALL_TOTALS) allDays else uidDays
-                            walkOverlap(bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpochDay)
-                                .forEach { (day, fraction) ->
-                                    val entry = target.getOrPut(day) { LongArray(2) }
-                                    entry[0] += (bucket.rxBytes * fraction).toLong()
-                                    entry[1] += (bucket.txBytes * fraction).toLong()
-                                }
+        for (slot in transports.indices) {
+            val allDays = HashMap<Long, LongArray>()   // device-wide buckets
+            val uidDays = HashMap<Long, LongArray>()   // per-UID buckets, summed
+            var stats: NetworkStats? = null
+            try {
+                stats = manager.queryDetails(transports[slot], null, queryStart, to)
+                val bucket = NetworkStats.Bucket()
+                while (stats.hasNextBucket()) {
+                    stats.getNextBucket(bucket)
+                    val target = if (bucket.uid == UID_ALL_TOTALS) allDays else uidDays
+                    walkOverlap(bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpochDay)
+                        .forEach { (day, fraction) ->
+                            if (day >= fromEpoch) {
+                                val entry = target.getOrPut(day) { LongArray(2) }
+                                entry[0] += (bucket.rxBytes * fraction).toLong()
+                                entry[1] += (bucket.txBytes * fraction).toLong()
+                            }
                         }
-                    } catch (_: Exception) {
-                        succeeded = false
-                    } finally {
-                        try { stats?.close() } catch (_: Exception) {}
-                    }
-                    val source = if (allDays.isNotEmpty()) allDays else uidDays
-                    source.forEach { (day, v) ->
-                        val entry = acc.getOrPut(day) { LongArray(4) }
-                        entry[slot * 2] += v[0]
-                        entry[slot * 2 + 1] += v[1]
-                    }
                 }
+            } catch (_: Exception) {
+                succeeded = false
+            } finally {
+                try { stats?.close() } catch (_: Exception) {}
             }
-            curDay = curDay.plusDays(1)
+            val source = if (allDays.isNotEmpty()) allDays else uidDays
+            source.forEach { (day, v) ->
+                val entry = acc.getOrPut(day) { LongArray(4) }
+                entry[slot * 2] += v[0]
+                entry[slot * 2 + 1] += v[1]
+            }
         }
         return succeeded
     }
