@@ -266,16 +266,12 @@ object AppUsageArchive {
             rows.add(AppHourRow(uid, if (hours.isEmpty()) ByteArray(0) else HourBlob.encode(hours)))
         }
 
-        // Only mark an hour covered when it has traffic OR the 2-hour OS flush grace window elapsed,
-        // preventing premature permanent 0 B lock-in right after an hour boundary.
+        // Only mark an hour covered once the 2-hour OS flush grace window has elapsed,
+        // preventing premature lock-in while Android's 2-hour bucket is still flushing.
         var maskToAdd = 0L
         for (h in targetHours) {
             val slotEndExclusive = UsageArchive.hourStart(day, h + 1, resetHour, resetMinute)
-            val anyBytesInHour = dayHourlyMap.values.any { uidHours ->
-                val v = uidHours[h]
-                v != null && (v[0] > 0L || v[1] > 0L || v[2] > 0L || v[3] > 0L)
-            }
-            if (anyBytesInHour || (now - slotEndExclusive) >= HOUR_FLUSH_GRACE_MS) {
+            if ((now - slotEndExclusive) >= HOUR_FLUSH_GRACE_MS) {
                 maskToAdd = maskToAdd or (1L shl h)
             }
         }
@@ -614,7 +610,7 @@ object AppUsageArchive {
                 val mask = db.hourMask(epochDay)
                 val isPoisonedZeroDay = db.dayHourlyTotalBytes(epochDay) == 0L &&
                     (db.hasAppDaysFor(epochDay) || db.hasTotalsFor(epochDay))
-                val needsRescue = mask != FULL_DAY_MASK || isPoisonedZeroDay
+                val needsRescue = force || mask != FULL_DAY_MASK || isPoisonedZeroDay
 
                 if (needsRescue) {
                     val (dayOk, perUidHours) = collectPerUidHourlyForDay(

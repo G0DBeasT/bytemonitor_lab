@@ -38,6 +38,11 @@ object ArchiveBackup {
     private const val PREFS_BACKUP = "bytemonitor_backup_prefs"
     private const val KEY_BACKUP_TREE_URI = "backup_tree_uri"
 
+    private val CANONICAL_MONTHLY_REGEX = Regex("^bytemonitor-(\\d{4}-\\d{2})\\.bmarchive$", RegexOption.IGNORE_CASE)
+    private val MONTHLY_KEY_REGEX = Regex("^bytemonitor-(\\d{4}-\\d{2}).*\\.bmarchive.*$", RegexOption.IGNORE_CASE)
+    private val SQLITE_MAGIC_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+    private const val SQLITE_MIN_HEADER_BYTES = 100L
+
     private val backupMutex = Mutex()
 
     fun getLinkedFolderUri(context: Context): Uri? {
@@ -108,20 +113,24 @@ object ArchiveBackup {
 
                 // Only back up if we actually have recorded history
                 val localBounds = db.bounds() ?: return@withContext false
+                val localOldest = db.earliestUsageDay() ?: localBounds.first
 
                 // Data-loss guard: if a linked SAF backup already has OLDER data than our local DB,
                 // merge it into local DB FIRST before writing back so we never overwrite richer history!
                 val linkedTree = getLinkedFolderUri(context)
                 if (linkedTree != null) {
                     val existingLatest = findSafFile(context, linkedTree, LATEST_FILENAME)
-                    if (existingLatest != null && backupHasOlderData(context, existingLatest, localBounds.first)) {
+                    if (existingLatest != null && backupHasOlderData(context, existingLatest, localOldest)) {
                         importArchiveInternal(context, existingLatest)
                     }
                 }
 
                 db.checkpoint()
                 val dbFile = context.getDatabasePath(DB_NAME)
-                if (!dbFile.exists() || dbFile.length() == 0L) return@withContext false
+                if (!isHealthySqliteArchive(dbFile)) {
+                    Log.w(TAG, "syncAutoBackup aborted: local database failed integrity check")
+                    return@withContext false
+                }
 
                 val monthStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
                 val monthlyName = "bytemonitor-$monthStr$ARCHIVE_EXTENSION"
@@ -171,21 +180,25 @@ object ArchiveBackup {
                     return@withContext false
                 }
 
-                // 1. Prefer persisted SAF folder (survives uninstall/reinstall once linked)
+                // 1. Prefer persisted SAF folder (latest first, then newest monthly checkpoints descending)
                 val treeUri = getLinkedFolderUri(context)
                 if (treeUri != null) {
-                    val safLatest = findSafFile(context, treeUri, LATEST_FILENAME)
-                    if (safLatest != null && importArchiveInternal(context, safLatest)) {
-                        db.setMeta("auto_restore_checked", 1L)
-                        return@withContext true
+                    val safCandidates = orderedRestoreCandidatesSaf(context, treeUri)
+                    for (candidateUri in safCandidates) {
+                        if (importArchiveInternal(context, candidateUri)) {
+                            db.setMeta("auto_restore_checked", 1L)
+                            return@withContext true
+                        }
                     }
                 }
 
-                // 2. Fallback: check Documents/ByteMonitor via MediaStore
-                val docUri = findDocumentsMediaStoreUri(context, LATEST_FILENAME)
-                if (docUri != null && importArchiveInternal(context, docUri)) {
-                    db.setMeta("auto_restore_checked", 1L)
-                    return@withContext true
+                // 2. Fallback: Documents/ByteMonitor via MediaStore (latest first, then newest monthly checkpoints)
+                val docCandidates = orderedRestoreCandidatesMediaStore(context)
+                for (candidateUri in docCandidates) {
+                    if (importArchiveInternal(context, candidateUri)) {
+                        db.setMeta("auto_restore_checked", 1L)
+                        return@withContext true
+                    }
                 }
 
                 // Do NOT set auto_restore_checked = 1 when nothing was found!
@@ -197,12 +210,135 @@ object ArchiveBackup {
         }
     }
 
+    internal fun hasValidSqliteHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < SQLITE_MIN_HEADER_BYTES) return false
+        return runCatching {
+            val header = ByteArray(SQLITE_MAGIC_HEADER.size)
+            FileInputStream(file).use { input ->
+                var read = 0
+                while (read < header.size) {
+                    val count = input.read(header, read, header.size - read)
+                    if (count <= 0) return false
+                    read += count
+                }
+            }
+            header.contentEquals(SQLITE_MAGIC_HEADER)
+        }.getOrDefault(false)
+    }
+
+    internal fun isHealthySqliteArchive(
+        file: File,
+        integrityInspector: (File) -> Boolean = ::inspectSqliteWithAndroidDb,
+    ): Boolean {
+        if (!hasValidSqliteHeader(file)) return false
+        return runCatching { integrityInspector(file) }.getOrDefault(false)
+    }
+
+    private fun inspectSqliteWithAndroidDb(file: File): Boolean {
+        return try {
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { testDb ->
+                val integrityOk = testDb.rawQuery("PRAGMA quick_check(1)", null).use { c ->
+                    c.moveToFirst() && c.getString(0).equals("ok", ignoreCase = true)
+                }
+                if (!integrityOk) return false
+                testDb.rawQuery(
+                    "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name IN ('tier_hour', 'app_hour', 'daily_usage')",
+                    null,
+                ).use { it.moveToFirst() }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun isLatestBackupName(name: String): Boolean =
+        name.startsWith("bytemonitor-latest", ignoreCase = true) &&
+            name.contains(ARCHIVE_EXTENSION, ignoreCase = true)
+
+    internal fun isCanonicalBackupName(name: String): Boolean =
+        name.equals(LATEST_FILENAME, ignoreCase = true) || CANONICAL_MONTHLY_REGEX.matches(name)
+
+    internal fun extractMonthlyKey(name: String): String? =
+        MONTHLY_KEY_REGEX.matchEntire(name)?.groupValues?.getOrNull(1)
+
+    /**
+     * Orders restore candidates: latest slot first, followed by monthly checkpoints in descending
+     * `YYYY-MM` order.
+     */
+    internal fun <T> orderRestoreCandidates(
+        entries: List<Pair<String, T>>,
+        preferCanonicalFirst: Boolean = true,
+    ): List<T> {
+        val latest = entries
+            .filter { isLatestBackupName(it.first) }
+            .let { list ->
+                if (preferCanonicalFirst) {
+                    list.sortedByDescending { it.first.equals(LATEST_FILENAME, ignoreCase = true) }
+                } else {
+                    list
+                }
+            }
+            .map { it.second }
+
+        val monthly = entries
+            .mapNotNull { (name, ref) ->
+                extractMonthlyKey(name)?.let { month -> Triple(month, name, ref) }
+            }
+            .sortedWith(
+                compareByDescending<Triple<String, String, T>> { it.first }
+                    .thenByDescending {
+                        if (preferCanonicalFirst) CANONICAL_MONTHLY_REGEX.matches(it.second) else false
+                    }
+            )
+            .map { it.third }
+
+        return latest + monthly
+    }
+
+    /**
+     * Selects duplicate and expired backup files for deletion so total retained backups never
+     * exceed 1 latest file + [maxMonthlySnapshots] newest `YYYY-MM` monthly checkpoints.
+     * [entries] should already be ordered newest/preferred-first.
+     */
+    internal fun <T> selectBackupFilesToDelete(
+        entries: List<Pair<String, T>>,
+        maxMonthlySnapshots: Int = MAX_MONTHLY_SNAPSHOTS,
+    ): List<T> {
+        val toDelete = ArrayList<T>()
+
+        val latestEntries = entries.filter { isLatestBackupName(it.first) }
+        if (latestEntries.size > 1) {
+            latestEntries.drop(1).forEach { toDelete.add(it.second) }
+        }
+
+        val byMonth = LinkedHashMap<String, MutableList<Pair<String, T>>>()
+        entries.forEach { entry ->
+            val month = extractMonthlyKey(entry.first) ?: return@forEach
+            byMonth.getOrPut(month) { ArrayList() }.add(entry)
+        }
+
+        val monthsDesc = byMonth.keys.sortedDescending()
+        monthsDesc.forEachIndexed { monthIdx, month ->
+            val group = byMonth.getValue(month)
+            if (monthIdx < maxMonthlySnapshots) {
+                if (group.size > 1) {
+                    group.drop(1).forEach { toDelete.add(it.second) }
+                }
+            } else {
+                group.forEach { toDelete.add(it.second) }
+            }
+        }
+
+        return toDelete
+    }
+
     private fun backupHasOlderData(context: Context, backupUri: Uri, localOldestDay: Long): Boolean {
         val probe = File(context.cacheDir, "probe_backup.db")
         return try {
             context.contentResolver.openInputStream(backupUri)?.use { input ->
                 FileOutputStream(probe).use { out -> input.copyTo(out) }
             } ?: return false
+            if (!isHealthySqliteArchive(probe)) return false
             SQLiteDatabase.openDatabase(probe.path, null, SQLiteDatabase.OPEN_READONLY).use { bdb ->
                 bdb.rawQuery(
                     "SELECT MIN(day) FROM daily_usage WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0",
@@ -268,15 +404,20 @@ object ArchiveBackup {
         return false
     }
 
+    private fun orderedRestoreCandidatesSaf(context: Context, treeUri: Uri): List<Uri> =
+        orderRestoreCandidates(
+            entries = listSafFiles(context, treeUri)
+                .filter { it.first.contains(ARCHIVE_EXTENSION, ignoreCase = true) },
+            preferCanonicalFirst = true,
+        )
+
     private fun pruneOldSafMonthlySnapshots(context: Context, treeUri: Uri) {
-        val regex = Regex("^bytemonitor-\\d{4}-\\d{2}\\.bmarchive$", RegexOption.IGNORE_CASE)
-        val monthly = listSafFiles(context, treeUri)
-            .filter { regex.matches(it.first) }
-            .sortedByDescending { it.first }
-        if (monthly.size > MAX_MONTHLY_SNAPSHOTS) {
-            monthly.drop(MAX_MONTHLY_SNAPSHOTS).forEach { (_, uri) ->
-                runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-            }
+        val safEntries = listSafFiles(context, treeUri)
+            .filter { it.first.contains(ARCHIVE_EXTENSION, ignoreCase = true) }
+            .sortedByDescending { isCanonicalBackupName(it.first) }
+
+        selectBackupFilesToDelete(safEntries, MAX_MONTHLY_SNAPSHOTS).forEach { uri ->
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
         }
     }
 
@@ -289,70 +430,7 @@ object ArchiveBackup {
             MediaStore.Files.getContentUri("external")
         }
 
-    private fun findDocumentsMediaStoreUri(context: Context, displayName: String): Uri? {
-        val resolver = context.contentResolver
-        val collection = documentsCollection()
-        val projection = arrayOf(MediaStore.MediaColumns._ID)
-        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND " +
-                "(${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
-        } else {
-            "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-        }
-        val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            arrayOf(displayName, RELATIVE_DOCUMENTS_DIR, RELATIVE_DOCUMENTS_DIR.trimEnd('/'))
-        } else {
-            arrayOf(displayName)
-        }
-        runCatching {
-            resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
-                ?.use { c ->
-                    if (c.moveToFirst()) {
-                        return ContentUris.withAppendedId(collection, c.getLong(0))
-                    }
-                }
-        }
-        return null
-    }
-
-    private fun writeOrUpdateDocumentsMediaStore(context: Context, sourceFile: File, displayName: String): Boolean {
-        val resolver = context.contentResolver
-        val collection = documentsCollection()
-
-        val existingUri = findDocumentsMediaStoreUri(context, displayName)
-        if (existingUri != null) {
-            runCatching {
-                resolver.openOutputStream(existingUri, "wt")?.use { out ->
-                    FileInputStream(sourceFile).use { input -> input.copyTo(out) }
-                    out.flush()
-                    return true
-                }
-            }
-            runCatching { resolver.delete(existingUri, null, null) }
-        }
-
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-            put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE_ARCHIVE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/$SUBFOLDER")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-
-        val uri = resolver.insert(collection, values) ?: return false
-        resolver.openOutputStream(uri, "wt")?.use { out ->
-            FileInputStream(sourceFile).use { input -> input.copyTo(out) }
-            out.flush()
-        } ?: return false
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        }
-        return true
-    }
-
-    private fun pruneOldDocumentsSnapshots(context: Context) {
+    private fun findDocumentsMediaStoreUrisByPrefix(context: Context, basePrefix: String): List<Pair<String, Uri>> {
         val resolver = context.contentResolver
         val collection = documentsCollection()
         val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
@@ -363,33 +441,104 @@ object ArchiveBackup {
             "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
         }
         val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            arrayOf(
-                "bytemonitor-____-__$ARCHIVE_EXTENSION",
-                RELATIVE_DOCUMENTS_DIR,
-                RELATIVE_DOCUMENTS_DIR.trimEnd('/'),
-            )
+            arrayOf("$basePrefix%", RELATIVE_DOCUMENTS_DIR, RELATIVE_DOCUMENTS_DIR.trimEnd('/'))
         } else {
-            arrayOf("bytemonitor-____-__$ARCHIVE_EXTENSION")
+            arrayOf("$basePrefix%")
         }
-
-        val monthlyFiles = ArrayList<Pair<String, Uri>>()
+        val results = ArrayList<Pair<String, Uri>>()
         runCatching {
-            resolver.query(collection, projection, selection, args, null)?.use { c ->
-                val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                while (c.moveToNext()) {
-                    val name = c.getString(nameCol) ?: continue
-                    if (name != LATEST_FILENAME) {
-                        monthlyFiles.add(name to ContentUris.withAppendedId(collection, c.getLong(idCol)))
+            resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
+                ?.use { c ->
+                    val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                    val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                    while (c.moveToNext()) {
+                        val name = c.getString(nameCol) ?: continue
+                        if (name.contains(ARCHIVE_EXTENSION, ignoreCase = true)) {
+                            results.add(name to ContentUris.withAppendedId(collection, c.getLong(idCol)))
+                        }
                     }
                 }
+        }
+        return results
+    }
+
+    private fun orderedRestoreCandidatesMediaStore(context: Context): List<Uri> {
+        val latest = findDocumentsMediaStoreUrisByPrefix(context, "bytemonitor-latest")
+        val monthly = findDocumentsMediaStoreUrisByPrefix(context, "bytemonitor-____-__")
+        return orderRestoreCandidates(
+            entries = latest + monthly,
+            preferCanonicalFirst = false,
+        )
+    }
+
+    private fun writeOrUpdateDocumentsMediaStore(context: Context, sourceFile: File, displayName: String): Boolean {
+        val resolver = context.contentResolver
+        val collection = documentsCollection()
+        val basePrefix = displayName.removeSuffix(ARCHIVE_EXTENSION)
+
+        // Find all existing MediaStore entries matching this logical slot (including "(1)" owned by this install)
+        val existingMatches = findDocumentsMediaStoreUrisByPrefix(context, basePrefix)
+        var updatedUri: Uri? = null
+
+        for ((_, uri) in existingMatches) {
+            val wrote = runCatching {
+                resolver.openOutputStream(uri, "wt")?.use { out ->
+                    FileInputStream(sourceFile).use { input -> input.copyTo(out) }
+                    out.flush()
+                    true
+                } ?: false
+            }.getOrDefault(false)
+            if (wrote) {
+                updatedUri = uri
+                break
             }
-            val sorted = monthlyFiles.sortedByDescending { it.first }
-            if (sorted.size > MAX_MONTHLY_SNAPSHOTS) {
-                sorted.drop(MAX_MONTHLY_SNAPSHOTS).forEach { (_, uri) ->
+        }
+
+        if (updatedUri != null) {
+            // Delete any extra owned duplicates for this same slot
+            existingMatches.forEach { (_, uri) ->
+                if (uri != updatedUri) {
                     runCatching { resolver.delete(uri, null, null) }
                 }
             }
+            return true
+        }
+
+        // No writable existing file found: insert once
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE_ARCHIVE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/$SUBFOLDER")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        }
+
+        val uri = resolver.insert(collection, values) ?: return false
+        val copied = runCatching {
+            resolver.openOutputStream(uri, "wt")?.use { out ->
+                FileInputStream(sourceFile).use { input -> input.copyTo(out) }
+                out.flush()
+                true
+            } ?: false
+        }.getOrDefault(false)
+
+        if (!copied) {
+            runCatching { resolver.delete(uri, null, null) }
+            return false
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        }
+        return true
+    }
+
+    private fun pruneOldDocumentsSnapshots(context: Context) {
+        val resolver = context.contentResolver
+        val allMatches = findDocumentsMediaStoreUrisByPrefix(context, "bytemonitor-")
+        selectBackupFilesToDelete(allMatches, MAX_MONTHLY_SNAPSHOTS).forEach { uri ->
+            runCatching { resolver.delete(uri, null, null) }
         }
     }
 
@@ -435,23 +584,7 @@ object ArchiveBackup {
                 }
             } ?: return false
 
-            var isValid = false
-            try {
-                SQLiteDatabase.openDatabase(
-                    tempFile.path, null, SQLiteDatabase.OPEN_READONLY
-                ).use { testDb ->
-                    testDb.rawQuery(
-                        "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name IN ('tier_hour', 'app_hour', 'daily_usage')",
-                        null
-                    ).use { cursor ->
-                        isValid = cursor.moveToFirst()
-                    }
-                }
-            } catch (_: Exception) {
-                isValid = false
-            }
-
-            if (!isValid) {
+            if (!isHealthySqliteArchive(tempFile)) {
                 return false
             }
 

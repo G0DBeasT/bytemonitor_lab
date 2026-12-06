@@ -212,7 +212,8 @@ class AppDetailViewModel(
             val todayDay = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute)
             val todayStart = UsageArchive.dayStart(todayDay, resetHour, resetMinute)
             val monthStart = UsageArchive.dayStart(todayDay.withDayOfMonth(1), resetHour, resetMinute)
-            val earliestEpoch = UsageHistoryDb.get(applicationContext).earliestAppUsageDay(uids)
+            val db = UsageHistoryDb.get(applicationContext)
+            val earliestEpoch = db.earliestAppUsageDay(uids) ?: db.earliestUsageDay()
             val resolvedEarliest = earliestEpoch?.let { java.time.LocalDate.ofEpochDay(it) }
             val maxBackNow = ChartPeriodPolicy.maxBackOffset(chartRange, resolvedEarliest, todayDay)
             val clampedOffset = chartPeriodOffset.coerceIn(-maxBackNow, 0)
