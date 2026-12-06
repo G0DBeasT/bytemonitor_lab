@@ -3,8 +3,6 @@ package com.godbeast.datamonitor.ui.screens
 
 import android.Manifest
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -464,21 +462,10 @@ fun SettingsScreen(
                 }
 
                 item { position ->
-                    val copiedVersionToast = stringResource(R.string.toast_copied_value, "Version")
                     SettingsItem(
                         icon = Icons.Rounded.Info,
                         title = stringResource(R.string.settings_version_label),
                         subtitle = versionName,
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("ByteMonitor Version", versionName))
-                            Toast.makeText(
-                                context,
-                                copiedVersionToast,
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        trailingIcon = Icons.Rounded.ContentCopy,
                         position = position
                     )
                 }

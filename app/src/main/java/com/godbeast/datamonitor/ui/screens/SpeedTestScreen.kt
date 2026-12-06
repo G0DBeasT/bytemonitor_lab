@@ -2,7 +2,6 @@ package com.godbeast.datamonitor.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -38,7 +37,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,30 +51,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.speedtest.SpeedSample
 import com.godbeast.datamonitor.data.speedtest.SpeedTestChartTab
@@ -88,7 +86,14 @@ import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.viewmodels.SpeedTestViewModel
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @Composable
@@ -533,15 +538,22 @@ private fun SpeedTestGraphCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LiveSpeedLineChart(
-                        tabKey = selectedTab,
-                        samples = samples,
-                        isLiveSampling = isLiveSampling,
-                        lineColor = lineColor,
-                        gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    val phaseDurationSec = if (selectedTab == SpeedTestChartTab.DOWNLOAD) {
+                        SpeedTestEngine.DOWNLOAD_DURATION_MS / 1000f
+                    } else {
+                        SpeedTestEngine.UPLOAD_DURATION_MS / 1000f
+                    }
+                    key(selectedTab) {
+                        LiveSpeedLineChart(
+                            samples = samples,
+                            phaseDurationSec = phaseDurationSec,
+                            isLiveSampling = isLiveSampling,
+                            lineColor = lineColor,
+                            gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
 
@@ -582,138 +594,153 @@ private fun SpeedTestGraphCard(
     }
 }
 
-/**
- * 60/120fps fixed-time left-to-right Monotone Cubic Hermite Spline chart:
- * - Plots each sample at its elapsed phase fraction (zero horizontal squishing).
- * - Smoothly interpolates the leading tip and Y-axis ceiling transitions.
- */
+// ---------------------------------------------------------------------------
+// Live speed graph: both axes grow while the test runs and the curve
+// compresses smoothly (animated axis maxima), head of the line glides
+// between samples instead of jumping.
+// ---------------------------------------------------------------------------
+private val CHART_TIME_STEPS = floatArrayOf(2.5f, 5f, 7.5f, 10f, 12.5f, 15f, 20f, 30f)
+private val CHART_SPEED_STEPS = floatArrayOf(
+    5f, 10f, 20f, 25f, 50f, 75f, 100f, 150f, 200f, 300f, 500f, 750f,
+    1000f, 1500f, 2000f, 3000f, 5000f,
+)
+
 @Composable
 private fun LiveSpeedLineChart(
-    tabKey: SpeedTestChartTab,
     samples: List<SpeedSample>,
+    phaseDurationSec: Float,
     isLiveSampling: Boolean,
     lineColor: Color,
     gridColor: Color,
     labelColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val rawMax = samples.maxOfOrNull { it.mbps }?.coerceAtLeast(1f) ?: 1f
-    val targetCeiling = computeNiceCeiling(rawMax)
-
-    val animatedCeiling by animateFloatAsState(
-        targetValue = targetCeiling.toFloat(),
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-        label = "SpeedChartCeiling",
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Normal,
+        color = labelColor,
     )
 
-    val tipProgress = remember(tabKey) { Animatable(1f) }
-    var lastObservedSize by remember(tabKey) { mutableIntStateOf(samples.size) }
+    val lastIndex = (samples.size - 1).coerceAtLeast(0)
+    val peak = samples.maxOfOrNull { it.mbps } ?: 0f
+    val lastTimeSec = (samples.lastOrNull()?.fraction ?: 0f) * phaseDurationSec
 
-    LaunchedEffect(tabKey, samples.size) {
-        val currentSize = samples.size
-        if (isLiveSampling && currentSize == lastObservedSize + 1 && currentSize >= 2) {
-            tipProgress.snapTo(0f)
-            tipProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = SpeedTestEngine.SAMPLE_INTERVAL_MS.toInt(),
-                    easing = LinearEasing,
+    // Head glides smoothly from sample to sample (no stair-stepping)
+    val head by animateFloatAsState(
+        targetValue = lastIndex.toFloat(),
+        animationSpec = tween(
+            durationMillis = SpeedTestEngine.SAMPLE_INTERVAL_MS.toInt() + 15,
+            easing = LinearEasing,
+        ),
+        label = "SpeedChartHead",
+    )
+    // Axis maxima: target jumps in "nice" steps, displayed value eases to it
+    val xTarget = chartNiceCeil(
+        CHART_TIME_STEPS,
+        min(phaseDurationSec, max(2.5f, lastTimeSec * 1.08f)),
+    )
+    val yTarget = chartNiceCeil(CHART_SPEED_STEPS, max(5f, peak * 1.15f))
+    val xMax by animateFloatAsState(
+        targetValue = xTarget,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "SpeedChartXMax",
+    )
+    val yMax by animateFloatAsState(
+        targetValue = yTarget,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "SpeedChartYMax",
+    )
+
+    Canvas(modifier = modifier.clipToBounds()) {
+        val maxYLabelWidth = textMeasurer.measure(chartFormat(yTarget, ""), labelStyle).size.width
+        val leftPad = max(34.dp.toPx(), maxYLabelWidth + 8.dp.toPx())
+        val rightPad = 10.dp.toPx()
+        val topPad = 10.dp.toPx()
+        val bottomPad = 20.dp.toPx()
+        val w = size.width - leftPad - rightPad
+        val h = size.height - topPad - bottomPad
+        if (w <= 0f || h <= 0f || samples.isEmpty()) return@Canvas
+
+        fun px(t: Float) = leftPad + (t / xMax) * w
+        fun py(v: Float) = topPad + h - (v / yMax).coerceIn(0f, 1f) * h
+
+        // ---- Y grid + labels ----
+        val yStep = chartNiceStep(yMax, 4)
+        var v = 0f
+        while (v <= yMax + yStep * 0.001f) {
+            val y = py(v)
+            drawLine(
+                color = gridColor,
+                start = Offset(leftPad, y),
+                end = Offset(leftPad + w, y),
+                strokeWidth = 1.dp.toPx(),
+            )
+            val layout = textMeasurer.measure(chartFormat(v, ""), labelStyle)
+            drawText(
+                textLayoutResult = layout,
+                topLeft = Offset(
+                    leftPad - 6.dp.toPx() - layout.size.width,
+                    y - layout.size.height / 2f,
                 ),
             )
-        } else {
-            tipProgress.snapTo(1f)
-        }
-        lastObservedSize = currentSize
-    }
-
-    val ticks = remember(targetCeiling) {
-        listOf(
-            targetCeiling,
-            (targetCeiling * 2f / 3f).toInt(),
-            (targetCeiling / 3f).toInt(),
-            0,
-        )
-    }
-
-    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
-
-    Row(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .width(34.dp)
-                .fillMaxSize()
-                .padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.Start,
-        ) {
-            ticks.forEach { tick ->
-                Text(
-                    text = tick.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                    ),
-                    color = labelColor,
-                )
-            }
+            v += yStep
         }
 
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxSize()
-                .padding(vertical = 10.dp),
-        ) {
-            val w = size.width
-            val h = size.height
-            if (w <= 0f || h <= 0f || samples.isEmpty()) return@Canvas
+        // ---- X labels (seconds) ----
+        val xStep = chartNiceStep(xMax, 4)
+        var t = 0f
+        while (t <= xMax + xStep * 0.001f) {
+            val layout = textMeasurer.measure(chartFormat(t, "s"), labelStyle)
+            val x = (px(t) - layout.size.width / 2f)
+                .coerceIn(leftPad - layout.size.width / 2f, size.width - layout.size.width.toFloat())
+            drawText(
+                textLayoutResult = layout,
+                topLeft = Offset(x, topPad + h + 4.dp.toPx()),
+            )
+            t += xStep
+        }
 
-            val safeCeiling = animatedCeiling.coerceAtLeast(1f)
+        // ---- Points up to the (animated) head ----
+        val clampedHead = head.coerceIn(0f, lastIndex.toFloat())
+        val whole = floor(clampedHead).toInt().coerceIn(0, lastIndex)
+        val frac = (clampedHead - whole).coerceIn(0f, 1f)
 
-            for (i in 0..3) {
-                val y = h * (i / 3f)
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, y),
-                    end = Offset(w, y),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = if (i in 1..2) dashEffect else null,
-                )
-            }
+        val pts = ArrayList<Offset>(whole + 3)
+        val firstSample = samples[0]
+        val firstTimeSec = (firstSample.fraction * phaseDurationSec).coerceAtLeast(0f)
+        if (firstTimeSec > 0.01f) {
+            pts.add(Offset(px(0f), py(firstSample.mbps)))
+        }
 
-            fun valueToY(mbps: Float): Float {
-                val ratio = (mbps / safeCeiling).coerceIn(0f, 1f)
-                return h - (ratio * h)
-            }
-
-            // Build time-anchored screen coordinates; anchor start at x = 0 so curve sweeps smoothly left -> right
-            val pts = ArrayList<Offset>(samples.size + 1)
-            val firstSample = samples.first()
-            if (firstSample.fraction > 0.005f) {
-                pts.add(Offset(0f, valueToY(firstSample.mbps)))
-            }
-
-            val t = tipProgress.value.coerceIn(0f, 1f)
-            val lastIdx = samples.lastIndex
-
-            for (i in 0 until lastIdx) {
-                val s = samples[i]
-                pts.add(Offset((s.fraction.coerceIn(0f, 1f)) * w, valueToY(s.mbps)))
-            }
-
-            if (samples.size == 1) {
-                pts.add(Offset((firstSample.fraction.coerceIn(0.02f, 1f)) * w, valueToY(firstSample.mbps)))
+        for (i in 0..whole) {
+            val s = samples[i]
+            val ptX = px(s.fraction * phaseDurationSec)
+            val ptY = py(s.mbps)
+            if (pts.isEmpty() || ptX > pts.last().x + 0.05f) {
+                pts.add(Offset(ptX, ptY))
             } else {
-                val prev = samples[lastIdx - 1]
-                val curr = samples[lastIdx]
-                val interpFrac = prev.fraction + (curr.fraction - prev.fraction) * t
-                val interpMbps = prev.mbps + (curr.mbps - prev.mbps) * t
-                pts.add(Offset(interpFrac.coerceIn(0f, 1f) * w, valueToY(interpMbps)))
+                pts[pts.lastIndex] = Offset(pts.last().x, ptY)
             }
+        }
 
-            if (pts.size < 2) return@Canvas
+        if (frac > 0.01f && whole < lastIndex) {
+            val curr = samples[whole]
+            val next = samples[whole + 1]
+            val it = lerp(curr.fraction * phaseDurationSec, next.fraction * phaseDurationSec, frac)
+            val iv = lerp(curr.mbps, next.mbps, frac)
+            val tipX = px(it)
+            val tipY = py(iv)
+            if (pts.isEmpty() || tipX > pts.last().x + 0.05f) {
+                pts.add(Offset(tipX, tipY))
+            } else {
+                pts[pts.lastIndex] = Offset(pts.last().x, tipY)
+            }
+        }
 
-            // Fritsch–Carlson Monotone Cubic Hermite Spline (zero overshoot, silky curves)
+        val bottomY = topPad + h
+        if (pts.size >= 2) {
+            // Fritsch–Carlson Monotone Cubic Hermite Spline (smooth, zero overshoot)
             val n = pts.size
             val dx = FloatArray(n - 1)
             val slopes = FloatArray(n - 1)
@@ -732,7 +759,6 @@ private fun LiveSpeedLineChart(
                     (slopes[i - 1] + slopes[i]) * 0.5f
                 }
             }
-            // Clamp tangents to preserve monotonicity (no artificial dips below 0 or overshoots)
             for (i in 0 until n - 1) {
                 if (slopes[i] == 0f) {
                     tangents[i] = 0f
@@ -749,9 +775,9 @@ private fun LiveSpeedLineChart(
                 }
             }
 
-            val strokePath = Path().apply { moveTo(pts[0].x, pts[0].y) }
-            val fillPath = Path().apply {
-                moveTo(pts[0].x, h)
+            val line = Path().apply { moveTo(pts[0].x, pts[0].y) }
+            val fill = Path().apply {
+                moveTo(pts[0].x, bottomY)
                 lineTo(pts[0].x, pts[0].y)
             }
 
@@ -760,54 +786,71 @@ private fun LiveSpeedLineChart(
                 val p1 = pts[i + 1]
                 val step = dx[i] / 3f
                 val c1x = p0.x + step
-                val c1y = (p0.y + tangents[i] * step).coerceIn(0f, h)
+                val c1y = (p0.y + tangents[i] * step).coerceIn(topPad, bottomY)
                 val c2x = p1.x - step
-                val c2y = (p1.y - tangents[i + 1] * step).coerceIn(0f, h)
-                strokePath.cubicTo(c1x, c1y, c2x, c2y, p1.x, p1.y)
-                fillPath.cubicTo(c1x, c1y, c2x, c2y, p1.x, p1.y)
+                val c2y = (p1.y - tangents[i + 1] * step).coerceIn(topPad, bottomY)
+                line.cubicTo(c1x, c1y, c2x, c2y, p1.x, p1.y)
+                fill.cubicTo(c1x, c1y, c2x, c2y, p1.x, p1.y)
             }
 
             val tip = pts.last()
-            fillPath.lineTo(tip.x, h)
-            fillPath.close()
+            fill.lineTo(tip.x, bottomY)
+            fill.close()
 
             drawPath(
-                path = fillPath,
+                path = fill,
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        lineColor.copy(alpha = 0.28f),
-                        lineColor.copy(alpha = 0.02f),
-                    ),
-                    startY = 0f,
-                    endY = h,
+                    colors = listOf(lineColor.copy(alpha = 0.30f), lineColor.copy(alpha = 0.02f)),
+                    startY = topPad,
+                    endY = bottomY,
                 ),
             )
-
             drawPath(
-                path = strokePath,
+                path = line,
                 color = lineColor,
                 style = Stroke(
-                    width = 2.5.dp.toPx(),
+                    width = 2.6.dp.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
             )
-
-            if (isLiveSampling) {
-                drawCircle(
-                    color = lineColor.copy(alpha = 0.24f),
-                    radius = 8.dp.toPx(),
-                    center = tip,
-                )
-                drawCircle(
-                    color = lineColor,
-                    radius = 3.8.dp.toPx(),
-                    center = tip,
-                )
-            }
         }
+
+        // ---- Head dot with soft glow ----
+        val tip = pts.last()
+        if (isLiveSampling) {
+            drawCircle(
+                color = lineColor.copy(alpha = 0.22f),
+                radius = 9.dp.toPx(),
+                center = tip,
+            )
+        }
+        drawCircle(
+            color = lineColor,
+            radius = if (isLiveSampling) 4.5.dp.toPx() else 3.5.dp.toPx(),
+            center = tip,
+        )
     }
 }
+
+private fun chartNiceCeil(steps: FloatArray, value: Float): Float =
+    steps.firstOrNull { it >= value } ?: (ceil(value / steps.last()) * steps.last())
+
+private fun chartNiceStep(range: Float, targetTicks: Int): Float {
+    val raw = (range / targetTicks).coerceAtLeast(0.001f)
+    val pow10 = 10f.pow(floor(log10(raw)))
+    val m = raw / pow10
+    return pow10 * when {
+        m < 1.5f -> 1f
+        m < 3.5f -> 2f
+        m < 7.5f -> 5f
+        else -> 10f
+    }
+}
+
+private fun chartFormat(value: Float, suffix: String): String =
+    if (abs(value - value.roundToInt()) < 0.01f) "${value.roundToInt()}$suffix"
+    else String.format(Locale.US, "%.1f%s", value, suffix)
 
 @Composable
 private fun HighlightMetricCard(
@@ -887,14 +930,4 @@ private fun formatMbps(value: Double?): String {
 private fun formatMs(value: Double?): String {
     if (value == null || value.isNaN() || value.isInfinite()) return "-"
     return String.format(Locale.US, "%.1f ms", value.coerceAtLeast(0.0))
-}
-
-private fun computeNiceCeiling(rawMax: Float): Int {
-    val padded = ceil(rawMax * 1.15f).toInt().coerceAtLeast(1)
-    return when {
-        padded <= 5 -> padded
-        padded <= 30 -> ((padded + 2) / 3) * 3
-        padded <= 100 -> ((padded + 9) / 10) * 10
-        else -> ((padded + 24) / 25) * 25
-    }
 }

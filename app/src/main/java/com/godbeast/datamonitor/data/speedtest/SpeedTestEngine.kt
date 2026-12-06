@@ -349,8 +349,8 @@ class SpeedTestEngine {
         private const val BASE_URL = "https://speed.cloudflare.com"
         private const val DOWNLOAD_STREAMS = 4
         private const val UPLOAD_STREAMS = 3
-        private const val DOWNLOAD_DURATION_MS = 10_000L
-        private const val UPLOAD_DURATION_MS = 10_000L
+        const val DOWNLOAD_DURATION_MS = 10_000L
+        const val UPLOAD_DURATION_MS = 10_000L
         private const val WARMUP_DISCARD_MS = 1_500L
         const val SAMPLE_INTERVAL_MS = 100L
         private const val SMOOTH_WINDOW_MS = 800L

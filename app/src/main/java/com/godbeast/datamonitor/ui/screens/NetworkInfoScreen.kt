@@ -1,13 +1,10 @@
 package com.godbeast.datamonitor.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -130,12 +127,6 @@ private fun formatBandwidth(kbps: Int): String = when {
     kbps >= 1_000_000 -> String.format(Locale.ENGLISH, "%.2f Gbps", kbps / 1_000_000.0)
     kbps >= 1_000 -> String.format(Locale.ENGLISH, "%.1f Mbps", kbps / 1_000.0)
     else -> "$kbps Kbps"
-}
-
-private fun copyToClipboard(context: Context, label: String, value: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
-    Toast.makeText(context, context.getString(R.string.toast_copied_value, label), Toast.LENGTH_SHORT).show()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -331,10 +322,6 @@ fun NetworkInfoScreen(
                             icon = Icons.Rounded.Language,
                             title = stringResource(R.string.network_info_ipv4),
                             subtitle = ipv4Value,
-                            onClick = if (snapshot.ipv4Addresses.isNotEmpty()) {
-                                { copyToClipboard(context, "IPv4", snapshot.ipv4Addresses.first()) }
-                            } else null,
-                            trailingIcon = if (snapshot.ipv4Addresses.isNotEmpty()) Icons.Rounded.ContentCopy else null,
                             position = position,
                         )
                     }
@@ -345,8 +332,6 @@ fun NetworkInfoScreen(
                                 icon = Icons.Rounded.Public,
                                 title = stringResource(R.string.network_info_ipv6),
                                 subtitle = ipv6Value,
-                                onClick = { copyToClipboard(context, "IPv6", snapshot.ipv6Addresses.first()) },
-                                trailingIcon = Icons.Rounded.ContentCopy,
                                 position = position,
                             )
                         }
@@ -357,10 +342,6 @@ fun NetworkInfoScreen(
                             icon = Icons.Rounded.Dns,
                             title = stringResource(R.string.network_info_dns),
                             subtitle = dnsValue,
-                            onClick = if (snapshot.dnsServers.isNotEmpty()) {
-                                { copyToClipboard(context, "DNS", snapshot.dnsServers.joinToString(", ")) }
-                            } else null,
-                            trailingIcon = if (snapshot.dnsServers.isNotEmpty()) Icons.Rounded.ContentCopy else null,
                             position = position,
                         )
                     }
