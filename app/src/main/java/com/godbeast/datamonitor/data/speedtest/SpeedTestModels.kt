@@ -19,15 +19,15 @@ enum class SpeedTestChartTab {
 
 data class SpeedSample(
     val fraction: Float, // 0f..1f elapsed fraction across the phase
-    val mbps: Float,
+    val mbPerSec: Float,
 )
 
 @Serializable
 data class SpeedTestRun(
     val timestampMillis: Long,
     val networkKey: String,
-    val downloadMbps: Double,
-    val uploadMbps: Double,
+    val downloadMBps: Double,
+    val uploadMBps: Double,
     val latencyMs: Double,
     val jitterMs: Double,
     val serverLabel: String = "-",
@@ -37,8 +37,8 @@ data class SpeedTestRun(
 @Serializable
 data class NetworkBestMetrics(
     val networkKey: String,
-    val bestDownloadMbps: Double,
-    val bestUploadMbps: Double,
+    val bestDownloadMBps: Double,
+    val bestUploadMBps: Double,
     val bestLatencyMs: Double,
     val bestJitterMs: Double,
 )
@@ -50,14 +50,14 @@ data class SpeedTestUiState(
     val selectedTab: SpeedTestChartTab = SpeedTestChartTab.DOWNLOAD,
     val downloadSamples: List<SpeedSample> = emptyList(),
     val uploadSamples: List<SpeedSample> = emptyList(),
-    val liveDownloadMbps: Double? = null,
-    val liveUploadMbps: Double? = null,
-    val downloadPeakMbps: Double? = null,
-    val downloadAverageMbps: Double? = null,
-    val uploadPeakMbps: Double? = null,
-    val uploadAverageMbps: Double? = null,
-    val finalDownloadMbps: Double? = null,
-    val finalUploadMbps: Double? = null,
+    val liveDownloadMBps: Double? = null,
+    val liveUploadMBps: Double? = null,
+    val downloadPeakMBps: Double? = null,
+    val downloadAverageMBps: Double? = null,
+    val uploadPeakMBps: Double? = null,
+    val uploadAverageMBps: Double? = null,
+    val finalDownloadMBps: Double? = null,
+    val finalUploadMBps: Double? = null,
     val latencyMs: Double? = null,
     val jitterMs: Double? = null,
     val errorMessage: String? = null,
@@ -71,12 +71,12 @@ data class SpeedTestUiState(
     val activeSamples: List<SpeedSample>
         get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) downloadSamples else uploadSamples
 
-    val activeLiveMbps: Double?
-        get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) liveDownloadMbps else liveUploadMbps
+    val activeLiveMBps: Double?
+        get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) liveDownloadMBps else liveUploadMBps
 
-    val activePeakMbps: Double?
-        get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) downloadPeakMbps else uploadPeakMbps
+    val activePeakMBps: Double?
+        get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) downloadPeakMBps else uploadPeakMBps
 
-    val activeAverageMbps: Double?
-        get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) downloadAverageMbps else uploadAverageMbps
+    val activeAverageMBps: Double?
+        get() = if (selectedTab == SpeedTestChartTab.DOWNLOAD) downloadAverageMBps else uploadAverageMBps
 }

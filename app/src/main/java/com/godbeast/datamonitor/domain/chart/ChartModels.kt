@@ -2,6 +2,7 @@ package com.godbeast.datamonitor.domain.chart
 
 import com.godbeast.datamonitor.data.network.UsageSplit
 import com.godbeast.datamonitor.ui.components.charts.UsageBarBucket
+import com.godbeast.datamonitor.utils.DateFormats
 import java.util.Calendar
 
 /** Transport filter applied to bar charts, summary counters, and app breakdown lists. */
@@ -37,6 +38,24 @@ data class ChartTotals(
     val total: Long = 0L,
 )
 
+/**
+ * Single-line period header displayed between the previous/next chart navigation arrows.
+ *
+ * When no bar is selected, only [primary] is populated (e.g. "October", "Today").
+ * When a bar is selected, [accentPrefix] or [accentSuffix] carries the active bucket
+ * detail (e.g. "29 " before "October", or "14:00–15:00" after "Today" with
+ * [separator] = " · ") so the header stays on one stable line without layout shifts.
+ */
+data class ChartHeaderTitle(
+    val primary: String,
+    val accentPrefix: String = "",
+    val separator: String = "",
+    val accentSuffix: String = "",
+) {
+    val fullText: String get() = "$accentPrefix$primary$separator$accentSuffix"
+    val hasSelection: Boolean get() = accentPrefix.isNotEmpty() || accentSuffix.isNotEmpty()
+}
+
 /** Calendar bucket boundaries, axis labels, and header metadata for a chart period. */
 data class ChartSkeleton(
     val starts: List<Long>,
@@ -51,7 +70,71 @@ data class ChartSkeleton(
     val subtitle: String,
     val caption: String,
     val customRangeEndMillis: Long? = null,
-)
+) {
+    /** Formats an hourly bucket's start–end window (e.g. "14:00–15:00", "23:00–00:00"). */
+    fun hourRangeLabel(index: Int): String {
+        val startCal = dates.getOrNull(index) ?: return ""
+        val endCal = dates.getOrNull(index + 1) ?: (startCal.clone() as Calendar).apply {
+            add(Calendar.HOUR_OF_DAY, 1)
+        }
+        return "${DateFormats.format(DateFormats.HOUR_24, startCal)}–${DateFormats.format(DateFormats.HOUR_24, endCal)}"
+    }
+
+    /**
+     * Resolves the single-line period header for [range] and [selectedIndex].
+     * Returns only the base [title] when no bar is selected (selectedIndex !in dates.indices).
+     */
+    fun headerTitleFor(range: ChartRange, selectedIndex: Int): ChartHeaderTitle {
+        if (selectedIndex !in dates.indices) return ChartHeaderTitle(primary = title)
+        val selectedCal = dates[selectedIndex]
+        return when (range) {
+            ChartRange.MONTH -> ChartHeaderTitle(
+                primary = title,
+                accentPrefix = "${DateFormats.format(DateFormats.DAY_NUMBER, selectedCal)} ",
+            )
+            ChartRange.TODAY -> ChartHeaderTitle(
+                primary = title,
+                separator = " · ",
+                accentSuffix = hourRangeLabel(selectedIndex),
+            )
+            ChartRange.WEEK -> ChartHeaderTitle(
+                primary = "${DateFormats.format(DateFormats.WEEKDAY, selectedCal)}, ",
+                accentSuffix = DateFormats.format(DateFormats.DAY_MONTH, selectedCal),
+            )
+            ChartRange.YEAR -> ChartHeaderTitle(
+                primary = title,
+                accentPrefix = "${DateFormats.format(DateFormats.MONTH_NAME, selectedCal)} ",
+            )
+            ChartRange.CUSTOM -> when (unit) {
+                BucketUnit.HOURLY -> ChartHeaderTitle(
+                    primary = DateFormats.format(DateFormats.DAY_MONTH, selectedCal),
+                    separator = " · ",
+                    accentSuffix = hourRangeLabel(selectedIndex),
+                )
+                BucketUnit.DAILY -> ChartHeaderTitle(
+                    primary = DateFormats.format(DateFormats.MONTH_NAME, selectedCal),
+                    accentPrefix = "${DateFormats.format(DateFormats.DAY_NUMBER, selectedCal)} ",
+                )
+                BucketUnit.WEEKLY -> {
+                    val weekEndCal = (selectedCal.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, 6)
+                        customRangeEndMillis?.let { endCap ->
+                            if (timeInMillis > endCap) timeInMillis = endCap
+                        }
+                    }
+                    ChartHeaderTitle(
+                        primary = "",
+                        accentPrefix = "${DateFormats.format(DateFormats.DAY_MONTH, selectedCal)} – ${DateFormats.format(DateFormats.DAY_MONTH, weekEndCal)}",
+                    )
+                }
+                BucketUnit.MONTHLY -> ChartHeaderTitle(
+                    primary = DateFormats.format(DateFormats.YEAR, selectedCal),
+                    accentPrefix = "${DateFormats.format(DateFormats.MONTH_NAME, selectedCal)} ",
+                )
+            }
+        }
+    }
+}
 
 /**
  * Shared chart dataset used by both HomeViewModel and AppDetailViewModel.

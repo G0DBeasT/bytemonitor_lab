@@ -384,11 +384,12 @@ object WidgetBitmaps {
      */
     fun formatCompactParts(bytes: Long): Pair<String, String> {
         val safe = max(0L, bytes)
+        val safeDouble = safe.toDouble()
         val locale = Locale.ENGLISH
-        val kb = 1024.0
-        val mb = kb * 1024.0
-        val gb = mb * 1024.0
-        val tb = gb * 1024.0
+        val kb = 1000.0
+        val mb = kb * 1000.0
+        val gb = mb * 1000.0
+        val tb = gb * 1000.0
 
         fun fmt(value: Double): String = when {
             value >= 100.0 || value % 1.0 == 0.0 -> String.format(locale, "%.0f", value)
@@ -397,10 +398,10 @@ object WidgetBitmaps {
         }
 
         return when {
-            safe >= tb -> fmt(safe / tb) to "TB"
-            safe >= gb -> fmt(safe / gb) to "GB"
-            safe >= mb -> fmt(safe / mb) to "MB"
-            safe >= kb -> fmt(safe / kb) to "KB"
+            safeDouble / gb >= 999.5 -> fmt(safeDouble / tb) to "TB"
+            safeDouble / mb >= 999.5 -> fmt(safeDouble / gb) to "GB"
+            safeDouble / kb >= 999.5 -> fmt(safeDouble / mb) to "MB"
+            safe >= kb -> fmt(safeDouble / kb) to "KB"
             else -> safe.toString() to "B"
         }
     }

@@ -70,9 +70,9 @@ class SpeedTestViewModel(
                     }
 
                     override fun onDownloadSample(
-                        currentMbps: Double,
-                        peakMbps: Double,
-                        averageMbps: Double,
+                        currentMBps: Double,
+                        peakMBps: Double,
+                        averageMBps: Double,
                         phaseFraction: Float,
                         overallProgress: Float,
                     ) {
@@ -80,28 +80,28 @@ class SpeedTestViewModel(
                             state.copy(
                                 phase = SpeedTestPhase.DOWNLOAD,
                                 progress = overallProgress.coerceIn(0f, 1f),
-                                downloadSamples = state.downloadSamples + SpeedSample(phaseFraction, currentMbps.toFloat()),
-                                liveDownloadMbps = currentMbps,
-                                downloadPeakMbps = peakMbps,
-                                downloadAverageMbps = averageMbps,
+                                downloadSamples = state.downloadSamples + SpeedSample(phaseFraction, currentMBps.toFloat()),
+                                liveDownloadMBps = currentMBps,
+                                downloadPeakMBps = peakMBps,
+                                downloadAverageMBps = averageMBps,
                             )
                         }
                     }
 
-                    override fun onDownloadComplete(finalMbps: Double, peakMbps: Double) {
+                    override fun onDownloadComplete(finalMBps: Double, peakMBps: Double) {
                         _uiState.update {
                             it.copy(
-                                finalDownloadMbps = finalMbps,
-                                downloadAverageMbps = finalMbps,
-                                downloadPeakMbps = peakMbps,
+                                finalDownloadMBps = finalMBps,
+                                downloadAverageMBps = finalMBps,
+                                downloadPeakMBps = peakMBps,
                             )
                         }
                     }
 
                     override fun onUploadSample(
-                        currentMbps: Double,
-                        peakMbps: Double,
-                        averageMbps: Double,
+                        currentMBps: Double,
+                        peakMBps: Double,
+                        averageMBps: Double,
                         phaseFraction: Float,
                         overallProgress: Float,
                     ) {
@@ -109,20 +109,20 @@ class SpeedTestViewModel(
                             state.copy(
                                 phase = SpeedTestPhase.UPLOAD,
                                 progress = overallProgress.coerceIn(0f, 1f),
-                                uploadSamples = state.uploadSamples + SpeedSample(phaseFraction, currentMbps.toFloat()),
-                                liveUploadMbps = currentMbps,
-                                uploadPeakMbps = peakMbps,
-                                uploadAverageMbps = averageMbps,
+                                uploadSamples = state.uploadSamples + SpeedSample(phaseFraction, currentMBps.toFloat()),
+                                liveUploadMBps = currentMBps,
+                                uploadPeakMBps = peakMBps,
+                                uploadAverageMBps = averageMBps,
                             )
                         }
                     }
 
-                    override fun onUploadComplete(finalMbps: Double, peakMbps: Double) {
+                    override fun onUploadComplete(finalMBps: Double, peakMBps: Double) {
                         _uiState.update {
                             it.copy(
-                                finalUploadMbps = finalMbps,
-                                uploadAverageMbps = finalMbps,
-                                uploadPeakMbps = peakMbps,
+                                finalUploadMBps = finalMBps,
+                                uploadAverageMBps = finalMBps,
+                                uploadPeakMBps = peakMBps,
                                 progress = 1f,
                             )
                         }

@@ -32,21 +32,21 @@ class SpeedTestEngine {
         fun onPhaseChanged(phase: SpeedTestPhase, progress: Float)
         fun onLatencyResult(latencyMs: Double, jitterMs: Double)
         fun onDownloadSample(
-            currentMbps: Double,
-            peakMbps: Double,
-            averageMbps: Double,
+            currentMBps: Double,
+            peakMBps: Double,
+            averageMBps: Double,
             phaseFraction: Float,
             overallProgress: Float,
         )
-        fun onDownloadComplete(finalMbps: Double, peakMbps: Double)
+        fun onDownloadComplete(finalMBps: Double, peakMBps: Double)
         fun onUploadSample(
-            currentMbps: Double,
-            peakMbps: Double,
-            averageMbps: Double,
+            currentMBps: Double,
+            peakMBps: Double,
+            averageMBps: Double,
             phaseFraction: Float,
             overallProgress: Float,
         )
-        fun onUploadComplete(finalMbps: Double, peakMbps: Double)
+        fun onUploadComplete(finalMBps: Double, peakMBps: Double)
     }
 
     suspend fun runFullTest(listener: Listener) = withContext(Dispatchers.IO) {
@@ -59,17 +59,17 @@ class SpeedTestEngine {
 
         // 2. Measure Download Speed (4 parallel streams, 10s)
         listener.onPhaseChanged(SpeedTestPhase.DOWNLOAD, 0.18f)
-        val (finalDownMbps, peakDownMbps) = measureDownload { current, peak, avg, frac ->
+        val (finalDownMBps, peakDownMBps) = measureDownload { current, peak, avg, frac ->
             listener.onDownloadSample(current, peak, avg, frac, 0.18f + frac * 0.42f)
         }
-        listener.onDownloadComplete(finalDownMbps, peakDownMbps)
+        listener.onDownloadComplete(finalDownMBps, peakDownMBps)
 
         // 3. Measure Upload Speed (3 parallel streams, 10s)
         listener.onPhaseChanged(SpeedTestPhase.UPLOAD, 0.61f)
-        val (finalUpMbps, peakUpMbps) = measureUpload { current, peak, avg, frac ->
+        val (finalUpMBps, peakUpMBps) = measureUpload { current, peak, avg, frac ->
             listener.onUploadSample(current, peak, avg, frac, 0.61f + frac * 0.39f)
         }
-        listener.onUploadComplete(finalUpMbps, peakUpMbps)
+        listener.onUploadComplete(finalUpMBps, peakUpMBps)
     }
 
     private suspend fun measureLatencyAndJitter(
@@ -128,7 +128,7 @@ class SpeedTestEngine {
     }
 
     private suspend fun measureDownload(
-        onSample: (currentMbps: Double, peakMbps: Double, averageMbps: Double, phaseFraction: Float) -> Unit,
+        onSample: (currentMBps: Double, peakMBps: Double, averageMBps: Double, phaseFraction: Float) -> Unit,
     ): Pair<Double, Double> = coroutineScope {
         val totalBytes = AtomicLong(0L)
         val testStartNs = System.nanoTime()
@@ -177,7 +177,7 @@ class SpeedTestEngine {
     }
 
     private suspend fun measureUpload(
-        onSample: (currentMbps: Double, peakMbps: Double, averageMbps: Double, phaseFraction: Float) -> Unit,
+        onSample: (currentMBps: Double, peakMBps: Double, averageMBps: Double, phaseFraction: Float) -> Unit,
     ): Pair<Double, Double> = coroutineScope {
         val payloadBlock = ByteArray(32 * 1024).also { Random.nextBytes(it) }
         val totalBytes = AtomicLong(0L)
@@ -236,22 +236,22 @@ class SpeedTestEngine {
 
     /**
      * Samples cumulative bytes at 10 Hz using a rolling 800ms sliding window + EMA smoothing
-     * so brief TCP ACK stalls never emit 0.0 Mbps sawtooth dropouts.
+     * so brief TCP ACK stalls never emit 0.00 MB/s sawtooth dropouts.
      */
     private suspend fun sampleSmoothedThroughput(
         testStartNs: Long,
         durationMs: Long,
         warmupMs: Long,
         totalBytes: AtomicLong,
-        onSample: (smoothedMbps: Double, peakMbps: Double, averageMbps: Double, phaseFraction: Float) -> Unit,
+        onSample: (smoothedMBps: Double, peakMBps: Double, averageMBps: Double, phaseFraction: Float) -> Unit,
     ): Pair<Double, Double> = coroutineScope {
         val windowHistory = ArrayDeque<Pair<Long, Long>>() // (timeNs, cumulativeBytes)
         windowHistory.addLast(testStartNs to 0L)
-        var emaMbps: Double? = null
+        var emaMBps: Double? = null
         var warmupBytes = -1L
         var warmupTimeNs = -1L
-        var peakMbps = 0.0
-        var lastAvgMbps = 0.0
+        var peakMBps = 0.0
+        var lastAvgMBps = 0.0
 
         while (isActive) {
             delay(SAMPLE_INTERVAL_MS)
@@ -267,37 +267,37 @@ class SpeedTestEngine {
 
             val (oldestNs, oldestBytes) = windowHistory.first()
             val windowSec = ((nowNs - oldestNs) / 1_000_000_000.0).coerceAtLeast(0.10)
-            val rawWindowMbps = bytesToMbps((currentBytes - oldestBytes).coerceAtLeast(0L), windowSec)
+            val rawWindowMBps = bytesToMBps((currentBytes - oldestBytes).coerceAtLeast(0L), windowSec)
 
-            val smoothedMbps = when (val prev = emaMbps) {
-                null -> rawWindowMbps
-                else -> (EMA_ALPHA * rawWindowMbps) + ((1.0 - EMA_ALPHA) * prev)
+            val smoothedMBps = when (val prev = emaMBps) {
+                null -> rawWindowMBps
+                else -> (EMA_ALPHA * rawWindowMBps) + ((1.0 - EMA_ALPHA) * prev)
             }
-            emaMbps = smoothedMbps
+            emaMBps = smoothedMBps
 
             if (elapsedTotalMs >= warmupMs && warmupBytes < 0L) {
                 warmupBytes = currentBytes
                 warmupTimeNs = nowNs
             }
 
-            val avgMbps = if (warmupBytes >= 0L && nowNs > warmupTimeNs) {
+            val avgMBps = if (warmupBytes >= 0L && nowNs > warmupTimeNs) {
                 val measuredSec = ((nowNs - warmupTimeNs) / 1_000_000_000.0).coerceAtLeast(0.1)
-                bytesToMbps((currentBytes - warmupBytes).coerceAtLeast(0L), measuredSec)
+                bytesToMBps((currentBytes - warmupBytes).coerceAtLeast(0L), measuredSec)
             } else {
                 val totalSec = ((nowNs - testStartNs) / 1_000_000_000.0).coerceAtLeast(0.1)
-                bytesToMbps(currentBytes, totalSec)
+                bytesToMBps(currentBytes, totalSec)
             }
 
-            if (smoothedMbps > peakMbps) peakMbps = smoothedMbps
-            lastAvgMbps = avgMbps
+            if (smoothedMBps > peakMBps) peakMBps = smoothedMBps
+            lastAvgMBps = avgMBps
 
             val phaseFrac = (elapsedTotalMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            onSample(smoothedMbps, peakMbps, avgMbps, phaseFrac)
+            onSample(smoothedMBps, peakMBps, avgMBps, phaseFrac)
 
             if (elapsedTotalMs >= durationMs) break
         }
 
-        lastAvgMbps to peakMbps
+        lastAvgMBps to peakMBps
     }
 
     private suspend inline fun <T> withConnection(
@@ -342,8 +342,8 @@ class SpeedTestEngine {
 
     private fun elapsedMs(startNs: Long): Long = (System.nanoTime() - startNs) / 1_000_000L
 
-    private fun bytesToMbps(bytes: Long, seconds: Double): Double =
-        (bytes.toDouble() * 8.0) / (seconds * 1_000_000.0)
+    private fun bytesToMBps(bytes: Long, seconds: Double): Double =
+        bytes.toDouble() / (seconds * 1_000_000.0)
 
     companion object {
         private const val BASE_URL = "https://speed.cloudflare.com"

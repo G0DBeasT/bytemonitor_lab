@@ -28,13 +28,12 @@ class UpdateCheckWorker(
             return Result.success()
         }
 
-        val includePre = runCatching { repo.includePreReleases.first() }.getOrDefault(false)
         val ignoredTag = runCatching { repo.ignoredUpdateVersion.first() }.getOrDefault("")
         val lastNotifiedTag = runCatching { repo.lastNotifiedUpdateTag.first() }.getOrDefault("")
 
         return try {
             val allReleases = ReleaseChangelogParser.fetchAllReleases(applicationContext, forceRefresh = true)
-            val eligible = if (includePre) allReleases else allReleases.filterNot { it.isPreRelease }
+            val eligible = allReleases.filterNot { it.isPreRelease }
             val latest = eligible.firstOrNull() ?: return Result.success()
 
             repo.setLastUpdateCheckTime(System.currentTimeMillis())

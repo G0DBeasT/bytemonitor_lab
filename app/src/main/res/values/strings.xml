@@ -218,8 +218,6 @@
     <string name="update_perm_install_action">Open Settings</string>
     <string name="settings_update_notifications">Update notifications</string>
     <string name="settings_update_notifications_desc">Notify when a new release is pushed on GitHub</string>
-    <string name="settings_include_prereleases">Pre-release updates</string>
-    <string name="settings_include_prereleases_desc">Include beta and dev releases in update checks</string>
 
     <!-- Strings extracted from Kotlin files -->
     <string name="msg_usage_stats_permission_disabled">Usage stats permission disabled. Tap to grant.</string>

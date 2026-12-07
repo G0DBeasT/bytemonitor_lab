@@ -63,7 +63,6 @@ class UserPreferencesRepository(private val context: Context) {
         val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
         val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
         val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
-        val INCLUDE_PRERELEASES = booleanPreferencesKey("include_prereleases")
         val THEME_TRANSITION_KIND = stringPreferencesKey("theme_transition_kind")
         val SCREEN_TRANSITION_KIND = stringPreferencesKey("screen_transition_kind")
     }
@@ -216,11 +215,6 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.UPDATE_NOTIFICATIONS_ENABLED] ?: true
         }.distinctUntilChanged()
 
-    val includePreReleases: Flow<Boolean> = preferencesFlow
-        .map { preferences ->
-            preferences[PreferencesKeys.INCLUDE_PRERELEASES] ?: false
-        }.distinctUntilChanged()
-
     // --- Preferences Write Operations ---
 
     suspend fun getInitialThemeSettings(): ThemeSettings {
@@ -361,12 +355,6 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setUpdateNotificationsEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.UPDATE_NOTIFICATIONS_ENABLED] = enabled
-        }
-    }
-
-    suspend fun setIncludePreReleases(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.INCLUDE_PRERELEASES] = enabled
         }
     }
 }

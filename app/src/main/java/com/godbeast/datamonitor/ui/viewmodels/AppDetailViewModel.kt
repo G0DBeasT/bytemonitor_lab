@@ -19,6 +19,7 @@ import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.data.network.NetworkStatsDataSource
 import com.godbeast.datamonitor.data.network.UsageSplit
 import com.godbeast.datamonitor.domain.chart.BucketUnit
+import com.godbeast.datamonitor.domain.chart.ChartHeaderTitle
 import com.godbeast.datamonitor.domain.chart.ChartPeriodPolicy
 import com.godbeast.datamonitor.domain.chart.ChartRange
 import com.godbeast.datamonitor.domain.chart.ChartSeriesData
@@ -74,6 +75,8 @@ class AppDetailViewModel(
     var chartHighlightIndex by mutableIntStateOf(-1)
     var chartRangeCaption by mutableStateOf("")
     var chartTitle by mutableStateOf("")
+    var chartHeaderTitle by mutableStateOf(ChartHeaderTitle(""))
+        private set
     var chartSubtitle by mutableStateOf("")
 
     var chartBuckets by mutableStateOf<List<UsageBarBucket>>(emptyList())
@@ -179,9 +182,10 @@ class AppDetailViewModel(
         periodMobileBytes = totals.mobile
         periodTotalBytes = totals.total
 
+        chartHeaderTitle = data.skeleton.headerTitleFor(_chartRange, index)
         selectedBucketLabel = if (index >= 0) {
             when (_chartRange) {
-                ChartRange.TODAY -> data.labels.getOrNull(index) ?: ""
+                ChartRange.TODAY -> data.skeleton.hourRangeLabel(index)
                 ChartRange.YEAR -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.MONTH_FULL_YEAR, it) } ?: ""
                 else -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: ""
             }
@@ -285,6 +289,7 @@ class AppDetailViewModel(
         chartHighlightIndex = skeleton.highlightIndex
         chartRangeCaption = skeleton.caption
         chartTitle = skeleton.title
+        chartHeaderTitle = skeleton.headerTitleFor(_chartRange, chartSelectedIndex)
         chartSubtitle = skeleton.subtitle
         chartBuckets = skeleton.labels.indices.map { i ->
             UsageBarBucket(
@@ -296,7 +301,7 @@ class AppDetailViewModel(
 
         val (_, yLabels) = ChartPeriodPolicy.computeScale(
             maxValueBytes = appUsage.totalUsage,
-            minCeilingBytes = 100L * 1024L,
+            minCeilingBytes = 100L * 1000L,
             possibleCeilings = ChartPeriodPolicy.appDetailCeilings,
         )
         chartMaxLabel = yLabels.first()
@@ -517,7 +522,7 @@ class AppDetailViewModel(
         val maxValue = (0 until bucketCount).maxOfOrNull { mobileBytes[it] + wifiBytes[it] } ?: 0L
         val (chartCeilingBytes, yLabels) = ChartPeriodPolicy.computeScale(
             maxValueBytes = maxValue,
-            minCeilingBytes = 100L * 1024L,
+            minCeilingBytes = 100L * 1000L,
             possibleCeilings = ChartPeriodPolicy.appDetailCeilings,
         )
 

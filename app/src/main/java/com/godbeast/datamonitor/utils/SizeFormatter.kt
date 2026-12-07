@@ -2,34 +2,41 @@
 package com.godbeast.datamonitor.utils
 
 import java.util.Locale
+import kotlin.math.roundToLong
 
 object SizeFormatter {
+    private const val KB = 1000.0
+    private const val MB = KB * 1000.0
+    private const val GB = MB * 1000.0
+    private const val TB = GB * 1000.0
+    private const val HUNDREDTHS_SWITCH_THRESHOLD = 100_000L
 
-    /** English-only byte formatting: B / KB / MB / GB / TB, 2 decimals unless whole. */
+    /**
+     * English-only byte formatting: B / KB / MB / GB / TB, 2 decimals unless whole.
+     * Uses SI decimal (1000-based) data-usage units (1 TB = 1000 GB, matching Android
+     * network data usage and carrier billing) and promotes cleanly before rounding to 1000.
+     */
     fun format(bytes: Long): String {
-        val locale = Locale.ENGLISH
-        return when {
-            (bytes >= (1024L * 1024L * 1024L * 1024L)) -> {
-                val tb = bytes / (1024.0 * 1024.0 * 1024.0 * 1024.0)
-                if (tb % 1.0 == 0.0) String.format(locale, "%.0f TB", tb)
-                else String.format(locale, "%.2f TB", tb)
-            }
-            (bytes >= (1024L * 1024L * 1024L)) -> {
-                val gb = bytes / (1024.0 * 1024.0 * 1024.0)
-                if (gb % 1.0 == 0.0) String.format(locale, "%.0f GB", gb)
-                else String.format(locale, "%.2f GB", gb)
-            }
-            (bytes >= (1024L * 1024L)) -> {
-                val mb = bytes / (1024.0 * 1024.0)
-                if (mb % 1.0 == 0.0) String.format(locale, "%.0f MB", mb)
-                else String.format(locale, "%.2f MB", mb)
-            }
-            (bytes >= 1024L) -> {
-                val kb = bytes / 1024.0
-                if (kb % 1.0 == 0.0) String.format(locale, "%.0f KB", kb)
-                else String.format(locale, "%.2f KB", kb)
-            }
-            else -> String.format(locale, "%d B", bytes)
+        val safe = bytes.coerceAtLeast(0L)
+        val safeDouble = safe.toDouble()
+        val (value, unit) = when {
+            safe >= 1_000_000_000_000L || (safeDouble / GB * 100.0).roundToLong() >= HUNDREDTHS_SWITCH_THRESHOLD ->
+                (safeDouble / TB) to "TB"
+            safe >= 1_000_000_000L || (safeDouble / MB * 100.0).roundToLong() >= HUNDREDTHS_SWITCH_THRESHOLD ->
+                (safeDouble / GB) to "GB"
+            safe >= 1_000_000L || (safeDouble / KB * 100.0).roundToLong() >= HUNDREDTHS_SWITCH_THRESHOLD ->
+                (safeDouble / MB) to "MB"
+            safe >= 1_000L ->
+                (safeDouble / KB) to "KB"
+            else ->
+                return String.format(Locale.ENGLISH, "%d B", safe)
+        }
+
+        val roundedHundredths = (value * 100.0).roundToLong()
+        return if (roundedHundredths % 100L == 0L) {
+            String.format(Locale.ENGLISH, "%d %s", roundedHundredths / 100L, unit)
+        } else {
+            String.format(Locale.ENGLISH, "%.2f %s", roundedHundredths / 100.0, unit)
         }
     }
 }

@@ -33,6 +33,7 @@ import com.godbeast.datamonitor.ui.components.AppIcons
 import com.godbeast.datamonitor.ui.components.AppUsageSkeletonShimmer
 import com.godbeast.datamonitor.ui.components.HomeUpdateBanner
 import com.godbeast.datamonitor.ui.components.charts.ChartNetworkSelector
+import com.godbeast.datamonitor.ui.components.charts.ChartPeriodTitle
 import com.godbeast.datamonitor.ui.components.charts.ChartRangeSelector
 import com.godbeast.datamonitor.ui.components.charts.InteractiveScrubBarChart
 import com.godbeast.datamonitor.ui.components.charts.UsageBarChart
@@ -261,10 +262,12 @@ fun HomeScreen(
                             }
                         }
 
-                        Text(
-                            text = viewModel.chartTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                        ChartPeriodTitle(
+                            headerTitle = viewModel.chartHeaderTitle,
+                            onClearSelection = { viewModel.selectChartBucket(-1) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp)
                         )
 
                         Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {

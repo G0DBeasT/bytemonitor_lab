@@ -95,7 +95,6 @@ fun SettingsScreen(
     val appTheme by viewModel.appTheme.collectAsState()
     val checkUpdatesAutomatically by viewModel.checkUpdatesAutomatically.collectAsState()
     val updateNotificationsEnabled by viewModel.updateNotificationsEnabled.collectAsState()
-    val includePreReleases by viewModel.includePreReleases.collectAsState()
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -427,24 +426,6 @@ fun SettingsScreen(
                                 onCheckedChange = onToggleUpdateNotifs,
                                 colors = switchColors,
                                 thumbContent = { thumbContent(updateNotificationsEnabled) }
-                            )
-                        },
-                        position = position
-                    )
-                }
-
-                item { position ->
-                    SettingsItem(
-                        icon = Icons.Rounded.Science,
-                        title = stringResource(R.string.settings_include_prereleases),
-                        subtitle = stringResource(R.string.settings_include_prereleases_desc),
-                        onClick = { viewModel.setIncludePreReleases(!includePreReleases) },
-                        trailingContent = {
-                            Switch(
-                                checked = includePreReleases,
-                                onCheckedChange = { viewModel.setIncludePreReleases(it) },
-                                colors = switchColors,
-                                thumbContent = { thumbContent(includePreReleases) }
                             )
                         },
                         position = position

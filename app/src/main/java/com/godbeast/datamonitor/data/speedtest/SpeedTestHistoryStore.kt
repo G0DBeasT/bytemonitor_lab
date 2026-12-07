@@ -75,16 +75,16 @@ class SpeedTestHistoryStore(private val context: Context) {
             val merged = if (existing == null) {
                 NetworkBestMetrics(
                     networkKey = run.networkKey,
-                    bestDownloadMbps = run.downloadMbps,
-                    bestUploadMbps = run.uploadMbps,
+                    bestDownloadMBps = run.downloadMBps,
+                    bestUploadMBps = run.uploadMBps,
                     bestLatencyMs = run.latencyMs,
                     bestJitterMs = run.jitterMs,
                 )
             } else {
                 NetworkBestMetrics(
                     networkKey = run.networkKey,
-                    bestDownloadMbps = maxOf(existing.bestDownloadMbps, run.downloadMbps),
-                    bestUploadMbps = maxOf(existing.bestUploadMbps, run.uploadMbps),
+                    bestDownloadMBps = maxOf(existing.bestDownloadMBps, run.downloadMBps),
+                    bestUploadMBps = maxOf(existing.bestUploadMBps, run.uploadMBps),
                     bestLatencyMs = if (run.latencyMs > 0.0 && (existing.bestLatencyMs <= 0.0 || run.latencyMs < existing.bestLatencyMs)) {
                         run.latencyMs
                     } else {

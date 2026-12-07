@@ -104,9 +104,6 @@ class SettingsViewModel(
     val updateNotificationsEnabled: StateFlow<Boolean> = repository.updateNotificationsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    val includePreReleases: StateFlow<Boolean> = repository.includePreReleases
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
     fun setCheckUpdatesAutomatically(context: Context, enabled: Boolean) {
         viewModelScope.launch {
             repository.setCheckUpdatesAutomatically(enabled)
@@ -118,12 +115,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             repository.setUpdateNotificationsEnabled(enabled)
             UpdateCheckScheduler.schedule(context.applicationContext, enabled && checkUpdatesAutomatically.value)
-        }
-    }
-
-    fun setIncludePreReleases(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setIncludePreReleases(enabled)
         }
     }
 

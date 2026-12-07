@@ -20,6 +20,7 @@ import com.godbeast.datamonitor.data.history.db.DayUsage
 import com.godbeast.datamonitor.data.network.NetworkStatsDataSource
 import com.godbeast.datamonitor.data.network.UsageSplit
 import com.godbeast.datamonitor.domain.chart.BucketUnit
+import com.godbeast.datamonitor.domain.chart.ChartHeaderTitle
 import com.godbeast.datamonitor.domain.chart.ChartPeriodPolicy
 import com.godbeast.datamonitor.domain.chart.ChartRange
 import com.godbeast.datamonitor.domain.chart.ChartSeriesData
@@ -77,6 +78,8 @@ class HomeViewModel(
     var chartHighlightIndex by mutableIntStateOf(-1)
     var chartRangeCaption by mutableStateOf("")
     var chartTitle by mutableStateOf("")
+    var chartHeaderTitle by mutableStateOf(ChartHeaderTitle(""))
+        private set
     var chartSubtitle by mutableStateOf("")
 
     var chartBuckets by mutableStateOf<List<UsageBarBucket>>(emptyList())
@@ -239,6 +242,7 @@ class HomeViewModel(
         periodWifiBytes = totals.wifi
         periodMobileBytes = totals.mobile
         periodTotalBytes = totals.total
+        chartHeaderTitle = data.skeleton.headerTitleFor(chartRange, newIndex)
         homeAppsScope = formatAppScopeLabel(data, chartRange, newIndex)
         resolveAppsForCurrentSelection(data, newIndex)
     }
@@ -337,6 +341,7 @@ class HomeViewModel(
         chartCustomStartMillis = start
         chartCustomEndMillis = end
         _chartRange = ChartRange.CUSTOM
+        chartSelectedIndex = -1
         seedInitialChartSkeleton()
         viewModelScope.launch {
             repository.saveChartCustomRange(start, end)
@@ -451,6 +456,7 @@ class HomeViewModel(
                 chartHighlightIndex = chartData.highlightIndex
                 chartRangeCaption = chartData.caption
                 chartTitle = chartData.title
+                chartHeaderTitle = chartData.skeleton.headerTitleFor(range, index)
                 chartSubtitle = chartData.subtitle
                 chartSelectedIndex = index
 
@@ -567,7 +573,7 @@ class HomeViewModel(
     private fun formatAppScopeLabel(data: ChartSeriesData, range: ChartRange, index: Int): String {
         if (index < 0) return data.title
         return when (range) {
-            ChartRange.TODAY -> data.labels.getOrNull(index) ?: data.title
+            ChartRange.TODAY -> data.skeleton.hourRangeLabel(index).ifBlank { data.title }
             ChartRange.YEAR -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.MONTH_FULL_YEAR, it) } ?: data.title
             else -> data.dates.getOrNull(index)?.let { DateFormats.format(DateFormats.DAY_MONTH, it) } ?: data.title
         }
@@ -617,6 +623,7 @@ class HomeViewModel(
 
     private fun applySkeletonHeaderOnly(skeleton: ChartSkeleton) {
         chartTitle = skeleton.title
+        chartHeaderTitle = skeleton.headerTitleFor(_chartRange, chartSelectedIndex)
         chartSubtitle = skeleton.subtitle
         chartRangeCaption = skeleton.caption
         chartAxisLabels = skeleton.axisLabels

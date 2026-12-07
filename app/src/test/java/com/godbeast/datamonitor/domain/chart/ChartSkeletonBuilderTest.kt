@@ -452,4 +452,140 @@ class ChartSkeletonBuilderTest {
         assertEquals(900L, mobileBuckets[0].uploadBytes)
         assertEquals(true, series.isHourlyUnavailable)
     }
+
+    @Test
+    fun testHeaderTitleForMonthShowsDayPrefixOnlyWhenSelected() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val marchSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.MONTH,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+
+        val idle = marchSkeleton.headerTitleFor(ChartRange.MONTH, -1)
+        assertEquals("March", idle.fullText)
+        assertEquals("", idle.accentPrefix)
+        assertEquals(false, idle.hasSelection)
+
+        val selected = marchSkeleton.headerTitleFor(ChartRange.MONTH, 14) // 15th
+        assertEquals("15 March", selected.fullText)
+        assertEquals("15 ", selected.accentPrefix)
+        assertEquals("March", selected.primary)
+        assertEquals(true, selected.hasSelection)
+
+        val outOfBounds = marchSkeleton.headerTitleFor(ChartRange.MONTH, 99)
+        assertEquals("March", outOfBounds.fullText)
+        assertEquals(false, outOfBounds.hasSelection)
+
+        val prevYearMonth = ChartSkeletonBuilder.build(
+            range = ChartRange.MONTH,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = -12,
+        )
+        assertEquals("March 2025", prevYearMonth.headerTitleFor(ChartRange.MONTH, -1).fullText)
+        assertEquals("29 March 2025", prevYearMonth.headerTitleFor(ChartRange.MONTH, 28).fullText)
+    }
+
+    @Test
+    fun testHeaderTitleForTodayShowsHourRangeOnlyWhenSelected() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val todaySkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.TODAY,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+
+        val idle = todaySkeleton.headerTitleFor(ChartRange.TODAY, -1)
+        assertEquals("Today", idle.fullText)
+        assertEquals(false, idle.hasSelection)
+
+        val midDay = todaySkeleton.headerTitleFor(ChartRange.TODAY, 14)
+        assertEquals("Today · 14:00–15:00", midDay.fullText)
+        assertEquals("Today", midDay.primary)
+        assertEquals(" · ", midDay.separator)
+        assertEquals("14:00–15:00", midDay.accentSuffix)
+        assertEquals(true, midDay.hasSelection)
+
+        val lastHour = todaySkeleton.headerTitleFor(ChartRange.TODAY, 23)
+        assertEquals("Today · 23:00–00:00", lastHour.fullText)
+
+        val yesterdaySkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.TODAY,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = -1,
+        )
+        assertEquals("14 Mar", yesterdaySkeleton.headerTitleFor(ChartRange.TODAY, -1).fullText)
+        assertEquals("14 Mar · 09:00–10:00", yesterdaySkeleton.headerTitleFor(ChartRange.TODAY, 9).fullText)
+    }
+
+    @Test
+    fun testHeaderTitleForWeekYearAndCustomRanges() {
+        val (now, todayStart, monthStart) = fixedTimestamps()
+        val weekSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.WEEK,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals("15 Mar – 21 Mar", weekSkeleton.headerTitleFor(ChartRange.WEEK, -1).fullText)
+        assertEquals("Sun, 15 Mar", weekSkeleton.headerTitleFor(ChartRange.WEEK, 0).fullText)
+
+        val yearSkeleton = ChartSkeletonBuilder.build(
+            range = ChartRange.YEAR,
+            customStart = 0L,
+            customEnd = 0L,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals("2026", yearSkeleton.headerTitleFor(ChartRange.YEAR, -1).fullText)
+        assertEquals("March 2026", yearSkeleton.headerTitleFor(ChartRange.YEAR, 2).fullText)
+
+        val dayMs = 86_400_000L
+        val customDaily = ChartSkeletonBuilder.build(
+            range = ChartRange.CUSTOM,
+            customStart = todayStart - 9L * dayMs,
+            customEnd = todayStart,
+            resetHour = 0,
+            resetMinute = 0,
+            currentTime = now,
+            todayStart = todayStart,
+            monthStart = monthStart,
+            periodOffset = 0,
+        )
+        assertEquals("6 Mar – 15 Mar", customDaily.headerTitleFor(ChartRange.CUSTOM, -1).fullText)
+        assertEquals("15 March", customDaily.headerTitleFor(ChartRange.CUSTOM, 9).fullText)
+    }
 }

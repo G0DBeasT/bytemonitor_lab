@@ -36,6 +36,7 @@ import com.godbeast.datamonitor.domain.chart.ChartRange
 import com.godbeast.datamonitor.domain.chart.ChartType
 import com.godbeast.datamonitor.ui.components.AppIcons
 import com.godbeast.datamonitor.ui.components.charts.ChartNetworkSelector
+import com.godbeast.datamonitor.ui.components.charts.ChartPeriodTitle
 import com.godbeast.datamonitor.ui.components.charts.ChartRangeSelector
 import com.godbeast.datamonitor.ui.components.charts.InteractiveScrubBarChart
 import com.godbeast.datamonitor.ui.components.charts.UsageSemiGauge
@@ -221,20 +222,13 @@ fun AppDetailScreen(
                                 }
                             }
 
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = viewModel.chartTitle,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (viewModel.selectedBucketLabel.isNotBlank()) {
-                                    Text(
-                                        text = viewModel.selectedBucketLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
+                            ChartPeriodTitle(
+                                headerTitle = viewModel.chartHeaderTitle,
+                                onClearSelection = { viewModel.selectChartBucket(-1) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 4.dp)
+                            )
 
                             Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                                 if (viewModel.canGoForward()) {

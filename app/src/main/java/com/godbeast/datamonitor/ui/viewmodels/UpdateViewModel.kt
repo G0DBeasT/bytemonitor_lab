@@ -88,13 +88,12 @@ class UpdateViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isChecking = true) }
             try {
-                val includePre = repository.includePreReleases.first()
                 val ignoredTag = repository.ignoredUpdateVersion.first()
                 val rawReleases = ReleaseChangelogParser.fetchAllReleases(
                     context = appContext,
                     forceRefresh = forceRefresh,
                 )
-                val filteredReleases = if (includePre) rawReleases else rawReleases.filterNot { it.isPreRelease }
+                val filteredReleases = rawReleases.filterNot { it.isPreRelease }
                 val latest = filteredReleases.firstOrNull()
 
                 if (latest == null) {

@@ -1,11 +1,29 @@
 package com.godbeast.datamonitor.ui.components.charts
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.domain.chart.ChartHeaderTitle
 import com.godbeast.datamonitor.domain.chart.ChartRange
 import com.godbeast.datamonitor.domain.chart.ChartType
 import com.godbeast.datamonitor.ui.components.GraphFilterChip
@@ -94,4 +112,76 @@ fun ChartNetworkSelector(
             }
         },
     )
+}
+
+/**
+ * Single-line centered period header between the previous/next chart navigation arrows.
+ * Displays only the base period when idle and smoothly reveals the selected day/hour
+ * accent when a bar is tapped, without changing header height or shifting the graph.
+ */
+@Composable
+fun ChartPeriodTitle(
+    headerTitle: ChartHeaderTitle,
+    modifier: Modifier = Modifier,
+    onClearSelection: (() -> Unit)? = null,
+) {
+    val accentColor = MaterialTheme.colorScheme.primary
+    val baseColor = MaterialTheme.colorScheme.onSurface
+    val separatorColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val clickModifier = if (headerTitle.hasSelection && onClearSelection != null) {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClearSelection,
+        )
+    } else {
+        Modifier
+    }
+
+    AnimatedContent(
+        targetState = headerTitle,
+        transitionSpec = {
+            (fadeIn(animationSpec = tween(durationMillis = 140)) togetherWith
+                fadeOut(animationSpec = tween(durationMillis = 100)))
+                .using(SizeTransform(clip = false))
+        },
+        contentAlignment = Alignment.Center,
+        label = "chartPeriodTitle",
+        modifier = modifier.then(clickModifier),
+    ) { title ->
+        val styled = buildAnnotatedString {
+            if (title.accentPrefix.isNotEmpty()) {
+                withStyle(SpanStyle(color = accentColor)) {
+                    append(title.accentPrefix)
+                }
+            }
+            if (title.primary.isNotEmpty()) {
+                withStyle(SpanStyle(color = baseColor)) {
+                    append(title.primary)
+                }
+            }
+            if (title.separator.isNotEmpty()) {
+                withStyle(SpanStyle(color = separatorColor)) {
+                    append(title.separator)
+                }
+            }
+            if (title.accentSuffix.isNotEmpty()) {
+                withStyle(SpanStyle(color = accentColor)) {
+                    append(title.accentSuffix)
+                }
+            }
+        }
+        Text(
+            text = styled,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
