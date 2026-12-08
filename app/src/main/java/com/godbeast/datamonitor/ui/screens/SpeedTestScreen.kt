@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -382,9 +383,6 @@ private fun SpeedTestActiveView(
             SpeedTestGraphCard(
                 selectedTab = uiState.selectedTab,
                 samples = uiState.activeSamples,
-                liveMBps = uiState.activeLiveMBps,
-                peakMBps = uiState.activePeakMBps,
-                averageMBps = uiState.activeAverageMBps,
                 isLiveSampling = isGraphLive,
                 lineColor = if (uiState.selectedTab == SpeedTestChartTab.DOWNLOAD) {
                     extendedColors.chartDownload
@@ -475,9 +473,6 @@ private fun SpeedTestActiveView(
 private fun SpeedTestGraphCard(
     selectedTab: SpeedTestChartTab,
     samples: List<SpeedSample>,
-    liveMBps: Double?,
-    peakMBps: Double?,
-    averageMBps: Double?,
     isLiveSampling: Boolean,
     lineColor: Color,
     onSelectTab: (SpeedTestChartTab) -> Unit,
@@ -506,29 +501,10 @@ private fun SpeedTestGraphCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(lineColor)
-                )
-                Text(
-                    text = formatSpeed(liveMBps),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = lineColor,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp),
+                    .height(224.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (samples.isEmpty()) {
@@ -551,43 +527,11 @@ private fun SpeedTestGraphCard(
                             lineColor = lineColor,
                             gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            peakLabelColor = MaterialTheme.colorScheme.onSurface,
+                            peakLabelPrefix = stringResource(R.string.speed_test_peak),
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.speed_test_peak),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = formatSpeed(peakMBps),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.speed_test_average),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = formatSpeed(averageMBps),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
                 }
             }
         }
@@ -617,6 +561,8 @@ private fun LiveSpeedLineChart(
     lineColor: Color,
     gridColor: Color,
     labelColor: Color,
+    peakLabelColor: Color,
+    peakLabelPrefix: String,
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -624,6 +570,11 @@ private fun LiveSpeedLineChart(
         fontSize = 11.sp,
         fontWeight = FontWeight.Normal,
         color = labelColor,
+    )
+    val peakLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = peakLabelColor,
     )
 
     val lastIndex = (samples.size - 1).coerceAtLeast(0)
@@ -652,6 +603,12 @@ private fun LiveSpeedLineChart(
         label = "SpeedChartYMax",
     )
 
+    val peakAlpha by animateFloatAsState(
+        targetValue = if (peak > 0.001f) 1f else 0f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "SpeedChartPeakAlpha",
+    )
+
     val pulseTransition = rememberInfiniteTransition(label = "SpeedChartPulse")
     val pulse by pulseTransition.animateFloat(
         initialValue = 0f,
@@ -666,8 +623,8 @@ private fun LiveSpeedLineChart(
     Canvas(modifier = modifier.clipToBounds()) {
         val maxYLabelWidth = textMeasurer.measure(chartFormat(yTarget, ""), labelStyle).size.width
         val leftPad = max(34.dp.toPx(), maxYLabelWidth + 8.dp.toPx())
-        val rightPad = 14.dp.toPx()
-        val topPad = 10.dp.toPx()
+        val rightPad = 10.dp.toPx()
+        val topPad = 14.dp.toPx()
         val bottomPad = 20.dp.toPx()
         val w = size.width - leftPad - rightPad
         val h = size.height - topPad - bottomPad
@@ -762,8 +719,9 @@ private fun LiveSpeedLineChart(
             tickIdx++
         }
 
-        // ---- Build points from origin 0s up to the glided head ----
+        // ---- Build points from origin 0s up to the glided head & track exact visible peak ----
         val pts = ArrayList<Offset>(whole + 3)
+        var visiblePeak = 0f
         val firstSample = samples[0]
         val firstTimeSec = (firstSample.fraction * phaseDurationSec).coerceAtLeast(0f)
         if (firstTimeSec > 0.01f) {
@@ -772,6 +730,7 @@ private fun LiveSpeedLineChart(
 
         for (i in 0..whole) {
             val s = samples[i]
+            if (s.mbPerSec > visiblePeak) visiblePeak = s.mbPerSec
             val ptX = px(s.fraction * phaseDurationSec)
             val ptY = py(s.mbPerSec)
             if (pts.isEmpty() || ptX > pts.last().x + 0.05f) {
@@ -786,6 +745,7 @@ private fun LiveSpeedLineChart(
             val next = samples[whole + 1]
             val it = lerp(curr.fraction * phaseDurationSec, next.fraction * phaseDurationSec, frac)
             val iv = lerp(curr.mbPerSec, next.mbPerSec, frac)
+            if (iv > visiblePeak) visiblePeak = iv
             val tipX = px(it)
             val tipY = py(iv)
             if (pts.isEmpty() || tipX > pts.last().x + 0.05f) {
@@ -794,8 +754,23 @@ private fun LiveSpeedLineChart(
                 pts[pts.lastIndex] = Offset(pts.last().x, tipY)
             }
         } else if (pts.size == 1) {
-            // Ensure first sample stretches from origin to right-edge pointer
             pts.add(Offset(leftPad + w, pts[0].y))
+        }
+
+        // ---- High-water peak dashed line: locked 1:1 to the live pointer when climbing, pinned at peak otherwise ----
+        val showPeak = peakAlpha > 0.01f && visiblePeak > 0.001f
+        val peakY = py(visiblePeak)
+        if (showPeak) {
+            drawLine(
+                color = lineColor.copy(alpha = 0.72f * peakAlpha),
+                start = Offset(leftPad, peakY),
+                end = Offset(leftPad + w, peakY),
+                strokeWidth = 1.4.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(
+                    intervals = floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
+                    phase = 0f,
+                ),
+            )
         }
 
         clipRect(left = leftPad, top = 0f, right = size.width, bottom = size.height) {
@@ -875,6 +850,21 @@ private fun LiveSpeedLineChart(
                     ),
                 )
             }
+        }
+
+        // ---- Right-aligned live peak label above the dashed line ----
+        if (showPeak) {
+            val peakText = "$peakLabelPrefix ${formatSpeed(visiblePeak.toDouble())}"
+            val peakLayout = textMeasurer.measure(peakText, peakLabelStyle)
+            val aboveY = peakY - peakLayout.size.height - 6.dp.toPx()
+            val labelY = if (aboveY >= topPad) aboveY else peakY + 6.dp.toPx()
+            val liveRightInset = lerp(0f, 8.dp.toPx(), liveMix)
+            val labelX = (leftPad + w - liveRightInset - peakLayout.size.width).coerceAtLeast(leftPad)
+            drawText(
+                textLayoutResult = peakLayout,
+                topLeft = Offset(labelX, labelY),
+                alpha = peakAlpha,
+            )
         }
 
         // ---- Pointer: pinned at right edge moving only vertically while live, fades out when done ----

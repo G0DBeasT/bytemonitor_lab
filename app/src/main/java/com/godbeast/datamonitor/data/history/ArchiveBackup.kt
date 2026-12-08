@@ -33,6 +33,7 @@ object ArchiveBackup {
     private const val LATEST_FILENAME = "bytemonitor-latest.bmarchive"
     private const val META_LAST_AUTO_BACKUP_DAY = "last_auto_backup_day"
     private const val META_LAST_AUTO_BACKUP_MS = "last_auto_backup_ms"
+    internal const val AUTO_BACKUP_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val MAX_MONTHLY_SNAPSHOTS = 3
 
     private const val PREFS_BACKUP = "bytemonitor_backup_prefs"
@@ -96,9 +97,22 @@ object ArchiveBackup {
         }
     }
 
+    internal fun isAutoBackupDue(
+        lastBackupMs: Long?,
+        nowMs: Long,
+        force: Boolean = false,
+        intervalMs: Long = AUTO_BACKUP_INTERVAL_MS,
+    ): Boolean {
+        if (force) return true
+        if (lastBackupMs == null || lastBackupMs <= 0L) return true
+        if (nowMs < lastBackupMs) return true
+        return (nowMs - lastBackupMs) >= intervalMs
+    }
+
     /**
-     * Runs automatically once per calendar day (piggybacked on AppUsageArchive.rollup / startup):
-     * 1. Overwrites the rolling daily backup in the linked SAF folder or Documents/ByteMonitor/bytemonitor-latest.bmarchive
+     * Runs automatically every 6 hours (piggybacked on hourly ticks / startup), with automatic retry
+     * on the next tick if the previous write failed:
+     * 1. Overwrites the rolling backup in the linked SAF folder or Documents/ByteMonitor/bytemonitor-latest.bmarchive
      * 2. Updates the current month's checkpoint: bytemonitor-YYYY-MM.bmarchive
      * 3. Prunes monthly checkpoints older than the most recent [MAX_MONTHLY_SNAPSHOTS] months.
      */
@@ -106,8 +120,9 @@ object ArchiveBackup {
         withContext(Dispatchers.IO) {
             try {
                 val db = UsageHistoryDb.get(context)
-                val todayEpoch = LocalDate.now().toEpochDay()
-                if (!force && db.meta(META_LAST_AUTO_BACKUP_DAY) == todayEpoch) {
+                val nowMs = System.currentTimeMillis()
+                val lastBackupMs = db.meta(META_LAST_AUTO_BACKUP_MS)
+                if (!isAutoBackupDue(lastBackupMs = lastBackupMs, nowMs = nowMs, force = force)) {
                     return@withContext true
                 }
 
@@ -148,7 +163,7 @@ object ArchiveBackup {
                 }
 
                 if (dailyOk) {
-                    db.setMeta(META_LAST_AUTO_BACKUP_DAY, todayEpoch)
+                    db.setMeta(META_LAST_AUTO_BACKUP_DAY, LocalDate.now().toEpochDay())
                     db.setMeta(META_LAST_AUTO_BACKUP_MS, System.currentTimeMillis())
                 }
                 dailyOk

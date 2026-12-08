@@ -130,7 +130,7 @@ fun BackupSettingsScreen(
         val ts = lastBackupMs
         if (ts != null && ts > 0L) {
             val formatted = DateFormats.format(DateFormats.BACKUP_TIMESTAMP, ts)
-            "Auto-saved to $backupLocationLabel ($formatted)"
+            "Auto-saved to $backupLocationLabel\nLast backup: $formatted"
         } else {
             "Tap to link Documents/ByteMonitor for reinstall-safe auto-backup"
         }
@@ -145,8 +145,12 @@ fun BackupSettingsScreen(
             val l = LocalDate.ofEpochDay(last).format(fmt)
             return if (f == l) "$f (1 day)" else "$f – $l ($count days)"
         }
+        val lastUpdatedLine = c.lastUpdatedMs?.takeIf { it > 0L }?.let {
+            "Last updated: ${DateFormats.format(DateFormats.BACKUP_TIMESTAMP, it)}"
+        } ?: "Last updated: Waiting for first sync"
         "Daily: ${fmtRange(c.dailyFirstDay, c.dailyLastDay, c.dailyDaysCount)}\n" +
-            "Hourly: ${fmtRange(c.hourlyFirstDay, c.hourlyLastDay, c.hourlyDaysCount)}"
+            "Hourly: ${fmtRange(c.hourlyFirstDay, c.hourlyLastDay, c.hourlyDaysCount)}\n" +
+            lastUpdatedLine
     }
 
     BackHandler { onBack() }

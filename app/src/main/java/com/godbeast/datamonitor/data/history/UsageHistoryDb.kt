@@ -23,6 +23,7 @@ data class ArchiveCoverageSummary(
     val hourlyFirstDay: Long?,
     val hourlyLastDay: Long?,
     val hourlyDaysCount: Int,
+    val lastUpdatedMs: Long? = null,
 )
 
 /**
@@ -628,6 +629,7 @@ class UsageHistoryDb private constructor(context: Context) :
             hourlyFirstDay = hourlyFirst,
             hourlyLastDay = hourlyLast,
             hourlyDaysCount = hourlyCount,
+            lastUpdatedMs = meta(META_LAST_DB_SYNC_MS),
         )
     }
 
@@ -868,6 +870,7 @@ class UsageHistoryDb private constructor(context: Context) :
 
         const val TABLE_APP_HOUR = "app_hour"
         const val TABLE_APP_DAY = "app_day"
+        const val META_LAST_DB_SYNC_MS = "last_db_sync_ms"
 
         @Volatile
         private var instance: UsageHistoryDb? = null

@@ -155,4 +155,25 @@ class ArchiveBackupPolicyTest {
             orderedMediaStore,
         )
     }
+
+    @Test
+    fun isAutoBackupDue_respectsSixHourCadenceFailureRetryAndForce() {
+        val sixHoursMs = ArchiveBackup.AUTO_BACKUP_INTERVAL_MS
+        val t0 = 1_700_000_000_000L
+
+        // Never backed up or previous write failed (timestamp not recorded) -> due immediately
+        assertTrue(ArchiveBackup.isAutoBackupDue(lastBackupMs = null, nowMs = t0))
+        assertTrue(ArchiveBackup.isAutoBackupDue(lastBackupMs = 0L, nowMs = t0))
+
+        // Within 6 hours -> skip unless forced
+        assertFalse(ArchiveBackup.isAutoBackupDue(lastBackupMs = t0, nowMs = t0 + sixHoursMs - 1L))
+        assertTrue(ArchiveBackup.isAutoBackupDue(lastBackupMs = t0, nowMs = t0 + sixHoursMs - 1L, force = true))
+
+        // At or beyond 6 hours -> due
+        assertTrue(ArchiveBackup.isAutoBackupDue(lastBackupMs = t0, nowMs = t0 + sixHoursMs))
+        assertTrue(ArchiveBackup.isAutoBackupDue(lastBackupMs = t0, nowMs = t0 + sixHoursMs + 60_000L))
+
+        // Clock jumped backward -> due
+        assertTrue(ArchiveBackup.isAutoBackupDue(lastBackupMs = t0, nowMs = t0 - 10_000L))
+    }
 }

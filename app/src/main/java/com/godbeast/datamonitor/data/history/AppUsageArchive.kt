@@ -133,8 +133,8 @@ object AppUsageArchive {
     // --- recording -----------------------------------------------------------
 
     /** Cheap periodic hook: captures closed hours via single-pass day queries. */
-    suspend fun onTick(context: Context, resetHour: Int, resetMinute: Int): Boolean =
-        recorderMutex.withLock {
+    suspend fun onTick(context: Context, resetHour: Int, resetMinute: Int): Boolean {
+        val synced = recorderMutex.withLock {
             withContext(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
                 if (now - lastTickCheck < TICK_CHECK_INTERVAL_MS) return@withContext true
@@ -150,10 +150,22 @@ object AppUsageArchive {
                     now = now,
                 )
                 val totals = UsageArchive.syncDeviceTotals(context, resetHour, resetMinute)
+                if (recorded && totals) {
+                    UsageHistoryDb.get(context).setMeta(
+                        UsageHistoryDb.META_LAST_DB_SYNC_MS,
+                        System.currentTimeMillis(),
+                    )
+                }
                 rollupInternal(context, force = false)
                 recorded && totals
             }
         }
+        // Runs on every hourly tick: writes only if >= 6h old or if the previous backup failed.
+        if (PermissionHelper.hasUsageAccess(context)) {
+            ArchiveBackup.syncAutoBackup(context, force = false)
+        }
+        return synced
+    }
 
     /**
      * Re-records missing closed hours from the last [CATCH_UP_HOURS] (30 days). A forced boot
@@ -189,6 +201,10 @@ object AppUsageArchive {
             val totalsOk = UsageArchive.syncDeviceTotals(context, resetHour, resetMinute)
             if (succeeded && totalsOk) {
                 caughtUp = true
+                UsageHistoryDb.get(context).setMeta(
+                    UsageHistoryDb.META_LAST_DB_SYNC_MS,
+                    System.currentTimeMillis(),
+                )
                 if (force) UsageArchive.invalidateClosedWindows()
             }
             succeeded && totalsOk
@@ -672,6 +688,7 @@ object AppUsageArchive {
             }
             if (succeeded) {
                 db.setMeta(META_APP_HOUR_BACKFILL_V4, 1L)
+                db.setMeta(UsageHistoryDb.META_LAST_DB_SYNC_MS, System.currentTimeMillis())
             }
             db.checkpoint()
             succeeded
@@ -840,7 +857,6 @@ object AppUsageArchive {
                 db.setMeta(META_LAST_ROLLUP_DAY, today)
                 db.updateArchiveMeta(lastRollup = today)
                 UsageArchive.invalidateClosedWindows()
-                ArchiveBackup.syncAutoBackup(context, force = force)
                 true
             } catch (e: Exception) {
                 Log.w("AppUsageArchive", "rollup failed", e)
