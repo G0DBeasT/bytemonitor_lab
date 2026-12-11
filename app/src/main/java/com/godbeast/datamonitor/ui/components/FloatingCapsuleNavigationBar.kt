@@ -13,10 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -69,6 +67,7 @@ fun FloatingCapsuleNavigationBar(
 
     // Continuous fraction: 0f = Home, 1f = Speed Test, 2f = Settings
     val effectiveFraction = pagerOffsetFraction?.coerceIn(0f, 2f) ?: destinationIndex
+    val latestFraction by rememberUpdatedState(effectiveFraction)
     val totalSpan = itemWidth + itemGap
 
     val animatedOffset: Dp = if (pagerOffsetFraction != null) {
@@ -157,11 +156,20 @@ fun FloatingCapsuleNavigationBar(
                 // 2. Speed Test Item (between Home and Settings)
                 CapsuleNavItem(
                     label = stringResource(R.string.nav_speed_test),
-                    icon = if (isSpeedActive) Icons.Filled.Speed else Icons.Outlined.Speed,
                     isActive = isSpeedActive,
                     itemWidth = itemWidth,
                     itemHeight = itemHeight,
                     onClick = { center -> onNavigate(Destination.SpeedTest, center) },
+                    customIcon = { iconColor, iconModifier ->
+                        AnimatedSpeedGaugeIcon(
+                            pageProgress = { latestFraction },
+                            color = iconColor,
+                            modifier = iconModifier,
+                            iconSize = 18.dp,
+                            speedPageIndex = 1f,
+                            mode = SpeedNeedleMode.REV_ON_SPEED,
+                        )
+                    },
                 )
 
                 // 3. Settings Item
@@ -182,11 +190,12 @@ fun FloatingCapsuleNavigationBar(
 @Composable
 private fun CapsuleNavItem(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     isActive: Boolean,
     itemWidth: Dp,
     itemHeight: Dp,
     iconRotationZ: Float = 0f,
+    customIcon: (@Composable (Color, Modifier) -> Unit)? = null,
     onClick: (Offset) -> Unit,
 ) {
     var itemCenter by remember { mutableStateOf(Offset.Zero) }
@@ -228,18 +237,23 @@ private fun CapsuleNavItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconColor,
-                modifier = Modifier
-                    .size(18.dp)
-                    .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
-                        rotationZ = iconRotationZ
-                    }
-            )
+            val iconModifier = Modifier
+                .size(18.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    rotationZ = iconRotationZ
+                }
+            if (customIcon != null) {
+                customIcon(iconColor, iconModifier)
+            } else if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = iconColor,
+                    modifier = iconModifier
+                )
+            }
             Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = label,
