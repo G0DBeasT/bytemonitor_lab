@@ -240,13 +240,14 @@
 
     <!-- History & Backup -->
     <string name="settings_section_history_backup">History &amp; Backup</string>
-    <string name="settings_backup_export">Export history archive</string>
-    <string name="settings_backup_export_desc">Save a .bmarchive file that survives app uninstall</string>
-    <string name="settings_backup_import">Import history archive</string>
-    <string name="settings_backup_import_desc">Restore history from a saved .bmarchive file</string>
+    <string name="settings_backup_export">Export backup</string>
+    <string name="settings_backup_export_desc">Save history as a .bmarchive file</string>
+    <string name="settings_backup_import">Import backup</string>
+    <string name="settings_backup_import_desc">Restore from a .bmarchive file</string>
     <string name="settings_history_horizon_title">History available from</string>
-    <string name="settings_auto_backup_title">Automatic device backup</string>
-    <string name="toast_auto_backup_success">Device backup updated in Documents/ByteMonitor</string>
+    <string name="settings_auto_backup_title">Auto-backup</string>
+    <string name="settings_auto_backup_unlinked">Link folder for reinstall-safe backups</string>
+    <string name="toast_auto_backup_success">Device backup updated</string>
     <string name="toast_export_success">History archive exported successfully</string>
     <string name="toast_export_failed">Failed to export history archive</string>
     <string name="toast_import_success">History archive imported successfully</string>
@@ -281,7 +282,8 @@
     <!-- Backup & Restore -->
     <string name="settings_backup_restore_title">Backup &amp; Restore</string>
     <string name="settings_backup_restore_desc">Automatic backup, export &amp; import history</string>
-    <string name="settings_section_backup_options">Backup Options</string>
+    <string name="settings_section_backup_sync">Sync</string>
+    <string name="settings_section_backup_manual">Archive file</string>
 
     <!-- Network Info -->
     <string name="settings_section_network">Network</string>
@@ -431,10 +433,10 @@
 
     <!-- Archive & Hourly Diagnostics -->
     <string name="msg_hourly_breakdown_unavailable">Hourly breakdown unavailable for this archived day</string>
-    <string name="settings_archive_coverage_title">Saved SQLite history</string>
-    <string name="settings_rescue_hourly_title">Rescue hourly history</string>
-    <string name="settings_rescue_hourly_desc">Scan Android storage and save missing hourly bars into SQLite</string>
-    <string name="settings_rescue_hourly_running">Scanning Android storage for missing hourly data…</string>
-    <string name="toast_rescue_hourly_done">Hourly history synced to SQLite</string>
+    <string name="settings_archive_coverage_title">Saved history</string>
+    <string name="settings_rescue_hourly_title">Recover hourly data</string>
+    <string name="settings_rescue_hourly_desc">Pull missing hours from Android</string>
+    <string name="settings_rescue_hourly_running">Scanning system logs…</string>
+    <string name="toast_rescue_hourly_done">Hourly history synced</string>
     <string name="toast_rescue_hourly_failed">Could not sync hourly history</string>
 </resources>
