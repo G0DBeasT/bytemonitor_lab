@@ -112,7 +112,7 @@ object ReleaseChangelogParser {
     suspend fun fetchAllReleases(
         context: Context,
         repoOwner: String = "G0DBeasT",
-        repoName: String = "bytemonitor",
+        repoName: String = "bytemonitor_lab",
         forceRefresh: Boolean = false,
     ): List<AppReleaseInfo> = withContext(Dispatchers.IO) {
         val cacheFile = File(context.filesDir, "releases_cache.json")
@@ -231,7 +231,7 @@ object ReleaseChangelogParser {
                 relativeDate = publishedInstant?.let { formatRelativeDate(it, zone) }.orEmpty(),
                 publishedEpochMillis = publishedInstant?.toEpochMilli() ?: 0L,
                 isPreRelease = obj.optBoolean("prerelease", false),
-                htmlUrl = obj.optString("html_url", "https://github.com/G0DBeasT/bytemonitor/releases"),
+                htmlUrl = obj.optString("html_url", "https://github.com/G0DBeasT/bytemonitor_lab/releases"),
                 apkDownloadUrl = apkUrl,
                 apkFileName = apkName,
                 apkSizeBytes = apkSize,

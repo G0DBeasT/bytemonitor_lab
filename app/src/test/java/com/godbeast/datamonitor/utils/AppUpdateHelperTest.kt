@@ -64,8 +64,8 @@ class AppUpdateHelperTest {
     fun testChangelogParserSectionsPrPreservationAndCommitStripping() {
         val markdown = """
             ## Features
-            - **Scrub chart**: Added interactive scrub bar chart ([#1473](https://github.com/G0DBeasT/bytemonitor/pull/1473)) (a1b2c3d)
-            - Added skeleton shimmer loading animation [deadbeef](https://github.com/G0DBeasT/bytemonitor/commit/deadbeef)
+            - **Scrub chart**: Added interactive scrub bar chart ([#1473](https://github.com/G0DBeasT/bytemonitor_lab/pull/1473)) (a1b2c3d)
+            - Added skeleton shimmer loading animation [deadbeef](https://github.com/G0DBeasT/bytemonitor_lab/commit/deadbeef)
             
             ### Bug Fixes
             * Fixed UI lag on startup (#42)

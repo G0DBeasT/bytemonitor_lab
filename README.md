@@ -22,8 +22,8 @@
 ## Download
 
 <p align="center">
-  <a href="https://github.com/G0DBeasT/bytemonitor/releases/latest">
-    <img src="https://img.shields.io/github/v/release/G0DBeasT/bytemonitor?label=Download%20APK&style=for-the-badge&logo=github" alt="Download APK from GitHub">
+  <a href="https://github.com/G0DBeasT/bytemonitor_lab/releases/latest">
+    <img src="https://img.shields.io/github/v/release/G0DBeasT/bytemonitor_lab?label=Download%20APK&style=for-the-badge&logo=github" alt="Download APK from GitHub">
   </a>
 </p>
 
@@ -68,8 +68,8 @@
 
 ### Build & Verify
 ```bash
-git clone https://github.com/G0DBeasT/bytemonitor.git
-cd bytemonitor
+git clone https://github.com/G0DBeasT/bytemonitor_lab.git
+cd bytemonitor_lab
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
@@ -89,4 +89,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request checklist and [ARCHI
 This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) for details.
 
 ### Notice & Attribution
-ByteMonitor is free and open-source software licensed under GPLv3. It is derived from [ByteMonitor](https://github.com/G0DBeasT/bytemonitor) by G0DBeasT and [FlowMeter](https://github.com/TheGodbeast9999/FlowMeter) by TheGodbeast9999, both licensed under the GNU General Public License v3.0. In accordance with Section 5 of the GNU General Public License v3.0, prominent notices are carried stating that this work contains modifications and respects all upstream licenses.
+ByteMonitor is free and open-source software licensed under GPLv3. It is derived from [ByteMonitor](https://github.com/G0DBeasT/bytemonitor_lab) by G0DBeasT and [FlowMeter](https://github.com/TheGodbeast9999/FlowMeter) by TheGodbeast9999, both licensed under the GNU General Public License v3.0. In accordance with Section 5 of the GNU General Public License v3.0, prominent notices are carried stating that this work contains modifications and respects all upstream licenses.

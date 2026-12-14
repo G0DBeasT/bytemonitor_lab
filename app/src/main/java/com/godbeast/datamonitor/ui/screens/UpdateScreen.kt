@@ -377,7 +377,7 @@ fun UpdateScreen(
                     UpdatePhase.Overview -> {
                         OutlinedButton(
                             onClick = {
-                                val url = latest?.htmlUrl ?: "https://github.com/G0DBeasT/bytemonitor/releases"
+                                val url = latest?.htmlUrl ?: "https://github.com/G0DBeasT/bytemonitor_lab/releases"
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             },
                             modifier = Modifier.fillMaxWidth().height(50.dp),

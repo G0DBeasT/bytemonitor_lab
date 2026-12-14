@@ -53,16 +53,16 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 
-private const val REPO_URL = "https://github.com/G0DBeasT/bytemonitor"
+private const val REPO_URL = "https://github.com/G0DBeasT/bytemonitor_lab"
 private const val FEATURE_REQUEST_URL =
-    "https://github.com/G0DBeasT/bytemonitor/issues/new?template=feature_request.yml"
+    "$REPO_URL/issues/new?template=feature_request.yml"
 private const val NEW_ISSUE_URL =
-    "https://github.com/G0DBeasT/bytemonitor/issues/new"
+    "$REPO_URL/issues/new"
 
 private fun buildBugReportUrl(): String {
     val appVersion = Uri.encode("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
     val device = Uri.encode("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-    return "https://github.com/G0DBeasT/bytemonitor/issues/new?template=bug_report.yml&app_version=$appVersion&device=$device"
+    return "$REPO_URL/issues/new?template=bug_report.yml&app_version=$appVersion&device=$device"
 }
 
 private fun openExternalUrl(context: Context, url: String) {

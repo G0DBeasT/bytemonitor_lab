@@ -13,8 +13,8 @@ This project is governed by the [Contributor Covenant Code of Conduct](CODE_OF_C
 ## Local Setup
 1. Fork the repo and create your branch from `master`:
    ```bash
-   git clone https://github.com/<your-username>/bytemonitor.git
-   cd bytemonitor
+   git clone https://github.com/<your-username>/bytemonitor_lab.git
+   cd bytemonitor_lab
    ```
 2. Run unit tests, lint, and build the debug APK:
    ```bash
