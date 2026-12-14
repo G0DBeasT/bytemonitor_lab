@@ -48,6 +48,9 @@ import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 
 private const val REPO_URL = "https://github.com/G0DBeasT/bytemonitor"
@@ -85,6 +88,7 @@ fun SettingsScreen(
     onOpenBackupSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
     historyRefreshToken: Int = 0,
+    scrollToTopEvents: Flow<Unit> = emptyFlow(),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -141,6 +145,13 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
+    LaunchedEffect(scrollToTopEvents) {
+        scrollToTopEvents.collectLatest {
+            if (scrollState.value > 0) {
+                scrollState.animateScrollTo(0)
+            }
+        }
+    }
 
     var horizonDay by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(historyRefreshToken) {

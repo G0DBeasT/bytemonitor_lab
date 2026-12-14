@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.godbeast.datamonitor.R
+import com.godbeast.datamonitor.ui.components.RestrictedSettingsSheet
 import com.godbeast.datamonitor.ui.theme.StaggeredEntrance
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.utils.PermissionHelper
@@ -45,17 +47,40 @@ fun OnboardingScreen(
 ) {
     val context = LocalContext.current
     var usageAccessGranted by remember { mutableStateOf(PermissionHelper.hasUsageAccess(context)) }
+    val mayBeEcmRestricted = remember { PermissionHelper.mayBeRestrictedByAndroid15Ecm(context) }
+    var showRestrictedSheet by remember { mutableStateOf(false) }
+    var hasOpenedAppInfo by remember { mutableStateOf(false) }
 
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var isIgnoringBatteryOptimizations by remember {
         mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
     }
 
-    // Re-check usage access when the user returns from the settings screen
+    // Re-check usage access when returning from Usage Access Settings.
+    // On Android 15+ sideloaded installs, if still denied, auto-pop the unlock guide.
     val usageAccessLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
-        usageAccessGranted = PermissionHelper.hasUsageAccess(context)
+        val granted = PermissionHelper.hasUsageAccess(context)
+        usageAccessGranted = granted
+        if (granted) {
+            showRestrictedSheet = false
+        } else if (mayBeEcmRestricted) {
+            showRestrictedSheet = true
+        }
+    }
+
+    val appInfoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val granted = PermissionHelper.hasUsageAccess(context)
+        usageAccessGranted = granted
+        if (granted) {
+            showRestrictedSheet = false
+        } else {
+            hasOpenedAppInfo = true
+            showRestrictedSheet = true
+        }
     }
 
     val batteryOptimizationLauncher = rememberLauncherForActivityResult(
@@ -182,14 +207,47 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             StaggeredEntrance(index = 3) {
-                PermissionItem(
-                    title = stringResource(R.string.label_usage_access),
-                    description = stringResource(R.string.desc_usage_access),
-                    icon = painterResource(id = R.drawable.ic_assessment_bars),
-                    isGranted = usageAccessGranted
-                ) {
-                    val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                    usageAccessLauncher.launch(intent)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    PermissionItem(
+                        title = stringResource(R.string.label_usage_access),
+                        description = stringResource(R.string.desc_usage_access),
+                        icon = painterResource(id = R.drawable.ic_assessment_bars),
+                        isGranted = usageAccessGranted,
+                    ) {
+                        usageAccessLauncher.launch(PermissionHelper.buildUsageAccessIntent(context))
+                    }
+
+                    if (mayBeEcmRestricted && !usageAccessGranted) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier
+                                        .padding(top = 1.dp)
+                                        .size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.restricted_settings_inline_hint),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 15.5.sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -211,6 +269,21 @@ fun OnboardingScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showRestrictedSheet && !usageAccessGranted) {
+        RestrictedSettingsSheet(
+            hasOpenedAppInfo = hasOpenedAppInfo,
+            onOpenAppInfo = {
+                showRestrictedSheet = false
+                appInfoLauncher.launch(PermissionHelper.buildAppInfoIntent(context))
+            },
+            onRetryUsageAccess = {
+                showRestrictedSheet = false
+                usageAccessLauncher.launch(PermissionHelper.buildUsageAccessIntent(context))
+            },
+            onDismiss = { showRestrictedSheet = false },
+        )
     }
 }
 

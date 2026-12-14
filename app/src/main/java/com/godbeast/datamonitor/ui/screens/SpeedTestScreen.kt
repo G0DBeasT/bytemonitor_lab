@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -87,6 +89,9 @@ import com.godbeast.datamonitor.ui.components.SlidingPillSegmentedBar
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.viewmodels.SpeedTestViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -101,6 +106,7 @@ import kotlin.math.sqrt
 fun SpeedTestScreen(
     viewModel: SpeedTestViewModel,
     modifier: Modifier = Modifier,
+    scrollToTopEvents: Flow<Unit> = emptyFlow(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -145,6 +151,7 @@ fun SpeedTestScreen(
                     onSelectTab = { viewModel.selectChartTab(it) },
                     onStartTest = { viewModel.startTest() },
                     onStopTest = { viewModel.stopTest() },
+                    scrollToTopEvents = scrollToTopEvents,
                 )
             }
         }
@@ -308,9 +315,19 @@ private fun SpeedTestActiveView(
     onSelectTab: (SpeedTestChartTab) -> Unit,
     onStartTest: () -> Unit,
     onStopTest: () -> Unit,
+    scrollToTopEvents: Flow<Unit> = emptyFlow(),
 ) {
     val navBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val extendedColors = LocalAppExtendedColors.current
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(scrollToTopEvents) {
+        scrollToTopEvents.collectLatest {
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                listState.animateScrollToItem(0)
+            }
+        }
+    }
 
     val animatedProgress by animateFloatAsState(
         targetValue = uiState.progress.coerceIn(0f, 1f),
@@ -332,6 +349,7 @@ private fun SpeedTestActiveView(
         (uiState.phase == SpeedTestPhase.UPLOAD && uiState.selectedTab == SpeedTestChartTab.UPLOAD)
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,

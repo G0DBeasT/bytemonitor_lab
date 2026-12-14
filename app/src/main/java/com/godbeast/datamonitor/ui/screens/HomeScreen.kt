@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,14 +48,16 @@ import com.godbeast.datamonitor.utils.SizeFormatter
 import java.util.Calendar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.content.Intent
-import android.provider.Settings
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.godbeast.datamonitor.ui.components.RestrictedSettingsSheet
 import com.godbeast.datamonitor.utils.PermissionHelper
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun HomeScreen(
@@ -67,11 +70,15 @@ fun HomeScreen(
     showUpdateBanner: Boolean = false,
     latestUpdateVersion: String? = null,
     onOpenUpdateScreen: () -> Unit = {},
+    scrollToTopEvents: Flow<Unit> = emptyFlow(),
 ) {
     val selectedChartType by viewModel.selectedChartType
 
     val context = androidx.compose.ui.platform.LocalContext.current
     var hasUsageAccess by remember { mutableStateOf(PermissionHelper.hasUsageAccess(context)) }
+    val mayBeEcmRestricted = remember { PermissionHelper.mayBeRestrictedByAndroid15Ecm(context) }
+    var showRestrictedSheet by remember { mutableStateOf(false) }
+    var hasOpenedAppInfo by remember { mutableStateOf(false) }
     var isScrubbing by remember { mutableStateOf(false) }
 
     var showCustomRangeDialog by remember { mutableStateOf(false) }
@@ -103,12 +110,29 @@ fun HomeScreen(
     }
 
     val usageAccessLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
+        contract = ActivityResultContracts.StartActivityForResult(),
     ) {
         val currentHasAccess = PermissionHelper.hasUsageAccess(context)
         hasUsageAccess = currentHasAccess
         if (currentHasAccess) {
+            showRestrictedSheet = false
             viewModel.updateTotalUsage()
+        } else if (mayBeEcmRestricted) {
+            showRestrictedSheet = true
+        }
+    }
+
+    val appInfoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val currentHasAccess = PermissionHelper.hasUsageAccess(context)
+        hasUsageAccess = currentHasAccess
+        if (currentHasAccess) {
+            showRestrictedSheet = false
+            viewModel.updateTotalUsage()
+        } else {
+            hasOpenedAppInfo = true
+            showRestrictedSheet = true
         }
     }
 
@@ -138,9 +162,22 @@ fun HomeScreen(
         }?.coerceAtLeast(1L) ?: 1L
     }
 
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopEvents) {
+        scrollToTopEvents.collectLatest {
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                if (listState.firstVisibleItemIndex > 12) {
+                    listState.scrollToItem(12)
+                }
+                listState.animateScrollToItem(0)
+            }
+        }
+    }
+
     val navBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 0.dp, bottom = 80.dp + navBarsBottom),
         verticalArrangement = Arrangement.Top,
@@ -155,8 +192,7 @@ fun HomeScreen(
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                             .bounceClick {
-                                val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                                usageAccessLauncher.launch(intent)
+                                usageAccessLauncher.launch(PermissionHelper.buildUsageAccessIntent(context))
                             },
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
@@ -492,6 +528,21 @@ fun HomeScreen(
                 viewModel.setChartCustomRange(start, end)
                 showCustomRangeDialog = false
             }
+        )
+    }
+
+    if (showRestrictedSheet && !hasUsageAccess) {
+        RestrictedSettingsSheet(
+            hasOpenedAppInfo = hasOpenedAppInfo,
+            onOpenAppInfo = {
+                showRestrictedSheet = false
+                appInfoLauncher.launch(PermissionHelper.buildAppInfoIntent(context))
+            },
+            onRetryUsageAccess = {
+                showRestrictedSheet = false
+                usageAccessLauncher.launch(PermissionHelper.buildUsageAccessIntent(context))
+            },
+            onDismiss = { showRestrictedSheet = false },
         )
     }
 }

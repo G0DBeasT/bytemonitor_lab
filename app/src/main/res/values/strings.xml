@@ -148,6 +148,20 @@
     <string name="btn_grant">Grant</string>
     <string name="filter_all">All</string>
 
+    <!-- Android 15+ Enhanced Confirmation Mode (Restricted Settings) -->
+    <string name="restricted_settings_inline_hint">Android 15+ sideloaded apps: if Android shows \"App was denied access\", tap Close and press Back — ByteMonitor will open App Info for you to unlock it.</string>
+    <string name="restricted_settings_title">Unlock Restricted Settings</string>
+    <string name="restricted_settings_desc">Android 15+ blocks Usage Access for apps installed outside the Play Store until you unlock restricted settings once in App Info.</string>
+    <string name="restricted_settings_step_1">Tap Open App Info below.</string>
+    <string name="restricted_settings_step_2">Tap the ⋮ menu in the top-right corner and select Allow restricted settings (or scroll to the bottom on some phones).</string>
+    <string name="restricted_settings_step_3">Confirm with your fingerprint or PIN, then press Back to return here.</string>
+    <string name="restricted_settings_btn_open_app_info">Open App Info</string>
+    <string name="restricted_settings_btn_try_again">Try Usage Access Again</string>
+    <string name="restricted_settings_title_ready">Ready to Grant Usage Access</string>
+    <string name="restricted_settings_desc_ready">If you allowed restricted settings in App Info, tap below to enable Usage Access for ByteMonitor.</string>
+    <string name="restricted_settings_btn_grant_now">Grant Usage Access Now</string>
+    <string name="restricted_settings_btn_open_app_info_again">Open App Info Again</string>
+
     <!-- Badges -->
     <string name="option_off">Off</string>
     <string name="option_on">On</string>

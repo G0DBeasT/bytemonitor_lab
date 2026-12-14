@@ -44,6 +44,7 @@ import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SpeedTestViewModel
 import com.godbeast.datamonitor.ui.viewmodels.UpdateViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -84,6 +85,30 @@ fun MainScreen(
     }
     val pagerState = rememberPagerState(initialPage = initialPage) { 3 }
     val coroutineScope = rememberCoroutineScope()
+
+    val homeScrollToTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val speedTestScrollToTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val settingsScrollToTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+
+    val onTabSelected: (Destination) -> Unit = { destination ->
+        val targetPage = when (destination) {
+            Destination.Home -> 0
+            Destination.SpeedTest -> 1
+            Destination.Settings -> 2
+            else -> 0
+        }
+        if (pagerState.currentPage == targetPage && pagerState.targetPage == targetPage) {
+            when (targetPage) {
+                0 -> homeScrollToTop.tryEmit(Unit)
+                1 -> speedTestScrollToTop.tryEmit(Unit)
+                2 -> settingsScrollToTop.tryEmit(Unit)
+            }
+        } else {
+            coroutineScope.launch {
+                pagerState.animateScrollToPage(targetPage)
+            }
+        }
+    }
 
     val updateUiState by updateViewModel.uiState.collectAsState()
     var widgetsOpen by remember { mutableStateOf(initialDestination == Destination.Widgets) }
@@ -156,11 +181,7 @@ fun MainScreen(
                         },
                         label = { Text(stringResource(R.string.title_home), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         selected = activeTabDestination == Destination.Home,
-                        onClick = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(0)
-                            }
-                        }
+                        onClick = { onTabSelected(Destination.Home) }
                     )
                     var railSpeedCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationRailItem(
@@ -173,11 +194,7 @@ fun MainScreen(
                         },
                         label = { Text(stringResource(R.string.nav_speed_test), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         selected = activeTabDestination == Destination.SpeedTest,
-                        onClick = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(1)
-                            }
-                        }
+                        onClick = { onTabSelected(Destination.SpeedTest) }
                     )
                     var railSettingsCenter by remember { mutableStateOf(Offset.Zero) }
                     NavigationRailItem(
@@ -190,11 +207,7 @@ fun MainScreen(
                         },
                         label = { Text(stringResource(R.string.title_settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         selected = activeTabDestination == Destination.Settings,
-                        onClick = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(2)
-                            }
-                        }
+                        onClick = { onTabSelected(Destination.Settings) }
                     )
                     Spacer(modifier = Modifier.weight(1f))
                 }
@@ -241,10 +254,12 @@ fun MainScreen(
                                     showUpdateBanner = updateUiState.showHomeBanner,
                                     latestUpdateVersion = updateUiState.latestRelease?.versionClean,
                                     onOpenUpdateScreen = { updateViewModel.openUpdateScreen() },
+                                    scrollToTopEvents = homeScrollToTop,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 1 -> SpeedTestScreen(
                                     viewModel = speedTestViewModel,
+                                    scrollToTopEvents = speedTestScrollToTop,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 2 -> SettingsScreen(
@@ -255,6 +270,7 @@ fun MainScreen(
                                     onOpenBackupSettings = { backupSettingsOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
                                     historyRefreshToken = historyRefreshToken,
+                                    scrollToTopEvents = settingsScrollToTop,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -272,17 +288,7 @@ fun MainScreen(
                             val currentFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
                             FloatingCapsuleNavigationBar(
                                 activeDestination = activeTabDestination,
-                                onNavigate = { destination, _ ->
-                                    coroutineScope.launch {
-                                        val targetPage = when (destination) {
-                                            Destination.Home -> 0
-                                            Destination.SpeedTest -> 1
-                                            Destination.Settings -> 2
-                                            else -> 0
-                                        }
-                                        pagerState.animateScrollToPage(targetPage)
-                                    }
-                                },
+                                onNavigate = { destination, _ -> onTabSelected(destination) },
                                 pagerOffsetFraction = currentFraction
                             )
                         }

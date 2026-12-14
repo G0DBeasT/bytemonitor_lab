@@ -79,7 +79,7 @@ object UpdateNotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_notification_bytemonitor)
             .setContentTitle(context.getString(R.string.notif_update_title))
             .setContentText(context.getString(R.string.notif_update_body, release.versionClean))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
