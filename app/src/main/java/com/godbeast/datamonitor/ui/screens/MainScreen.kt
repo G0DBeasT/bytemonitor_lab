@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.ui.components.FloatingCapsuleNavigationBar
+import com.godbeast.datamonitor.ui.components.TopUpdatePopupBanner
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageViewModel
 import com.godbeast.datamonitor.ui.viewmodels.HomeViewModel
@@ -269,6 +270,7 @@ fun MainScreen(
                                     onOpenCellInfo = { cellInfoOpen = true },
                                     onOpenBackupSettings = { backupSettingsOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
+                                    onOpenReleaseHistory = { updateViewModel.openReleaseHistory() },
                                     historyRefreshToken = historyRefreshToken,
                                     scrollToTopEvents = settingsScrollToTop,
                                     modifier = Modifier.fillMaxSize()
@@ -374,6 +376,15 @@ fun MainScreen(
                 )
             }
         }
+
+        // Morphe-style Top Update Popup Banner (drops from top whenever an update is detected)
+        TopUpdatePopupBanner(
+            visible = updateUiState.showTopUpdatePopup && !updateUiState.isUpdateScreenOpen,
+            latestTag = updateUiState.latestRelease?.tagName,
+            onClick = { updateViewModel.openUpdateScreen() },
+            onDismiss = { updateViewModel.dismissTopUpdatePopup() },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         // Fullscreen Morphe-style Update & Changelog Page Overlay
         AnimatedVisibility(

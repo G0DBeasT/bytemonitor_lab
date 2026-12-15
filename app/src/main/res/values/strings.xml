@@ -218,7 +218,6 @@
     <string name="update_screen_title_up_to_date">Release history</string>
     <string name="update_screen_title_downloading">Downloading update…</string>
     <string name="update_screen_title_installing">Installing update…</string>
-    <string name="update_btn_github">GitHub</string>
     <string name="update_btn_download">Download</string>
     <string name="update_btn_install">Install update</string>
     <string name="update_btn_close">Close</string>
@@ -232,6 +231,14 @@
     <string name="update_perm_install_action">Open Settings</string>
     <string name="settings_update_notifications">Update notifications</string>
     <string name="settings_update_notifications_desc">Notify when a new release is pushed on GitHub</string>
+    <string name="settings_release_history">Release History</string>
+    <string name="settings_release_history_desc">View changelogs and past releases</string>
+    <string name="top_update_popup_title">Update available · %1$s</string>
+    <string name="top_update_popup_subtitle">Tap to view changelog &amp; download</string>
+    <string name="update_loading_history">Loading release history…</string>
+    <string name="update_no_changelog_entries">No detailed changelog notes were provided for this release.</string>
+    <string name="update_slide_hint">Slide wave or swipe cards to browse releases</string>
+    <string name="cd_dismiss_update_banner">Dismiss update banner</string>
 
     <!-- Strings extracted from Kotlin files -->
     <string name="msg_usage_stats_permission_disabled">Usage stats permission disabled. Tap to grant.</string>

@@ -39,6 +39,7 @@ data class UpdateUiState(
     val isChecking: Boolean = false,
     val isUpdateAvailable: Boolean = false,
     val showHomeBanner: Boolean = false,
+    val showTopUpdatePopup: Boolean = false,
     val isUpdateScreenOpen: Boolean = false,
     val latestRelease: AppReleaseInfo? = null,
     val allReleases: List<AppReleaseInfo> = emptyList(),
@@ -82,7 +83,9 @@ class UpdateViewModel(
     fun checkForUpdates(
         forceRefresh: Boolean = false,
         openScreenOnResult: Boolean = false,
+        showPopupIfAvailable: Boolean = false,
         onUpToDate: (() -> Unit)? = null,
+        onUpdateFound: ((AppReleaseInfo) -> Unit)? = null,
         onError: (() -> Unit)? = null,
     ) {
         viewModelScope.launch {
@@ -93,11 +96,21 @@ class UpdateViewModel(
                     context = appContext,
                     forceRefresh = forceRefresh,
                 )
-                val filteredReleases = rawReleases.filterNot { it.isPreRelease }
-                val latest = filteredReleases.firstOrNull()
+                val sortedReleases = AppUpdateHelper.sortReleasesNewestFirst(
+                    rawReleases.filterNot { it.isPreRelease },
+                )
+                val latest = sortedReleases.firstOrNull()
 
                 if (latest == null) {
-                    _uiState.update { it.copy(isChecking = false, isUpdateAvailable = false, showHomeBanner = false) }
+                    _uiState.update {
+                        it.copy(
+                            isChecking = false,
+                            isUpdateAvailable = false,
+                            showHomeBanner = false,
+                            showTopUpdatePopup = false,
+                            allReleases = emptyList(),
+                        )
+                    }
                     onUpToDate?.invoke()
                     return@launch
                 }
@@ -105,21 +118,25 @@ class UpdateViewModel(
                 repository.setLastUpdateCheckTime(System.currentTimeMillis())
 
                 val current = BuildConfig.VERSION_NAME
+                // Always compare installed version against the highest SemVer release directly
                 val isNewer = AppUpdateHelper.isNewerVersion(current, latest.versionClean)
-                val newerReleases = filteredReleases.filter {
+                val newerReleases = sortedReleases.filter {
                     AppUpdateHelper.isNewerVersion(current, it.versionClean)
                 }
 
-                val showBanner = isNewer && (ignoredTag != latest.tagName)
+                // Manual check (forceRefresh) always surfaces the banner/popup if an update exists
+                val showBanner = isNewer && (forceRefresh || ignoredTag != latest.tagName)
+                val showTopPopup = isNewer && (showPopupIfAvailable || showBanner) && !openScreenOnResult
 
                 _uiState.update {
                     it.copy(
                         isChecking = false,
                         isUpdateAvailable = isNewer,
                         showHomeBanner = showBanner,
+                        showTopUpdatePopup = if (it.isUpdateScreenOpen) false else showTopPopup,
                         isUpdateScreenOpen = if (openScreenOnResult) true else it.isUpdateScreenOpen,
                         latestRelease = latest,
-                        allReleases = filteredReleases,
+                        allReleases = sortedReleases,
                         newReleaseCount = newerReleases.size,
                         aggregateFeatures = newerReleases.sumOf { r -> r.featureCount },
                         aggregateFixes = newerReleases.sumOf { r -> r.fixCount },
@@ -127,7 +144,9 @@ class UpdateViewModel(
                     )
                 }
 
-                if (!isNewer && !openScreenOnResult) {
+                if (isNewer) {
+                    onUpdateFound?.invoke(latest)
+                } else if (!openScreenOnResult) {
                     onUpToDate?.invoke()
                 }
             } catch (_: Exception) {
@@ -137,12 +156,34 @@ class UpdateViewModel(
         }
     }
 
+    fun dismissTopUpdatePopup() {
+        _uiState.update { it.copy(showTopUpdatePopup = false) }
+    }
+
     fun openUpdateScreen() {
         UpdateNotificationHelper.cancel(appContext)
-        _uiState.update { it.copy(isUpdateScreenOpen = true, phase = UpdatePhase.Overview) }
+        _uiState.update {
+            it.copy(
+                isUpdateScreenOpen = true,
+                showTopUpdatePopup = false,
+                phase = UpdatePhase.Overview,
+            )
+        }
         if (_uiState.value.allReleases.isEmpty()) {
             checkForUpdates(forceRefresh = false, openScreenOnResult = true)
         }
+    }
+
+    fun openReleaseHistory() {
+        UpdateNotificationHelper.cancel(appContext)
+        _uiState.update {
+            it.copy(
+                isUpdateScreenOpen = true,
+                showTopUpdatePopup = false,
+                phase = UpdatePhase.Overview,
+            )
+        }
+        checkForUpdates(forceRefresh = _uiState.value.allReleases.isEmpty(), openScreenOnResult = true)
     }
 
     fun closeUpdateScreen() {

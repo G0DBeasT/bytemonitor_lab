@@ -380,7 +380,8 @@ class MainActivity : ComponentActivity() {
                                                 Toast.makeText(this@MainActivity, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
                                                 updateViewModel.checkForUpdates(
                                                     forceRefresh = true,
-                                                    openScreenOnResult = true,
+                                                    openScreenOnResult = false,
+                                                    showPopupIfAvailable = true,
                                                     onUpToDate = {
                                                         Toast.makeText(this@MainActivity, R.string.toast_app_up_to_date, Toast.LENGTH_SHORT).show()
                                                     },

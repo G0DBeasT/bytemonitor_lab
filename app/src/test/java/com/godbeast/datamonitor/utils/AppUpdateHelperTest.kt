@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.utils
 
+import com.godbeast.datamonitor.data.update.AppReleaseInfo
 import com.godbeast.datamonitor.data.update.AppUpdateHelper
 import com.godbeast.datamonitor.data.update.ChangelogCategory
 import com.godbeast.datamonitor.data.update.ReleaseChangelogParser
@@ -121,5 +122,58 @@ class AppUpdateHelperTest {
         assertEquals("2 days ago", ReleaseChangelogParser.formatRelativeDate(instantFor(today.minusDays(2)), zone, today))
         assertEquals("10 days ago", ReleaseChangelogParser.formatRelativeDate(instantFor(today.minusDays(10)), zone, today))
         assertEquals("16-Nov-2026", ReleaseChangelogParser.formatRelativeDate(instantFor(LocalDate.of(2026, 11, 16)), zone, today))
+    }
+
+    @Test
+    fun testWhatChangedConventionalBulletsSplitIntoNewAndFixes() {
+        val markdown = """
+            ## What's Changed
+            * feat(ui): Add curvy wave release timeline by @G0DBeasT in https://github.com/G0DBeasT/bytemonitor/pull/12
+            * fix(update): Always target highest SemVer release by @G0DBeasT in https://github.com/G0DBeasT/bytemonitor/pull/13
+
+            **Full Changelog**: https://github.com/G0DBeasT/bytemonitor/compare/v1.0.0...v1.1.0
+        """.trimIndent()
+
+        val sections = ReleaseChangelogParser.parseSections(markdown)
+        assertEquals(2, sections.size)
+        assertEquals(ChangelogCategory.NEW, sections[0].category)
+        assertEquals(ChangelogCategory.FIXES, sections[1].category)
+        assertTrue(sections[0].items.first().contains("#12"))
+        assertTrue(sections[1].items.first().contains("#13"))
+        assertFalse(sections.any { s -> s.items.any { it.contains("Full Changelog") } })
+    }
+
+    @Test
+    fun testSkippedUpdatesCompareAgainstLatest() {
+        assertTrue(AppUpdateHelper.compareVersions("2.8.0", "2.4.0") > 0)
+        assertTrue(AppUpdateHelper.isNewerVersion("1.0.0", "2.8.0"))
+    }
+
+    @Test
+    fun testSortReleasesNewestFirstBySemVerAndTimestamp() {
+        fun release(tag: String, epochMillis: Long) = AppReleaseInfo(
+            tagName = tag,
+            versionClean = tag.removePrefix("v"),
+            publishedDate = "",
+            relativeDate = "",
+            publishedEpochMillis = epochMillis,
+            isPreRelease = false,
+            htmlUrl = "",
+            apkDownloadUrl = null,
+            apkFileName = null,
+            apkSizeBytes = 0L,
+            sections = emptyList(),
+            featureCount = 0,
+            fixCount = 0,
+            optimizationCount = 0,
+        )
+
+        val unsorted = listOf(
+            release("v2.4.0", 2000L),
+            release("v2.8.0", 1000L),
+            release("v2.5.1", 3000L),
+        )
+        val sorted = AppUpdateHelper.sortReleasesNewestFirst(unsorted)
+        assertEquals(listOf("v2.8.0", "v2.5.1", "v2.4.0"), sorted.map { it.tagName })
     }
 }

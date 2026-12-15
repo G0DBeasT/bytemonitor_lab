@@ -45,12 +45,13 @@ class AppUpdateHelper(
         scope.launch {
             try {
                 val releases = ReleaseChangelogParser.fetchAllReleases(context)
-                if (releases.isEmpty()) {
+                val sortedReleases = sortReleasesNewestFirst(releases.filterNot { it.isPreRelease })
+                if (sortedReleases.isEmpty()) {
                     withContext(Dispatchers.Main) { callback(UpdateResult.NoUpdateAvailable) }
                     return@launch
                 }
 
-                val latest = releases.first()
+                val latest = sortedReleases.first()
                 val latestVersion = latest.versionClean.trim()
                 val currentVersion = BuildConfig.VERSION_NAME
                 Log.d("AppUpdateHelper", "GitHub version check: current=$currentVersion, latest=$latestVersion")
@@ -66,7 +67,7 @@ class AppUpdateHelper(
                                     downloadUrl = latest.htmlUrl,
                                     releaseNotes = latest.rawBody.ifBlank { null },
                                     latestRelease = latest,
-                                    allReleases = releases,
+                                    allReleases = sortedReleases,
                                     isUpdateAvailable = true,
                                 ),
                             )
@@ -81,7 +82,7 @@ class AppUpdateHelper(
                         downloadUrl = latest.htmlUrl,
                         releaseNotes = latest.rawBody.ifBlank { null },
                         latestRelease = latest,
-                        allReleases = releases,
+                        allReleases = sortedReleases,
                         isUpdateAvailable = isNewer,
                     )
                 } else {
@@ -99,35 +100,52 @@ class AppUpdateHelper(
         Companion.isNewerVersion(current, latest)
 
     companion object {
-        fun isNewerVersion(current: String, latest: String): Boolean {
-            val curClean = current.trim().removePrefix("v").removePrefix("V")
-            val latClean = latest.trim().removePrefix("v").removePrefix("V")
+        fun isNewerVersion(current: String, latest: String): Boolean =
+            compareVersions(latest, current) > 0
 
-            val currentBase = curClean.substringBefore("-").trim()
-            val latestBase = latClean.substringBefore("-").trim()
+        /**
+         * SemVer comparator: returns > 0 if [a] is newer than [b], < 0 if older, 0 if equal.
+         */
+        fun compareVersions(a: String, b: String): Int {
+            val aClean = a.trim().removePrefix("v").removePrefix("V")
+            val bClean = b.trim().removePrefix("v").removePrefix("V")
 
-            val currentParts = currentBase.split(".").mapNotNull { it.toIntOrNull() }
-            val latestParts = latestBase.split(".").mapNotNull { it.toIntOrNull() }
-            val length = maxOf(currentParts.size, latestParts.size)
+            val aBase = aClean.substringBefore("-").trim()
+            val bBase = bClean.substringBefore("-").trim()
+
+            val aParts = aBase.split(".").mapNotNull { it.toIntOrNull() }
+            val bParts = bBase.split(".").mapNotNull { it.toIntOrNull() }
+            val length = maxOf(aParts.size, bParts.size)
             for (i in 0 until length) {
-                val currVal = currentParts.getOrElse(i) { 0 }
-                val latVal = latestParts.getOrElse(i) { 0 }
-                if (latVal > currVal) return true
-                if (latVal < currVal) return false
+                val aVal = aParts.getOrElse(i) { 0 }
+                val bVal = bParts.getOrElse(i) { 0 }
+                if (aVal != bVal) return aVal.compareTo(bVal)
             }
 
-            val currentHasPre = curClean.contains("-")
-            val latestHasPre = latClean.contains("-")
-            if (currentHasPre && !latestHasPre) return true
-            if (!currentHasPre && latestHasPre) return false
-            if (currentHasPre && latestHasPre) {
+            val aHasPre = aClean.contains("-")
+            val bHasPre = bClean.contains("-")
+            if (!aHasPre && bHasPre) return 1
+            if (aHasPre && !bHasPre) return -1
+            if (aHasPre && bHasPre) {
                 return comparePreReleaseIdentifiers(
-                    latClean.substringAfter("-"),
-                    curClean.substringAfter("-"),
-                ) > 0
+                    aClean.substringAfter("-"),
+                    bClean.substringAfter("-"),
+                )
             }
-            return false
+            return 0
         }
+
+        /**
+         * Sorts releases strictly by SemVer descending (tie-broken by publish timestamp descending)
+         * so index 0 is always the highest release regardless of GitHub API ordering.
+         */
+        fun sortReleasesNewestFirst(releases: List<AppReleaseInfo>): List<AppReleaseInfo> =
+            releases.sortedWith(
+                Comparator { r1, r2 ->
+                    val verCmp = compareVersions(r2.versionClean, r1.versionClean)
+                    if (verCmp != 0) verCmp else r2.publishedEpochMillis.compareTo(r1.publishedEpochMillis)
+                },
+            )
 
         private fun comparePreReleaseIdentifiers(a: String, b: String): Int {
             val aParts = a.split(".")

@@ -63,50 +63,87 @@ object ReleaseChangelogParser {
         }
     }
 
+    private val conventionalPrefixRegex = Regex(
+        pattern = "^(feat|feature|add|added|new|fix|fixed|bugfix|hotfix|perf|optim|refactor|docs|chore)(?:\\([^)]*\\))?!?:\\s*",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    private val fullChangelogLineRegex = Regex(
+        pattern = "^\\*{0,2}full\\s+changelog\\*{0,2}:?\\s*https?://\\S+$",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    private fun inferInlineCategory(item: String): Pair<ChangelogCategory?, String> {
+        val match = conventionalPrefixRegex.find(item) ?: return null to item
+        val keyword = match.groupValues[1].lowercase(Locale.ROOT)
+        val stripped = item.removeRange(match.range).trim()
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+        val category = when (keyword) {
+            "feat", "feature", "add", "added", "new" -> ChangelogCategory.NEW
+            "fix", "fixed", "bugfix", "hotfix" -> ChangelogCategory.FIXES
+            "perf", "optim", "refactor" -> ChangelogCategory.PERFORMANCE
+            else -> ChangelogCategory.OTHER
+        }
+        return category to stripped
+    }
+
     fun parseSections(markdownBody: String): List<ChangelogSection> {
-        val sections = mutableListOf<ChangelogSection>()
-        var currentTitle = "New"
-        val currentItems = mutableListOf<String>()
+        val grouped = linkedMapOf<ChangelogCategory, MutableList<String>>()
+        var currentHeaderCategory: ChangelogCategory? = null
+        var isGenericHeader = true
 
         markdownBody.lines().forEach { rawLine ->
             val line = rawLine.trim()
+            if (line.isEmpty() || fullChangelogLineRegex.matches(line)) return@forEach
+
             when {
                 line.startsWith("### ") || line.startsWith("## ") -> {
-                    if (currentItems.isNotEmpty()) {
-                        val cat = classifyCategory(currentTitle)
-                        sections += ChangelogSection(cat.displayTitle, cat, currentItems.toList())
-                        currentItems.clear()
+                    val title = line.removePrefix("### ").removePrefix("## ").trim()
+                    val lower = title.lowercase(Locale.ROOT)
+                    if (lower.contains("what's changed") || lower.contains("whats changed") || lower == "changelog") {
+                        isGenericHeader = true
+                        currentHeaderCategory = null
+                    } else {
+                        isGenericHeader = false
+                        currentHeaderCategory = classifyCategory(title)
                     }
-                    currentTitle = line.removePrefix("### ").removePrefix("## ").trim()
                 }
                 line.startsWith("- ") || line.startsWith("* ") -> {
-                    // Convert markdown PR links like ([#1473](https://...)) -> (#1473), strip bare commit hashes
+                    // Convert markdown PR links ([#1473](https://...)) -> (#1473), GitHub "by @user in .../pull/123" -> (#123), strip commit hashes
                     val cleaned = line.drop(2)
+                        .replace(Regex("\\s+by\\s+@[\\w-]+\\s+in\\s+https?://github\\.com/[^\\s)]+/pull/([0-9]+)"), " (#$1)")
                         .replace(Regex("\\[\\s*(#[0-9]+)\\s*\\]\\([^)]+\\)"), "$1")
                         .replace(Regex("\\s*\\([a-f0-9]{7,40}\\)"), "")
                         .replace(Regex("\\s*\\[[a-f0-9]{7,40}\\]\\([^)]+\\)"), "")
                         .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
                         .trim()
-                    if (cleaned.isNotEmpty()) currentItems += cleaned
+
+                    if (cleaned.isEmpty() || fullChangelogLineRegex.matches(cleaned)) return@forEach
+
+                    val (inlineCategory, normalizedText) = inferInlineCategory(cleaned)
+                    val headerCategory = currentHeaderCategory
+                    val targetCategory = when {
+                        !isGenericHeader && headerCategory != null -> headerCategory
+                        inlineCategory != null -> inlineCategory
+                        else -> ChangelogCategory.NEW
+                    }
+                    val finalText = if (isGenericHeader && inlineCategory != null) normalizedText else cleaned
+                    if (finalText.isNotEmpty()) {
+                        grouped.getOrPut(targetCategory) { mutableListOf() }.add(finalText)
+                    }
                 }
             }
         }
-        if (currentItems.isNotEmpty()) {
-            val cat = classifyCategory(currentTitle)
-            sections += ChangelogSection(cat.displayTitle, cat, currentItems.toList())
-        }
 
-        // Merge sections sharing the same normalized category while preserving order
-        return sections
-            .groupBy { it.category }
-            .map { (cat, list) ->
+        return grouped.entries
+            .sortedBy { it.key.ordinal }
+            .map { (cat, items) ->
                 ChangelogSection(
                     title = cat.displayTitle,
                     category = cat,
-                    items = list.flatMap { it.items },
+                    items = items.toList(),
                 )
             }
-            .sortedBy { it.category.ordinal }
     }
 
     suspend fun fetchAllReleases(

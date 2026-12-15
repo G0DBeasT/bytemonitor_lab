@@ -33,7 +33,7 @@ class UpdateCheckWorker(
 
         return try {
             val allReleases = ReleaseChangelogParser.fetchAllReleases(applicationContext, forceRefresh = true)
-            val eligible = allReleases.filterNot { it.isPreRelease }
+            val eligible = AppUpdateHelper.sortReleasesNewestFirst(allReleases.filterNot { it.isPreRelease })
             val latest = eligible.firstOrNull() ?: return Result.success()
 
             repo.setLastUpdateCheckTime(System.currentTimeMillis())

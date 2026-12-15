@@ -87,6 +87,7 @@ fun SettingsScreen(
     onOpenCellInfo: () -> Unit,
     onOpenBackupSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
+    onOpenReleaseHistory: () -> Unit,
     historyRefreshToken: Int = 0,
     scrollToTopEvents: Flow<Unit> = emptyFlow(),
     modifier: Modifier = Modifier,
@@ -449,6 +450,16 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_check_updates),
                         subtitle = stringResource(R.string.settings_check_updates_desc),
                         onClick = onCheckForUpdates,
+                        position = position
+                    )
+                }
+
+                item { position ->
+                    SettingsItem(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.settings_release_history),
+                        subtitle = stringResource(R.string.settings_release_history_desc),
+                        onClick = onOpenReleaseHistory,
                         position = position
                     )
                 }

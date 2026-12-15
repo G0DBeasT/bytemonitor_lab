@@ -1,12 +1,9 @@
 package com.godbeast.datamonitor.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,15 +16,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,8 +35,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,13 +57,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,21 +70,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,9 +102,12 @@ import com.godbeast.datamonitor.data.update.ChangelogSection
 import com.godbeast.datamonitor.ui.viewmodels.UpdatePhase
 import com.godbeast.datamonitor.ui.viewmodels.UpdateViewModel
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
-// Subtle wave tuning calibrated to gentle scalloped curvature instead of deep curves.
 private const val SUBTLE_WAVE_AMPLITUDE = 0.42f
 private val SUBTLE_WAVE_LENGTH = 30.dp
 private val SUBTLE_WAVE_SPEED = 18.dp
@@ -122,8 +125,6 @@ fun UpdateScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
 
     BackHandler(enabled = true) {
         onClose()
@@ -137,8 +138,6 @@ fun UpdateScreen(
 
     val latest = uiState.latestRelease
     val currentVersion = BuildConfig.VERSION_NAME
-    var expandedTag by remember(latest?.tagName) { mutableStateOf(latest?.tagName) }
-    val showScrollToTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
 
     val appIconBitmap = remember(context) {
         runCatching {
@@ -158,7 +157,7 @@ fun UpdateScreen(
 
     val headerSubtitle = buildString {
         append(stringResource(R.string.app_name))
-        latest?.tagName?.let { append(" · $it") }
+        append(" · v$currentVersion")
     }
 
     Surface(
@@ -171,7 +170,7 @@ fun UpdateScreen(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
-            // 1. Morphe-style Top Header (App icon + morphing title + version subtitle)
+            // 1. Top Header (App icon + morphing title + current version subtitle)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -209,7 +208,7 @@ fun UpdateScreen(
                 }
             }
 
-            // 2. Main Body: smoothly transitions between Timeline Overview and Wavy Download Progress
+            // 2. Main Body: smoothly transitions between Curvy Wave Release History and Download Progress
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(
                     targetState = uiState.phase,
@@ -249,79 +248,93 @@ fun UpdateScreen(
                         }
                         UpdatePhase.Overview -> {
                             val releases = uiState.allReleases
-                            val installedIdx = releases.indexOfFirst {
-                                it.versionClean.equals(currentVersion, ignoreCase = true)
-                            }
+                            when {
+                                uiState.isChecking && releases.isEmpty() -> {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            CircularWavyProgressIndicator(
+                                                modifier = Modifier.size(56.dp),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.update_loading_history),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                releases.isEmpty() -> {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize().padding(32.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.toast_update_check_failed),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            OutlinedButton(
+                                                onClick = { viewModel.openReleaseHistory() },
+                                                shape = RoundedCornerShape(50),
+                                            ) {
+                                                Text(stringResource(R.string.update_btn_retry))
+                                            }
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    val pagerState = rememberPagerState(
+                                        initialPage = 0,
+                                        pageCount = { releases.size },
+                                    )
 
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(
-                                        start = 16.dp,
-                                        end = 16.dp,
-                                        top = 4.dp,
-                                        bottom = 24.dp,
-                                    ),
-                                ) {
-                                    if (latest != null && uiState.isUpdateAvailable) {
-                                        item(key = "summary_card") {
-                                            UpdateSummaryCard(
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        if (latest != null && uiState.isUpdateAvailable) {
+                                            CompactUpdateSummaryStrip(
                                                 currentVersion = "v$currentVersion",
                                                 latestVersion = latest.tagName,
                                                 newReleaseCount = uiState.newReleaseCount.coerceAtLeast(1),
-                                                features = uiState.aggregateFeatures,
-                                                fixes = uiState.aggregateFixes,
-                                                optimizations = uiState.aggregateOptimizations,
+                                                modifier = Modifier.padding(horizontal = 16.dp),
                                             )
-                                            Spacer(modifier = Modifier.height(18.dp))
-                                        }
-                                    }
-
-                                    itemsIndexed(
-                                        items = releases,
-                                        key = { _, r -> r.tagName },
-                                    ) { index, release ->
-                                        // Show "Earlier releases" label once below installed (or after 3rd item)
-                                        val earlierHeaderIndex = if (installedIdx >= 0) installedIdx + 1 else 3
-                                        if (index == earlierHeaderIndex && index < releases.size) {
-                                            Text(
-                                                text = stringResource(R.string.update_earlier_releases),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(start = 34.dp, top = 8.dp, bottom = 10.dp),
-                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
                                         }
 
-                                        ReleaseTimelineRow(
-                                            release = release,
-                                            isLatest = index == 0,
-                                            isInstalled = release.versionClean.equals(currentVersion, ignoreCase = true),
-                                            isFirst = index == 0,
-                                            isLast = index == releases.lastIndex,
-                                            isExpanded = expandedTag == release.tagName,
-                                            onToggle = {
-                                                expandedTag = if (expandedTag == release.tagName) null else release.tagName
-                                            },
+                                        // Interactive Curvy Wave Timeline with slidable release dots
+                                        CurvyWaveReleaseTimeline(
+                                            releases = releases,
+                                            pagerState = pagerState,
+                                            currentVersion = currentVersion,
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
-                                    }
-                                }
 
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = showScrollToTop,
-                                    enter = fadeIn() + scaleIn(),
-                                    exit = fadeOut() + scaleOut(),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(end = 16.dp, bottom = 12.dp),
-                                ) {
-                                    SmallFloatingActionButton(
-                                        onClick = { coroutineScope.launch { listState.animateScrollToItem(0) } },
-                                        shape = CircleShape,
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                    ) {
-                                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Scroll to top")
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        // Synced HorizontalPager displaying Morphe-style New & Fixes tables per release
+                                        HorizontalPager(
+                                            state = pagerState,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth(),
+                                            beyondViewportPageCount = 1,
+                                        ) { page ->
+                                            val release = releases[page]
+                                            ReleaseDetailPage(
+                                                release = release,
+                                                isLatest = page == 0,
+                                                isInstalled = release.versionClean.equals(currentVersion, ignoreCase = true),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -330,7 +343,7 @@ fun UpdateScreen(
                 }
             }
 
-            // 3. Pinned Bottom Action Bar (Morphe stacked capsules)
+            // 3. Pinned Bottom Action Bar — Download + Close when update exists; Close only when up to date (NO GitHub button)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -345,17 +358,24 @@ fun UpdateScreen(
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
-                            Text(stringResource(R.string.update_btn_close), fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.update_btn_cancel), fontWeight = FontWeight.SemiBold)
                         }
                     }
                     is UpdatePhase.Installing -> {
-                        OutlinedButton(
+                        Button(
                             onClick = { viewModel.triggerInstall() },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text(stringResource(R.string.update_btn_install), fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onClose,
                             modifier = Modifier.fillMaxWidth().height(50.dp),
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
-                            Text(stringResource(R.string.update_btn_install), fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.update_btn_close), fontWeight = FontWeight.SemiBold)
                         }
                     }
                     is UpdatePhase.Error -> {
@@ -370,40 +390,20 @@ fun UpdateScreen(
                             onClick = onClose,
                             modifier = Modifier.fillMaxWidth().height(50.dp),
                             shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
-                            Text(stringResource(R.string.update_btn_close))
+                            Text(stringResource(R.string.update_btn_close), fontWeight = FontWeight.SemiBold)
                         }
                     }
                     UpdatePhase.Overview -> {
-                        OutlinedButton(
-                            onClick = {
-                                val url = latest?.htmlUrl ?: "https://github.com/G0DBeasT/bytemonitor_lab/releases"
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                            },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_github),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.update_btn_github),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-
                         if (uiState.isUpdateAvailable && latest?.apkDownloadUrl != null) {
                             Button(
                                 onClick = { viewModel.startDownload() },
                                 modifier = Modifier.fillMaxWidth().height(50.dp),
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
                             ) {
                                 Icon(
@@ -417,6 +417,18 @@ fun UpdateScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
+                        }
+
+                        OutlinedButton(
+                            onClick = onClose,
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_btn_close),
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
@@ -444,6 +456,398 @@ fun UpdateScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun CompactUpdateSummaryStrip(
+    currentVersion: String,
+    latestVersion: String,
+    newReleaseCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                VersionPill(
+                    text = currentVersion,
+                    bg = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    fg = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                VersionPill(
+                    text = latestVersion,
+                    bg = MaterialTheme.colorScheme.primaryContainer,
+                    fg = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Text(
+                text = if (newReleaseCount == 1) "1 new release" else "$newReleaseCount new releases",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+/**
+ * Interactive horizontal curvy sine-wave timeline with release dots pinned to the wave.
+ * Syncs 1:1 with [pagerState]: swipe cards below, drag directly on the wave, or tap any dot.
+ */
+@Composable
+private fun CurvyWaveReleaseTimeline(
+    releases: List<AppReleaseInfo>,
+    pagerState: PagerState,
+    currentVersion: String,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    val textMeasurer = rememberTextMeasurer()
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant
+    val bgColor = MaterialTheme.colorScheme.background
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val nodeSpacingPx = with(density) { 104.dp.toPx() }
+    val waveAmplitudePx = with(density) { 18.dp.toPx() }
+    val wavelengthPx = nodeSpacingPx * 2.2f
+
+    val activeLabelStyle = TextStyle(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = primaryColor,
+    )
+    val inactiveLabelStyle = TextStyle(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        color = onSurfaceVariantColor,
+    )
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(106.dp)
+                .pointerInput(releases.size, nodeSpacingPx) {
+                    detectTapGestures { tapOffset ->
+                        if (releases.isEmpty()) return@detectTapGestures
+                        val centerX = size.width / 2f
+                        val currentPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                        var bestIdx = -1
+                        var bestDist = Float.MAX_VALUE
+                        releases.indices.forEach { idx ->
+                            val dotX = centerX + (idx - currentPos) * nodeSpacingPx
+                            val dist = abs(tapOffset.x - dotX)
+                            if (dist < nodeSpacingPx * 0.48f && dist < bestDist) {
+                                bestDist = dist
+                                bestIdx = idx
+                            }
+                        }
+                        if (bestIdx >= 0) {
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(bestIdx)
+                            }
+                        }
+                    }
+                }
+                .pointerInput(releases.size, nodeSpacingPx) {
+                    if (releases.size <= 1) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val pageSize = pagerState.layoutInfo.pageSize.takeIf { it > 0 } ?: 1
+                            val rawDelta = (-dragAmount / nodeSpacingPx) * pageSize
+                            pagerState.dispatchRawDelta(rawDelta)
+                        },
+                        onDragEnd = {
+                            val target = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                .roundToInt()
+                                .coerceIn(0, releases.lastIndex)
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(target)
+                            }
+                        },
+                        onDragCancel = {
+                            val target = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                .roundToInt()
+                                .coerceIn(0, releases.lastIndex)
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(target)
+                            }
+                        },
+                    )
+                },
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val centerX = w / 2f
+                val waveCenterY = h * 0.44f
+                val currentPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+
+                fun waveYAtWorldX(worldX: Float): Float {
+                    val angle = (worldX / wavelengthPx) * (2.0 * PI) + (PI / 4.0)
+                    return waveCenterY + (sin(angle) * waveAmplitudePx).toFloat()
+                }
+
+                // 1. Continuous curvy sine wave ribbon
+                val wavePath = Path()
+                val stepPx = 6f
+                var sx = 0f
+                var started = false
+                while (sx <= w + stepPx) {
+                    val clampedX = sx.coerceAtMost(w)
+                    val worldX = (clampedX - centerX) + currentPos * nodeSpacingPx
+                    val sy = waveYAtWorldX(worldX)
+                    if (!started) {
+                        wavePath.moveTo(clampedX, sy)
+                        started = true
+                    } else {
+                        wavePath.lineTo(clampedX, sy)
+                    }
+                    sx += stepPx
+                }
+
+                // Soft glowing wave underlay
+                drawPath(
+                    path = wavePath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            outlineColor.copy(alpha = 0.08f),
+                            primaryColor.copy(alpha = 0.22f),
+                            tertiaryColor.copy(alpha = 0.22f),
+                            outlineColor.copy(alpha = 0.08f),
+                        ),
+                    ),
+                    style = Stroke(
+                        width = 8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+
+                // Crisp main wave curve
+                drawPath(
+                    path = wavePath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            outlineColor.copy(alpha = 0.25f),
+                            primaryColor.copy(alpha = 0.85f),
+                            tertiaryColor.copy(alpha = 0.75f),
+                            outlineColor.copy(alpha = 0.25f),
+                        ),
+                    ),
+                    style = Stroke(
+                        width = 2.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+
+                // 2. Release dots pinned on the wave curve
+                releases.forEachIndexed { idx, release ->
+                    val dotX = centerX + (idx - currentPos) * nodeSpacingPx
+                    if (dotX < -60.dp.toPx() || dotX > w + 60.dp.toPx()) return@forEachIndexed
+
+                    val worldX = idx * nodeSpacingPx
+                    val dotY = waveYAtWorldX(worldX)
+                    val distanceFromCenter = abs(idx - currentPos).coerceIn(0f, 1.5f)
+                    val focusFactor = (1f - (distanceFromCenter / 1f)).coerceIn(0f, 1f)
+                    val isInstalled = release.versionClean.equals(currentVersion, ignoreCase = true)
+                    val isLatest = idx == 0
+
+                    val baseRadius = (5.5f + 4.5f * focusFactor).dp.toPx()
+                    val haloRadius = (11f + 7f * focusFactor).dp.toPx()
+
+                    // Background knockout so wave line doesn't bleed through ring
+                    drawCircle(
+                        color = bgColor,
+                        radius = baseRadius + 2.5.dp.toPx(),
+                        center = Offset(dotX, dotY),
+                    )
+
+                    if (focusFactor > 0.05f) {
+                        drawCircle(
+                            color = primaryColor.copy(alpha = 0.22f * focusFactor),
+                            radius = haloRadius,
+                            center = Offset(dotX, dotY),
+                        )
+                    }
+
+                    val dotColor = when {
+                        focusFactor > 0.45f -> primaryColor
+                        isInstalled -> PerfGreen
+                        isLatest -> FeatureBlue
+                        else -> outlineColor.copy(alpha = 0.9f)
+                    }
+
+                    drawCircle(
+                        color = dotColor,
+                        radius = baseRadius,
+                        center = Offset(dotX, dotY),
+                    )
+
+                    if (focusFactor > 0.5f) {
+                        drawCircle(
+                            color = bgColor,
+                            radius = baseRadius * 0.36f,
+                            center = Offset(dotX, dotY),
+                        )
+                    } else if (isInstalled) {
+                        drawCircle(
+                            color = PerfGreen,
+                            radius = baseRadius + 2.dp.toPx(),
+                            center = Offset(dotX, dotY),
+                            style = Stroke(width = 1.6.dp.toPx()),
+                        )
+                    }
+
+                    // Version tag label positioned cleanly below the wave band
+                    val style = if (focusFactor > 0.5f) activeLabelStyle else inactiveLabelStyle
+                    val layoutResult = textMeasurer.measure(
+                        text = release.tagName,
+                        style = style,
+                        maxLines = 1,
+                    )
+                    val labelX = dotX - layoutResult.size.width / 2f
+                    val labelY = (h - layoutResult.size.height - 6.dp.toPx())
+                    val labelAlpha = (0.45f + 0.55f * focusFactor).coerceIn(0.35f, 1f)
+                    drawText(
+                        textLayoutResult = layoutResult,
+                        topLeft = Offset(labelX, labelY),
+                        color = if (focusFactor > 0.5f) onSurfaceColor.copy(alpha = labelAlpha)
+                        else onSurfaceVariantColor.copy(alpha = labelAlpha),
+                    )
+                }
+
+                // 3. Soft left & right edge fade scrims
+                val fadeWidth = 28.dp.toPx()
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(bgColor, Color.Transparent),
+                        startX = 0f,
+                        endX = fadeWidth,
+                    ),
+                    size = size.copy(width = fadeWidth),
+                )
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, bgColor),
+                        startX = w - fadeWidth,
+                        endX = w,
+                    ),
+                    topLeft = Offset(w - fadeWidth, 0f),
+                    size = size.copy(width = fadeWidth),
+                )
+            }
+        }
+
+        if (releases.size > 1) {
+            Text(
+                text = "${pagerState.currentPage + 1} / ${releases.size} · ${stringResource(R.string.update_slide_hint)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReleaseDetailPage(
+    release: AppReleaseInfo,
+    isLatest: Boolean,
+    isInstalled: Boolean,
+) {
+    val subtitleParts = buildList {
+        if (release.relativeDate.isNotBlank()) add(release.relativeDate)
+        if (release.featureCount > 0) add("${release.featureCount} ${if (release.featureCount == 1) "feature" else "features"}")
+        if (release.fixCount > 0) add("${release.fixCount} ${if (release.fixCount == 1) "fix" else "fixes"}")
+        if (release.optimizationCount > 0) add("${release.optimizationCount} ${if (release.optimizationCount == 1) "optimization" else "optimizations"}")
+    }.joinToString(" · ")
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "header_${release.tagName}") {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = release.tagName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    if (isLatest) {
+                        TimelineBadge("Latest", FeatureBlue.copy(alpha = 0.22f), FeatureBlue)
+                    }
+                    if (isInstalled) {
+                        TimelineBadge("Installed", PerfGreen.copy(alpha = 0.22f), PerfGreen)
+                    }
+                    if (release.isPreRelease) {
+                        TimelineBadge("Pre-release", FixAmber.copy(alpha = 0.22f), FixAmber)
+                    }
+                }
+                if (subtitleParts.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = subtitleParts,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (release.sections.isNotEmpty()) {
+            release.sections.forEach { section ->
+                item(key = "${release.tagName}_${section.category.name}") {
+                    ChangelogCategoryCard(section = section)
+                }
+            }
+        } else {
+            item(key = "${release.tagName}_empty") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        text = stringResource(R.string.update_no_changelog_entries),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -522,256 +926,15 @@ private fun formatMbPair(downloaded: Long, total: Long): String {
 }
 
 @Composable
-private fun UpdateSummaryCard(
-    currentVersion: String,
-    latestVersion: String,
-    newReleaseCount: Int,
-    features: Int,
-    fixes: Int,
-    optimizations: Int,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VersionPill(currentVersion, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                VersionPill(latestVersion, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = if (newReleaseCount == 1) "1 new release" else "$newReleaseCount new releases",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            if (features > 0 || fixes > 0 || optimizations > 0) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (features > 0) {
-                        SummaryCategoryPill(Icons.Rounded.AutoAwesome, "$features features", FeatureBlue)
-                    }
-                    if (fixes > 0) {
-                        SummaryCategoryPill(Icons.Rounded.BugReport, "$fixes fixes", FixAmber)
-                    }
-                    if (optimizations > 0) {
-                        SummaryCategoryPill(Icons.Rounded.Speed, "$optimizations optimizations", PerfGreen)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun VersionPill(text: String, bg: Color, fg: Color) {
     Surface(color = bg, shape = RoundedCornerShape(50)) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = fg,
         )
-    }
-}
-
-@Composable
-private fun SummaryCategoryPill(icon: ImageVector, label: String, color: Color) {
-    Surface(
-        color = color.copy(alpha = 0.18f),
-        shape = RoundedCornerShape(50),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = color,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReleaseTimelineRow(
-    release: AppReleaseInfo,
-    isLatest: Boolean,
-    isInstalled: Boolean,
-    isFirst: Boolean,
-    isLast: Boolean,
-    isExpanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = tween(220),
-        label = "ChevronRotation",
-    )
-
-    val subtitleParts = buildList {
-        if (release.relativeDate.isNotBlank()) add(release.relativeDate)
-        if (release.featureCount > 0) add("${release.featureCount} ${if (release.featureCount == 1) "feature" else "features"}")
-        if (release.fixCount > 0) add("${release.fixCount} ${if (release.fixCount == 1) "fix" else "fixes"}")
-        if (release.optimizationCount > 0) add("${release.optimizationCount} ${if (release.optimizationCount == 1) "optimization" else "optimizations"}")
-    }.joinToString(" · ")
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-    ) {
-        // Left Timeline Rail + Status Node
-        Box(
-            modifier = Modifier
-                .width(28.dp)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val nodeY = 16.dp.toPx()
-                val strokePx = 1.5.dp.toPx()
-
-                if (!isFirst) {
-                    drawLine(lineColor, Offset(cx, 0f), Offset(cx, nodeY - 8.dp.toPx()), strokeWidth = strokePx)
-                }
-                if (!isLast) {
-                    drawLine(lineColor, Offset(cx, nodeY + 8.dp.toPx()), Offset(cx, size.height), strokeWidth = strokePx)
-                }
-
-                when {
-                    isLatest -> {
-                        drawCircle(primaryColor.copy(alpha = 0.25f), radius = 8.dp.toPx(), center = Offset(cx, nodeY))
-                        drawCircle(primaryColor, radius = 4.5.dp.toPx(), center = Offset(cx, nodeY))
-                    }
-                    isInstalled -> {
-                        drawCircle(PerfGreen, radius = 5.5.dp.toPx(), center = Offset(cx, nodeY), style = Stroke(width = 2.5.dp.toPx()))
-                    }
-                    release.isPreRelease -> {
-                        drawCircle(
-                            color = lineColor,
-                            radius = 5.5.dp.toPx(),
-                            center = Offset(cx, nodeY),
-                            style = Stroke(
-                                width = 2.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)),
-                            ),
-                        )
-                    }
-                    else -> {
-                        drawCircle(lineColor, radius = 3.5.dp.toPx(), center = Offset(cx, nodeY))
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // Right Content Column
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(bottom = 14.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onToggle)
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = release.tagName,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        if (isLatest) {
-                            TimelineBadge("Latest", FeatureBlue.copy(alpha = 0.22f), FeatureBlue)
-                        }
-                        if (isInstalled) {
-                            TimelineBadge("Installed", PerfGreen.copy(alpha = 0.22f), PerfGreen)
-                        }
-                        if (release.isPreRelease) {
-                            TimelineBadge("Pre-release", FixAmber.copy(alpha = 0.22f), FixAmber)
-                        }
-                    }
-                    if (subtitleParts.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = subtitleParts,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "Collapse" else "Expand",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .rotate(arrowRotation),
-                )
-            }
-
-            AnimatedVisibility(visible = isExpanded) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (release.sections.isNotEmpty()) {
-                        release.sections.forEach { section ->
-                            ChangelogCategoryCard(section = section)
-                        }
-                    } else if (release.rawBody.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        ) {
-                            Text(
-                                text = release.rawBody,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(14.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -790,7 +953,7 @@ private fun TimelineBadge(text: String, bg: Color, fg: Color) {
 
 @Composable
 private fun ChangelogCategoryCard(section: ChangelogSection) {
-    val (accent, icon) = when (section.category) {
+    val (accent: Color, icon: ImageVector) = when (section.category) {
         ChangelogCategory.NEW -> FeatureBlue to Icons.Rounded.AutoAwesome
         ChangelogCategory.FIXES -> FixAmber to Icons.Rounded.BugReport
         ChangelogCategory.PERFORMANCE -> PerfGreen to Icons.Rounded.Speed
@@ -798,7 +961,7 @@ private fun ChangelogCategoryCard(section: ChangelogSection) {
     }
 
     var showAll by remember(section) { mutableStateOf(false) }
-    val collapseThreshold = 5
+    val collapseThreshold = 6
     val visibleItems = if (showAll || section.items.size <= collapseThreshold) {
         section.items
     } else {
@@ -812,10 +975,11 @@ private fun ChangelogCategoryCard(section: ChangelogSection) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Card Header: Tinted Icon + Category Name + Count Circle
+            // Morphe-style Table Header: Tinted Icon Badge + Category Name + Count Circle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -851,11 +1015,12 @@ private fun ChangelogCategoryCard(section: ChangelogSection) {
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
+            // Morphe-style Table Rows with colored bullet dot and crisp row dividers
             visibleItems.forEachIndexed { idx, itemText ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Box(
@@ -867,14 +1032,14 @@ private fun ChangelogCategoryCard(section: ChangelogSection) {
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = highlightIssueRefs(itemText, MaterialTheme.colorScheme.primary),
+                        text = highlightIssueRefs(itemText, FeatureBlue),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 19.sp,
                     )
                 }
                 if (idx < visibleItems.lastIndex || section.items.size > collapseThreshold) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f))
                 }
             }
 
