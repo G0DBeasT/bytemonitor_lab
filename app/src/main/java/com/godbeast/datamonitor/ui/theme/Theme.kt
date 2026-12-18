@@ -1,14 +1,11 @@
 // Main theme definition supporting MD3 dynamic color schemes, custom accent themes, and Amoled black modes.
 package com.godbeast.datamonitor.ui.theme
 
-import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -20,8 +17,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -29,19 +24,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import com.godbeast.datamonitor.MainActivity
-import android.graphics.Color as AndroidColor
-import kotlinx.coroutines.delay
 
 private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
     is ComponentActivity -> this
@@ -303,14 +296,19 @@ fun ByteMonitorTheme(
     val activeTheme = AppTheme.fromKey(appThemeKey)
     val useDynamic = activeTheme == AppTheme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val colorScheme = if (useDynamic) {
-        val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        if (isDark && useAmoled) dynamicBase.toAmoled() else dynamicBase
-    } else {
-        activeTheme.toColorScheme(isDark = isDark, isAmoled = isDark && useAmoled)
+    val configuration = LocalConfiguration.current
+    val colorScheme = remember(context, configuration, activeTheme, isDark, useAmoled) {
+        if (useDynamic) {
+            val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (isDark && useAmoled) dynamicBase.toAmoled() else dynamicBase
+        } else {
+            activeTheme.toColorScheme(isDark = isDark, isAmoled = isDark && useAmoled)
+        }
     }
 
-    val extendedColors = activeTheme.toExtendedColors(isDark = isDark, isAmoled = isDark && useAmoled)
+    val extendedColors = remember(activeTheme, isDark, useAmoled) {
+        activeTheme.toExtendedColors(isDark = isDark, isAmoled = isDark && useAmoled)
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -353,8 +351,6 @@ fun <T> premiumSpring(): SpringSpec<T> = spring(
     dampingRatio = 0.7f,
     stiffness = 350f,
 )
-
-
 
 fun Modifier.bounceClick(
     enabled: Boolean = true,

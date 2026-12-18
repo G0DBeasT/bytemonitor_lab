@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,12 +22,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,11 +53,12 @@ import com.godbeast.datamonitor.ui.theme.previewSwatches
 @Composable
 fun ThemeModeDialog(
     currentMode: String,
+    currentAppTheme: String = AppTheme.DEFAULT.key,
     onDismiss: () -> Unit,
     onSelectMode: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val themeTransition = LocalThemeTransition.current
+    val activeTheme = remember(currentAppTheme) { AppTheme.fromKey(currentAppTheme) }
     val isDark = LocalIsDarkTheme.current
 
     ModalBottomSheet(
@@ -75,9 +84,7 @@ fun ThemeModeDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(bottom = 20.dp)
         ) {
             Text(
                 text = stringResource(R.string.dialog_select_mode_title),
@@ -87,50 +94,74 @@ fun ThemeModeDialog(
                     letterSpacing = (-0.2).sp
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            ThemeModeRadioRow(
-                title = stringResource(R.string.theme_system),
-                selected = currentMode.equals(ThemeMode.SYSTEM, ignoreCase = true),
+            ThemeModeRow(currentMode, activeTheme, onSelectMode)
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeRow(
+    currentMode: String,
+    theme: AppTheme,
+    onSelectMode: (String) -> Unit,
+) {
+    val themeTransition = LocalThemeTransition.current
+    val light = rememberPreviewSwatches(theme, isDark = false)
+    val dark = rememberPreviewSwatches(theme, isDark = true)
+    val selectedMode = ThemeMode.normalize(currentMode)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        for (mode in remember { ThemeMode.availableModes() }) {
+            val label = when (mode) {
+                ThemeMode.LIGHT -> R.string.theme_light
+                ThemeMode.DARK -> R.string.theme_dark
+                else -> R.string.theme_system
+            }
+            val isSelected = mode == selectedMode
+            PaletteSwatchCard(
+                name = stringResource(label),
+                swatches = if (mode == ThemeMode.DARK) dark else light,
+                darkHalfSwatches = if (mode == ThemeMode.SYSTEM) dark else null,
+                selected = isSelected,
+                modifier = Modifier.weight(1f).semantics {
+                    role = Role.RadioButton
+                    selected = isSelected
+                },
                 onClick = { origin ->
-                    if (!currentMode.equals(ThemeMode.SYSTEM, ignoreCase = true)) {
-                        themeTransition.startTransition(origin = origin) {
-                            onSelectMode(ThemeMode.SYSTEM)
-                        }
+                    if (isSelected) {
+                        onSelectMode(mode)
                     } else {
-                        onSelectMode(ThemeMode.SYSTEM)
+                        themeTransition.startTransition(origin = origin) { onSelectMode(mode) }
                     }
-                }
+                },
             )
-            ThemeModeRadioRow(
-                title = stringResource(R.string.theme_light),
-                selected = currentMode.equals(ThemeMode.LIGHT, ignoreCase = true),
-                onClick = { origin ->
-                    if (!currentMode.equals(ThemeMode.LIGHT, ignoreCase = true)) {
-                        themeTransition.startTransition(origin = origin) {
-                            onSelectMode(ThemeMode.LIGHT)
-                        }
-                    } else {
-                        onSelectMode(ThemeMode.LIGHT)
-                    }
-                }
-            )
-            ThemeModeRadioRow(
-                title = stringResource(R.string.theme_dark),
-                selected = currentMode.equals(ThemeMode.DARK, ignoreCase = true),
-                onClick = { origin ->
-                    if (!currentMode.equals(ThemeMode.DARK, ignoreCase = true)) {
-                        themeTransition.startTransition(origin = origin) {
-                            onSelectMode(ThemeMode.DARK)
-                        }
-                    } else {
-                        onSelectMode(ThemeMode.DARK)
-                    }
-                }
-            )
+        }
+    }
+}
+
+@Composable
+private fun rememberPreviewSwatches(theme: AppTheme, isDark: Boolean): List<Color> {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(theme, isDark, context, configuration) {
+        when {
+            theme != AppTheme.DYNAMIC -> theme.previewSwatches(isDark)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                val scheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                listOf(scheme.background, scheme.surfaceContainer, scheme.primary, scheme.secondary)
+            }
+            else -> AppTheme.DEFAULT.previewSwatches(isDark)
         }
     }
 }
@@ -142,7 +173,6 @@ fun ThemeDialog(
     onDismiss: () -> Unit,
     onSelectAppTheme: (String) -> Unit,
 ) {
-    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeTransition = LocalThemeTransition.current
     val isDark = LocalIsDarkTheme.current
@@ -152,15 +182,6 @@ fun ThemeDialog(
             AppTheme.entries
         } else {
             AppTheme.entries.filterNot { it == AppTheme.DYNAMIC }
-        }
-    }
-
-    val dynamicSwatches = remember(isDark, context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val scheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            listOf(scheme.background, scheme.surfaceContainer, scheme.primary, scheme.secondary)
-        } else {
-            AppTheme.DEFAULT.previewSwatches(isDark = isDark)
         }
     }
 
@@ -218,16 +239,9 @@ fun ThemeDialog(
                     .heightIn(max = 420.dp)
             ) {
                 items(availableThemes, key = { it.key }) { theme ->
-                    val swatches = remember(theme, isDark, dynamicSwatches) {
-                        if (theme == AppTheme.DYNAMIC) {
-                            dynamicSwatches
-                        } else {
-                            theme.previewSwatches(isDark = isDark)
-                        }
-                    }
                     PaletteSwatchCard(
                         name = theme.displayName,
-                        swatches = swatches,
+                        swatches = rememberPreviewSwatches(theme, isDark),
                         selected = currentAppTheme.equals(theme.key, ignoreCase = true),
                         onClick = { origin ->
                             if (!currentAppTheme.equals(theme.key, ignoreCase = true)) {
@@ -246,79 +260,23 @@ fun ThemeDialog(
 }
 
 @Composable
-private fun ThemeModeRadioRow(
-    title: String,
-    selected: Boolean,
-    onClick: (Offset) -> Unit,
-) {
-    var itemCenter by remember { mutableStateOf(Offset.Zero) }
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { coordinates ->
-                itemCenter = coordinates.boundsInRoot().center
-            }
-            .bounceClick { onClick(itemCenter) },
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        },
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier.weight(1f)
-            )
-
-            RadioButton(
-                selected = selected,
-                onClick = null,
-                colors = RadioButtonDefaults.colors(
-                    selectedColor = MaterialTheme.colorScheme.primary
-                )
-            )
-        }
-    }
-}
-
-@Composable
 private fun PaletteSwatchCard(
     name: String,
     swatches: List<Color>,
     selected: Boolean,
     onClick: (Offset) -> Unit,
+    modifier: Modifier = Modifier,
+    darkHalfSwatches: List<Color>? = null,
 ) {
     var cardCenter by remember { mutableStateOf(Offset.Zero) }
-    val bgSwatch = swatches.getOrElse(0) { MaterialTheme.colorScheme.background }
-    val surfaceSwatch = swatches.getOrElse(1) { MaterialTheme.colorScheme.surfaceContainer }
-    val accent1 = swatches.getOrElse(2) { MaterialTheme.colorScheme.primary }
-    val accent2 = swatches.getOrElse(3) { MaterialTheme.colorScheme.secondary }
+    val borderAccent = if (darkHalfSwatches == null) {
+        swatches.getOrElse(2) { MaterialTheme.colorScheme.primary }
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { cardCenter = it.boundsInRoot().center }
             .bounceClick { onClick(cardCenter) },
@@ -346,51 +304,28 @@ private fun PaletteSwatchCard(
                     .fillMaxWidth()
                     .height(54.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(bgSwatch)
                     .border(
                         width = 1.dp,
-                        color = accent1.copy(alpha = 0.25f),
+                        color = borderAccent.copy(alpha = 0.25f),
                         shape = RoundedCornerShape(12.dp)
                     )
-                    .padding(6.dp)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(18.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(accent1)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(12.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(accent2)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(accent1.copy(alpha = 0.75f))
-                        )
-                    }
+                MiniPalettePreview(swatches)
+                if (darkHalfSwatches != null) {
+                    // Clip a full-size preview so the bars line up across the System split.
+                    MiniPalettePreview(
+                        swatches = darkHalfSwatches,
+                        modifier = Modifier.drawWithContent {
+                            clipRect(left = size.width / 2f) {
+                                this@drawWithContent.drawContent()
+                            }
+                        },
+                    )
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(surfaceSwatch)
+                        Modifier.align(Alignment.Center)
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                     )
                 }
 
@@ -398,6 +333,7 @@ private fun PaletteSwatchCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
+                            .padding(6.dp)
                             .size(18.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary),
@@ -431,29 +367,58 @@ private fun PaletteSwatchCard(
     }
 }
 
+@Composable
+private fun MiniPalettePreview(swatches: List<Color>, modifier: Modifier = Modifier) {
+    val bgSwatch = swatches.getOrElse(0) { MaterialTheme.colorScheme.background }
+    val surfaceSwatch = swatches.getOrElse(1) { MaterialTheme.colorScheme.surfaceContainer }
+    val accent1 = swatches.getOrElse(2) { MaterialTheme.colorScheme.primary }
+    val accent2 = swatches.getOrElse(3) { MaterialTheme.colorScheme.secondary }
+
+    Column(
+        modifier = modifier.fillMaxSize().background(bgSwatch).padding(6.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(accent1)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(accent2)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(accent1.copy(alpha = 0.75f))
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(12.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(surfaceSwatch)
+        )
+    }
+}
+
 @ThemePreviews
 @Composable
 private fun ThemeSelectorRowPreview() {
     ByteMonitorTheme(themeMode = ThemeMode.SYSTEM) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemeModeRadioRow(
-                title = "System",
-                selected = true,
-                onClick = {},
-            )
-            ThemeModeRadioRow(
-                title = "Light",
-                selected = false,
-                onClick = {},
-            )
-            ThemeModeRadioRow(
-                title = "Dark",
-                selected = false,
-                onClick = {},
-            )
-        }
+        ThemeModeRow(currentMode = ThemeMode.SYSTEM, theme = AppTheme.CRIMSON, onSelectMode = {})
     }
 }

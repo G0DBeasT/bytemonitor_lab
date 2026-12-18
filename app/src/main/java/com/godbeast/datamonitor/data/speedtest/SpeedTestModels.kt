@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.data.speedtest
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 enum class SpeedTestPhase {
@@ -17,12 +18,14 @@ enum class SpeedTestChartTab {
     UPLOAD,
 }
 
+@Immutable
 data class SpeedSample(
     val fraction: Float, // 0f..1f elapsed fraction across the phase
     val mbPerSec: Float,
 )
 
 @Serializable
+@Immutable
 data class SpeedTestRun(
     val timestampMillis: Long,
     val networkKey: String,
@@ -35,6 +38,7 @@ data class SpeedTestRun(
 )
 
 @Serializable
+@Immutable
 data class NetworkBestMetrics(
     val networkKey: String,
     val bestDownloadMBps: Double,

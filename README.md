@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Privacy-first mobile and Wi-Fi data usage analytics for Android.</b><br>
-  Track network consumption, inspect per-app history, and keep home screen widgets updated without ongoing notifications.
+  Track network consumption, inspect per-app history, run speed tests, and keep home screen widgets updated without ongoing tracking notifications.
 </p>
 
 <p align="center">
@@ -27,17 +27,22 @@
   </a>
 </p>
 
+- **GitHub Releases:** Download the signed universal APK directly from [Releases](https://github.com/G0DBeasT/bytemonitor_lab/releases/latest).
+- **In-App Updates:** ByteMonitor checks GitHub Releases for new versions, displays an optional update notification and top home-screen banner, and lets you download and install updates via Android's standard system package installer.
+- **Obtainium:** Add `https://github.com/G0DBeasT/bytemonitor_lab` in [Obtainium](https://github.com/ImranR98/Obtainium) for automatic release tracking.
+
 ---
 
 ## Key Features
 
-- **Notification-Free Tracking:** Uses battery-friendly `WorkManager` jobs (`UsageHistoryWorker` and `WidgetUpdateWorker`) with no permanent/ongoing notification or foreground service.
+- **Notification-Free Tracking:** Uses battery-friendly `WorkManager` jobs (`UsageHistoryWorker` and `WidgetUpdateWorker`) with no permanent/ongoing foreground-service notification.
 - **Interactive Activity Charts:** Inspect **Today, Week, Month, Year, or Custom** periods with automatic bucketing (hourly, daily, weekly, monthly), sideways period swiping, and a single-row summary (**Download · Upload · Semi Gauge · Mobile · Wi-Fi**).
 - **Per-App Breakdown:** Tap any bar on the chart to scope the app list to that exact hour, day, week, or month, and tap an app to view its individual timeline.
+- **Network, Cellular & Speed Test Tools:** Inspect active Wi-Fi/network details, nearby cellular tower info, and run multi-stream internet speed tests (powered by Cloudflare's `speed.cloudflare.com` edge).
 - **Multi-Tier Local History & Backups:** Stores packed per-app hourly usage in local SQLite for 5 years and long-term totals indefinitely, with manual `.bmarchive` export/import and automatic local backups.
-- **Home Screen Widgets:** Pin theme-aware **Daily Usage** (hourly bar chart) and **Monthly Usage** (calendar heatmap) widgets from **Settings → Home Widget**.
+- **Home Screen Widgets:** Pin theme-aware **Daily Usage**, **Monthly Usage**, and **Usage Ring** widgets from **Settings → Home Widget**.
 - **Material 3 Expressive UI:** Curated Light & Dark color palettes with optional **AMOLED** pitch-black dark mode.
-- **Privacy First:** No telemetry, no analytics, and no tracking. All usage data stays strictly on your device (network access is used solely for optional GitHub Releases update checks).
+- **Privacy First:** No telemetry, no ads, and no analytics. Usage history stays strictly on your device; network requests are only made when checking GitHub Releases for app updates or when you run a Speed Test.
 
 ---
 
@@ -45,7 +50,7 @@
 
 - **Network Sampling:** Queries `NetworkStatsManager` in single-pass windows via `NetworkStatsDataSource`.
 - **Storage:** Local SQLite (`UsageHistoryDb`) for multi-tier traffic history and Jetpack DataStore (`UserPreferencesRepository`) for preferences.
-- **Architecture:** Single `:app` module using Jetpack Compose, MVVM, Kotlin Coroutines/Flow, and a lightweight `AppContainer` (`ARCHITECTURE.md`).
+- **Architecture:** Single `:app` module using Jetpack Compose, MVVM, Kotlin Coroutines/Flow, and a lightweight `AppContainer` ([ARCHITECTURE.md](ARCHITECTURE.md)).
 - **UI Language:** English-only (`values/strings.xml`).
 
 ---
@@ -55,12 +60,15 @@
 - **OS:** Android 10 (API level 29) or higher.
 - **Permissions:**
   - `PACKAGE_USAGE_STATS` (*Usage Access*): Required to read per-app mobile and Wi-Fi statistics.
+  - `QUERY_ALL_PACKAGES`: Used to resolve installed app names and icons in the per-app usage breakdown.
   - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (*Recommended*): Helps background `WorkManager` history and widget updates run reliably.
-  - `INTERNET` / `ACCESS_NETWORK_STATE`: Used only to check GitHub Releases for app updates (can be disabled in Settings).
+  - `INTERNET` / `ACCESS_NETWORK_STATE`: Used for GitHub Releases update checks/downloads and on-demand Speed Tests (`speed.cloudflare.com`).
+  - `ACCESS_WIFI_STATE`, `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`, `READ_PHONE_STATE` (*Optional, requested on demand*): Used only on the Network Info and Cell Info screens to display Wi-Fi SSID and cellular signal/tower details.
+  - `POST_NOTIFICATIONS` / `REQUEST_INSTALL_PACKAGES` (*Optional*): Used for optional new-release notifications and launching Android's package installer when you choose to install an in-app update.
 
 ---
 
-## Building from Source & Forking
+## Building from Source
 
 ### Prerequisites
 - **JDK 21** (configured via Gradle toolchain)
@@ -77,8 +85,8 @@ To build a release APK locally:
 ```bash
 ./gradlew assembleRelease
 ```
-- If `local.properties` or `RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` environment variables are not set, Gradle produces an **unsigned** release APK.
-- If you fork ByteMonitor and publish your own builds, update `applicationId` in `app/build.gradle.kts` and the repository URL in `ReleaseChangelogParser.kt` and `SettingsScreen.kt`.
+- If `local.properties` or `RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` environment variables are not set, Gradle produces an **unsigned** release APK (never falling back to the debug key).
+- If you fork ByteMonitor and publish your own builds, update `applicationId` in `app/build.gradle.kts` and the repository URL in `ReleaseChangelogParser.kt`, `UpdateScreen.kt`, and `SettingsScreen.kt`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request checklist and [ARCHITECTURE.md](ARCHITECTURE.md) for module details.
 
@@ -86,7 +94,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request checklist and [ARCHI
 
 ## License
 
-This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) for details.
-
-### Notice & Attribution
-ByteMonitor is free and open-source software licensed under GPLv3. It is derived from [ByteMonitor](https://github.com/G0DBeasT/bytemonitor_lab) by G0DBeasT and [FlowMeter](https://github.com/TheGodbeast9999/FlowMeter) by TheGodbeast9999, both licensed under the GNU General Public License v3.0. In accordance with Section 5 of the GNU General Public License v3.0, prominent notices are carried stating that this work contains modifications and respects all upstream licenses.
+This project is licensed under the **GNU General Public License v3.0 (GPLv3)** by [G0DBeasT](https://github.com/G0DBeasT). See [LICENSE](LICENSE) for details.

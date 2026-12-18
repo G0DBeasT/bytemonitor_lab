@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import androidx.core.os.BundleCompat
-import com.godbeast.datamonitor.data.history.HourBlob
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import java.time.LocalDate
@@ -87,102 +86,17 @@ object WidgetUsageQuerier {
     }
 }
 
-/**
- * Combined Wi-Fi + mobile totals split into 24 hourly buckets for today.
- * Reads archived hour blobs from UsageHistoryDb and pro-rates live/uncaptured hours
- * from NetworkStatsManager without double-counting multi-hour OS buckets.
- */
-internal fun todayHourlyTotals(context: Context): LongArray {
-    val values = LongArray(24)
-    val nowMs = System.currentTimeMillis()
-    val today = LocalDate.now()
-    val hourStarts = LongArray(25) { h -> UsageArchive.hourStart(today, h, 0, 0) }
-    val currentHour = UsageArchive.hourIndexOf(nowMs, today, 0, 0)
-    var coveredMask = 0L
+internal fun todayHourlyTotals(context: Context): LongArray = readTodayUsage(context).hourly
 
-    runCatching {
-        val epochDay = today.toEpochDay()
-        val db = UsageHistoryDb.get(context)
-        coveredMask = db.hourMask(epochDay)
-        for (row in db.readAppHours(epochDay)) {
-            for ((hour, bytes) in HourBlob.decode(row.hours)) {
-                if (hour in 0..23) {
-                    values[hour] += bytes[0] + bytes[1] + bytes[2] + bytes[3]
-                }
-            }
-        }
-    }
-
-    var firstUnarchivedHour = currentHour
-    for (h in 0 until currentHour) {
-        if ((coveredMask and (1L shl h)) == 0L) {
-            firstUnarchivedHour = h
-            break
-        }
-    }
-    val queryStart = hourStarts[firstUnarchivedHour]
-
-    val manager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager ?: return values
-    val liveHours = LongArray(24)
-
-    for (transport in intArrayOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR)) {
-        val uidAllHours = LongArray(24)
-        val perUidHours = LongArray(24)
-        var hasUidAll = false
-        runCatching {
-            manager.querySummary(transport, null, queryStart, nowMs).use { stats ->
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    val bStart = bucket.startTimeStamp
-                    val bEnd = bucket.endTimeStamp
-                    val span = bEnd - bStart
-                    if (span <= 0L || span > UsageArchive.MAX_BUCKET_SPAN_MS) continue
-                    val totalBytes = bucket.rxBytes + bucket.txBytes
-                    if (totalBytes <= 0L) continue
-
-                    val target = if (bucket.uid == UsageArchive.UID_ALL_TOTALS) {
-                        hasUidAll = true
-                        uidAllHours
-                    } else {
-                        perUidHours
-                    }
-
-                    for (hour in firstUnarchivedHour..currentHour) {
-                        val hStart = hourStarts[hour]
-                        val hEnd = minOf(hourStarts[hour + 1], nowMs)
-                        val overlap = minOf(bEnd, hEnd) - maxOf(bStart, hStart)
-                        if (overlap > 0L) {
-                            target[hour] += (totalBytes.toDouble() * (overlap.toDouble() / span.toDouble())).toLong()
-                        }
-                    }
-                }
-            }
-        }
-
-        val chosen = if (hasUidAll && uidAllHours.sum() > 0L) uidAllHours else perUidHours
-        for (hour in firstUnarchivedHour..currentHour) {
-            liveHours[hour] += chosen[hour]
-        }
-    }
-
-    for (hour in 0..currentHour) {
-        val isArchived = (coveredMask and (1L shl hour)) != 0L
-        if (hour == currentHour || !isArchived) {
-            values[hour] = maxOf(values[hour], liveHours[hour])
-        }
-    }
-
-    return values
-}
+internal fun todayDownloadUploadTotals(context: Context): UsageSplit = readTodayUsage(context).split
 
 /**
  * Per-day combined totals for the current calendar month, plus elapsed day count.
  * Reads archived days from UsageHistoryDb and falls back to overlap-pro-rated NetworkStatsManager
  * buckets for any missing day in the month.
  */
-internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
-    val now = Calendar.getInstance()
+internal fun currentMonthDailyTotals(context: Context, today: TodayUsage? = null): Pair<LongArray, Int> {
+    val now = Calendar.getInstance().apply { if (today != null) timeInMillis = today.nowMs }
     val daysInMonth = now.getActualMaximum(Calendar.DAY_OF_MONTH)
     val elapsedDay = now.get(Calendar.DAY_OF_MONTH)
     val year = now.get(Calendar.YEAR)
@@ -213,7 +127,7 @@ internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
         }
     }
 
-    val nowMs = System.currentTimeMillis()
+    val nowMs = today?.nowMs ?: System.currentTimeMillis()
     for (dayIndex in 0 until elapsedDay) {
         if (dayIndex == elapsedDay - 1 || !archivedDays[dayIndex]) {
             val dayCal = Calendar.getInstance().apply {
@@ -229,7 +143,9 @@ internal fun currentMonthDailyTotals(context: Context): Pair<LongArray, Int> {
             dayCal.add(Calendar.DAY_OF_MONTH, 1)
             val dEnd = minOf(dayCal.timeInMillis, nowMs)
             if (dEnd > dStart) {
-                val live = WidgetUsageQuerier.combinedUsageBetween(context, dStart, dEnd)
+                // Only share an identical query. A partial hourly tail cannot stand in for a whole day.
+                val shared = today?.takeIf { it.queryStart == dStart && it.nowMs == dEnd }
+                val live = shared?.liveTotal ?: WidgetUsageQuerier.combinedUsageBetween(context, dStart, dEnd)
                 if (live > values[dayIndex]) values[dayIndex] = live
             }
         }
@@ -415,117 +331,4 @@ data class UsageSplit(
     val uploadBytes: Long,
 ) {
     val totalBytes: Long get() = downloadBytes + uploadBytes
-}
-
-/**
- * Today's combined Wi-Fi + Cellular Download (rx) and Upload (tx) byte totals.
- * Reuses archived hourly blobs from UsageHistoryDb and queries NetworkStatsManager
- * only for unarchived hours plus the current live hour to minimize binder/CPU overhead.
- */
-internal fun todayDownloadUploadTotals(context: Context): UsageSplit {
-    val rxHours = LongArray(24)
-    val txHours = LongArray(24)
-    val nowMs = System.currentTimeMillis()
-    val today = LocalDate.now()
-    val hourStarts = LongArray(25) { h -> UsageArchive.hourStart(today, h, 0, 0) }
-    val currentHour = UsageArchive.hourIndexOf(nowMs, today, 0, 0)
-    var coveredMask = 0L
-
-    runCatching {
-        val epochDay = today.toEpochDay()
-        val db = UsageHistoryDb.get(context)
-        coveredMask = db.hourMask(epochDay)
-        for (row in db.readAppHours(epochDay)) {
-            for ((hour, bytes) in HourBlob.decode(row.hours)) {
-                if (hour in 0..23) {
-                    // HourBlob layout: [cellularRx, cellularTx, wifiRx, wifiTx]
-                    rxHours[hour] += bytes[0] + bytes[2]
-                    txHours[hour] += bytes[1] + bytes[3]
-                }
-            }
-        }
-    }
-
-    var firstUnarchivedHour = currentHour
-    for (h in 0 until currentHour) {
-        if ((coveredMask and (1L shl h)) == 0L) {
-            firstUnarchivedHour = h
-            break
-        }
-    }
-    val queryStart = hourStarts[firstUnarchivedHour]
-
-    val manager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
-    if (manager != null) {
-        val liveRx = LongArray(24)
-        val liveTx = LongArray(24)
-
-        for (transport in intArrayOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR)) {
-            val uidAllRx = LongArray(24)
-            val uidAllTx = LongArray(24)
-            val perUidRx = LongArray(24)
-            val perUidTx = LongArray(24)
-            var hasUidAll = false
-
-            runCatching {
-                manager.querySummary(transport, null, queryStart, nowMs).use { stats ->
-                    val bucket = NetworkStats.Bucket()
-                    while (stats.hasNextBucket()) {
-                        stats.getNextBucket(bucket)
-                        val bStart = bucket.startTimeStamp
-                        val bEnd = bucket.endTimeStamp
-                        val span = bEnd - bStart
-                        if (span <= 0L || span > UsageArchive.MAX_BUCKET_SPAN_MS) continue
-                        if (bucket.rxBytes <= 0L && bucket.txBytes <= 0L) continue
-
-                        val targetRx: LongArray
-                        val targetTx: LongArray
-                        if (bucket.uid == UsageArchive.UID_ALL_TOTALS) {
-                            hasUidAll = true
-                            targetRx = uidAllRx
-                            targetTx = uidAllTx
-                        } else {
-                            targetRx = perUidRx
-                            targetTx = perUidTx
-                        }
-
-                        for (hour in firstUnarchivedHour..currentHour) {
-                            val hStart = hourStarts[hour]
-                            val hEnd = minOf(hourStarts[hour + 1], nowMs)
-                            val overlap = minOf(bEnd, hEnd) - maxOf(bStart, hStart)
-                            if (overlap > 0L) {
-                                val fraction = overlap.toDouble() / span.toDouble()
-                                targetRx[hour] += (bucket.rxBytes.toDouble() * fraction).toLong()
-                                targetTx[hour] += (bucket.txBytes.toDouble() * fraction).toLong()
-                            }
-                        }
-                    }
-                }
-            }
-
-            val useUidAll = hasUidAll && (uidAllRx.sum() + uidAllTx.sum() > 0L)
-            val chosenRx = if (useUidAll) uidAllRx else perUidRx
-            val chosenTx = if (useUidAll) uidAllTx else perUidTx
-            for (hour in firstUnarchivedHour..currentHour) {
-                liveRx[hour] += chosenRx[hour]
-                liveTx[hour] += chosenTx[hour]
-            }
-        }
-
-        for (hour in 0..currentHour) {
-            val isArchived = (coveredMask and (1L shl hour)) != 0L
-            if (hour == currentHour || !isArchived) {
-                rxHours[hour] = maxOf(rxHours[hour], liveRx[hour])
-                txHours[hour] = maxOf(txHours[hour], liveTx[hour])
-            }
-        }
-    }
-
-    var totalDownload = 0L
-    var totalUpload = 0L
-    for (hour in 0..currentHour) {
-        totalDownload += rxHours[hour]
-        totalUpload += txHours[hour]
-    }
-    return UsageSplit(downloadBytes = totalDownload, uploadBytes = totalUpload)
 }

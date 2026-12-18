@@ -27,22 +27,27 @@ sealed interface DownloadEvent {
 
 object ApkDownloader {
 
+    fun clearCache(context: Context) {
+        File(context.cacheDir, "updates").deleteRecursively()
+    }
+
     fun download(
         context: Context,
         downloadUrl: String,
         fileName: String,
         expectedSizeBytes: Long,
     ): Flow<DownloadEvent> = flow {
+        clearCache(context)
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // Clean stale APKs before downloading a new one
-        updatesDir.listFiles()?.forEach { it.delete() }
 
         val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val partFile = File(updatesDir, "$safeName.part")
         val finalFile = File(updatesDir, safeName)
 
         val conn = openFollowingRedirects(downloadUrl)
+        var pending: File? = null
         try {
+            val partFile = File.createTempFile("apk-", ".part", updatesDir)
+            pending = partFile
             val code = conn.responseCode
             if (code !in 200..299) {
                 throw IOException("Download failed with HTTP $code")
@@ -74,13 +79,18 @@ object ApkDownloader {
                 }
             }
 
-            if (finalFile.exists()) finalFile.delete()
+            currentCoroutineContext().ensureActive()
+            val size = partFile.length()
+            if (size <= 0L) throw IOException("Downloaded APK is empty")
+            if ((totalBytes > 0L && size != totalBytes) || (expectedSizeBytes > 0L && size != expectedSizeBytes)) {
+                throw IOException("Downloaded APK size does not match the release")
+            }
             if (!partFile.renameTo(finalFile)) {
                 throw IOException("Failed to finalize downloaded APK")
             }
             emit(DownloadEvent.Completed(finalFile))
         } catch (t: Throwable) {
-            partFile.delete()
+            pending?.delete()
             throw t
         } finally {
             conn.disconnect()
@@ -97,15 +107,18 @@ object ApkDownloader {
                 connectTimeout = 15_000
                 readTimeout = 30_000
             }
-            val code = conn.responseCode
-            if (code in listOf(301, 302, 303, 307, 308)) {
-                val location = conn.getHeaderField("Location")
+            val location = try {
+                when (conn.responseCode) {
+                    301, 302, 303, 307, 308 -> conn.getHeaderField("Location")
+                    else -> return conn
+                }
+            } catch (failure: Throwable) {
                 conn.disconnect()
-                if (location.isNullOrBlank()) throw IOException("Redirect without Location header")
-                currentUrl = URL(URL(currentUrl), location).toString()
-            } else {
-                return conn
+                throw failure
             }
+            conn.disconnect()
+            if (location.isNullOrBlank()) throw IOException("Redirect without Location header")
+            currentUrl = URL(URL(currentUrl), location).toString()
         }
         throw IOException("Too many redirects while downloading APK")
     }

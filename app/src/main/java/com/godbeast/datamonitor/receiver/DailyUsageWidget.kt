@@ -21,6 +21,7 @@ class DailyUsageWidget : BaseUsageWidgetProvider<LongArray>() {
     override val contentInsetDp: Float = 8f
 
     override suspend fun loadData(context: Context): LongArray = todayHourlyTotals(context)
+    internal override suspend fun loadBatchData(batch: WidgetBatch) = batch.today.hourly
 
     override fun renderBitmap(
         data: LongArray,

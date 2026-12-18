@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.domain.chart
 
+import androidx.compose.runtime.Immutable
 import com.godbeast.datamonitor.data.network.UsageSplit
 import com.godbeast.datamonitor.ui.components.charts.UsageBarBucket
 import com.godbeast.datamonitor.utils.DateFormats
@@ -29,7 +30,17 @@ enum class BucketUnit {
     MONTHLY,
 }
 
+internal fun Calendar.advanceBucket(unit: BucketUnit) {
+    when (unit) {
+        BucketUnit.HOURLY -> add(Calendar.HOUR_OF_DAY, 1)
+        BucketUnit.DAILY -> add(Calendar.DAY_OF_YEAR, 1)
+        BucketUnit.WEEKLY -> add(Calendar.DAY_OF_YEAR, 7)
+        BucketUnit.MONTHLY -> add(Calendar.MONTH, 1)
+    }
+}
+
 /** Aggregated traffic totals for a period or a single selected bar. */
+@Immutable
 data class ChartTotals(
     val down: Long = 0L,
     val up: Long = 0L,
@@ -46,6 +57,7 @@ data class ChartTotals(
  * detail (e.g. "29 " before "October", or "14:00–15:00" after "Today" with
  * [separator] = " · ") so the header stays on one stable line without layout shifts.
  */
+@Immutable
 data class ChartHeaderTitle(
     val primary: String,
     val accentPrefix: String = "",
@@ -174,12 +186,7 @@ data class ChartSeriesData(
         val start = bucketStart(index)
         val next = starts.getOrNull(index + 1) ?: Calendar.getInstance().apply {
             timeInMillis = start
-            when (unit) {
-                BucketUnit.HOURLY -> add(Calendar.HOUR_OF_DAY, 1)
-                BucketUnit.DAILY -> add(Calendar.DAY_OF_YEAR, 1)
-                BucketUnit.WEEKLY -> add(Calendar.DAY_OF_YEAR, 7)
-                BucketUnit.MONTHLY -> add(Calendar.MONTH, 1)
-            }
+            advanceBucket(unit)
         }.timeInMillis
         return (next - 1L).coerceAtMost(now)
     }
@@ -281,7 +288,7 @@ data class ChartSeriesData(
 
     /** Maps raw series arrays to dual-segment stacked UI buckets for InteractiveScrubBarChart. */
     fun toUiBuckets(metric: ChartType): List<UsageBarBucket> =
-        starts.indices.map { i ->
+        List(starts.size) { i ->
             val down: Long
             val up: Long
             if (hasExactTransportSplit) {

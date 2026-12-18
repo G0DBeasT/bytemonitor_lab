@@ -73,6 +73,7 @@ object UsageArchive {
 
     // Closed archive windows are immutable. A tiny FIFO cache keeps a live
     // month/year refresh from decoding the same historical BLOBs every few seconds.
+    private var cacheGeneration = 0L
     private val closedSliceCache = LinkedHashMap<String, List<AppUsageSlice>>()
 
     private fun closedAppSlices(
@@ -83,14 +84,16 @@ object UsageArchive {
         resetMinute: Int
     ): List<AppUsageSlice>? {
         val key = "$startMillis:$endMillis:$resetHour:$resetMinute"
-        synchronized(closedSliceCache) {
+        val generation = synchronized(closedSliceCache) {
             closedSliceCache[key]?.let { return it }
+            cacheGeneration
         }
         val slices = AppUsageArchive.appsForWindow(
             context, startMillis, endMillis, resetHour, resetMinute, Int.MAX_VALUE
         )
         if (slices != null) {
             synchronized(closedSliceCache) {
+                if (generation != cacheGeneration) return slices
                 closedSliceCache[key] = slices
                 while (closedSliceCache.size > CLOSED_WINDOW_CACHE_SIZE) {
                     val oldest = closedSliceCache.keys.firstOrNull() ?: break
@@ -103,7 +106,10 @@ object UsageArchive {
 
     /** Called after a forced boot correction / retention rollup. */
     fun invalidateClosedWindows() {
-        synchronized(closedSliceCache) { closedSliceCache.clear() }
+        synchronized(closedSliceCache) {
+            cacheGeneration++
+            closedSliceCache.clear()
+        }
     }
 
     /** Epoch millis of a usage day's start in the device's current zone. */
@@ -175,19 +181,7 @@ object UsageArchive {
         if (Math.abs(startMillis - expectedStart) > 1000L) return null
         if (endMillis < expectedEnd - 1000L) return null
 
-        val rows = UsageHistoryDb.get(context).read(first.toEpochDay(), last.toEpochDay())
-        if (rows.isEmpty()) return null
-        var cellRx = 0L
-        var cellTx = 0L
-        var wifiRx = 0L
-        var wifiTx = 0L
-        rows.forEach { row ->
-            cellRx += row.cellularRx
-            cellTx += row.cellularTx
-            wifiRx += row.wifiRx
-            wifiTx += row.wifiTx
-        }
-        return DayUsage(first.toEpochDay(), cellRx, cellTx, wifiRx, wifiTx)
+        return UsageHistoryDb.get(context).totals(first.toEpochDay(), last.toEpochDay())
     }
 
     /**

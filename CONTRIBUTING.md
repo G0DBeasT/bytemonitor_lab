@@ -1,6 +1,6 @@
 # Contributing to ByteMonitor
 
-Thank you for your interest in contributing to **ByteMonitor**! ByteMonitor is a 100% offline, privacy-first Android data-usage monitor licensed under GPLv3.
+Thank you for your interest in contributing to **ByteMonitor**! ByteMonitor is a privacy-first Android data-usage monitor licensed under GPLv3.
 
 ## Code of Conduct
 
@@ -24,7 +24,7 @@ This project is governed by the [Contributor Covenant Code of Conduct](CODE_OF_C
 
 ## Architecture & Coding Guidelines
 - **Layered Structure:** Keep `NetworkStatsManager` queries in `data/network/`, calendar/bucket math in `domain/chart/`, SQLite persistence in `data/history/`, and Compose UI rendering in `ui/`. See [ARCHITECTURE.md](ARCHITECTURE.md).
-- **Offline & FOSS First:** Never add analytics, crash telemetry, or proprietary Play Services SDKs.
+- **FOSS & Privacy First:** Never add analytics, crash telemetry, or proprietary Play Services SDKs.
 - **UI Invariants:** Graphs use clean stacked pill bars with zero dotted baselines or zero-usage dots, and continuous 1:1 horizontal panning.
 - **File Size Discipline:** Keep files focused (ideally under ~350–400 lines) and extract shared helpers instead of copy-pasting across screens or ViewModels.
 

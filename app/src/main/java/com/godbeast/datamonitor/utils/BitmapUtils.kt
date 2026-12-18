@@ -137,14 +137,18 @@ fun Drawable.toSquareAppIconBitmap(size: Int = 96): Bitmap {
         val canvas = Canvas(bitmap)
         // Adaptive icons have a 108dp canvas with a 72dp visible viewport (18dp inset per side = 25% of visible size).
         val inset = (size * 0.25f).toInt()
-        background?.let { bg ->
-            bg.setBounds(-inset, -inset, size + inset, size + inset)
-            bg.draw(canvas)
+        fun drawLayer(layer: Drawable?) {
+            if (layer == null) return
+            val previous = layer.copyBounds()
+            try {
+                layer.setBounds(-inset, -inset, size + inset, size + inset)
+                layer.draw(canvas)
+            } finally {
+                layer.bounds = previous
+            }
         }
-        foreground?.let { fg ->
-            fg.setBounds(-inset, -inset, size + inset, size + inset)
-            fg.draw(canvas)
-        }
+        drawLayer(background)
+        drawLayer(foreground)
         return bitmap
     }
     return toBitmap(width = size, height = size)

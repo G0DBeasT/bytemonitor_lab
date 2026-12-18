@@ -1,7 +1,6 @@
 package com.godbeast.datamonitor.data.update
 
 import android.content.Context
-import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -14,8 +13,12 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import kotlinx.serialization.json.Json
 
 enum class ChangelogCategory(val displayTitle: String) {
     NEW("New"),
@@ -24,31 +27,54 @@ enum class ChangelogCategory(val displayTitle: String) {
     OTHER("Changes"),
 }
 
+@Serializable
 data class ChangelogSection(
     val title: String,
     val category: ChangelogCategory,
     val items: List<String>,
 )
 
+@Serializable
 data class AppReleaseInfo(
     val tagName: String,
-    val versionClean: String,
-    val publishedDate: String,
-    val relativeDate: String,
     val publishedEpochMillis: Long,
-    val isPreRelease: Boolean,
-    val htmlUrl: String,
     val apkDownloadUrl: String?,
     val apkFileName: String?,
     val apkSizeBytes: Long,
     val sections: List<ChangelogSection>,
-    val featureCount: Int,
-    val fixCount: Int,
-    val optimizationCount: Int,
-    val rawBody: String = "",
+) {
+    val versionClean: String get() = tagName.removePrefix("v").removePrefix("V")
+
+    // Compute this on every cache load so yesterday's "Today" never persists.
+    @Transient
+    val relativeDate = if (publishedEpochMillis > 0L) {
+        ReleaseChangelogParser.formatRelativeDate(Instant.ofEpochMilli(publishedEpochMillis))
+    } else ""
+}
+
+@Serializable
+private data class GitHubRelease(
+    @SerialName("tag_name") val tag: String,
+    @SerialName("published_at") val publishedAt: String? = null,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
+    val body: String? = null,
+    val assets: List<Asset> = emptyList(),
+)
+
+@Serializable
+private data class Asset(
+    val name: String,
+    @SerialName("browser_download_url") val url: String = "",
+    val size: Long = 0,
 )
 
 object ReleaseChangelogParser {
+    private const val CACHE_FILE = "latest_release_cache.json"
+    private const val ETAG_FILE = "latest_release_etag.txt"
+    private val cacheTtlMillis = TimeUnit.HOURS.toMillis(3)
+    private val json = Json { ignoreUnknownKeys = true }
+    private val stableTag = Regex("""[vV]?\d+(\.\d+){0,2}(\+[0-9A-Za-z.-]+)?""")
 
     fun classifyCategory(rawTitle: String): ChangelogCategory {
         val lower = rawTitle.lowercase(Locale.ROOT)
@@ -69,7 +95,7 @@ object ReleaseChangelogParser {
     )
 
     private val fullChangelogLineRegex = Regex(
-        pattern = "^\\*{0,2}full\\s+changelog\\*{0,2}:?\\s*https?://\\S+$",
+        pattern = "^\\*{0,2}full\\s+changelog\\*{0,2}:?(?:\\s*https?://\\S+)?$",
         option = RegexOption.IGNORE_CASE,
     )
 
@@ -146,67 +172,88 @@ object ReleaseChangelogParser {
             }
     }
 
-    suspend fun fetchAllReleases(
+    fun clearCache(context: Context) {
+        for (name in listOf(CACHE_FILE, ETAG_FILE, "releases_cache.json", "releases_etag.txt")) {
+            File(context.filesDir, name).delete()
+        }
+    }
+
+    suspend fun fetchLatestRelease(
         context: Context,
         repoOwner: String = "G0DBeasT",
         repoName: String = "bytemonitor_lab",
         forceRefresh: Boolean = false,
-    ): List<AppReleaseInfo> = withContext(Dispatchers.IO) {
-        val cacheFile = File(context.filesDir, "releases_cache.json")
-        val etagFile = File(context.filesDir, "releases_etag.txt")
-        val cacheTtlMillis = TimeUnit.HOURS.toMillis(6)
-        val now = System.currentTimeMillis()
-
-        if (!forceRefresh && cacheFile.exists() && (now - cacheFile.lastModified() < cacheTtlMillis)) {
-            runCatching { parseReleasesJson(cacheFile.readText()) }
-                .getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { return@withContext it }
+    ): AppReleaseInfo? = withContext(Dispatchers.IO) {
+        val cacheFile = File(context.filesDir, CACHE_FILE)
+        val etagFile = File(context.filesDir, ETAG_FILE)
+        val cached = if (!forceRefresh && cacheFile.isFile) {
+            runCatching { json.decodeFromString<AppReleaseInfo>(cacheFile.readText()) }.getOrNull()
+        } else null
+        if (cached != null && System.currentTimeMillis() - cacheFile.lastModified() in 0 until cacheTtlMillis) {
+            return@withContext cached
         }
 
-        val jsonContent: String = try {
-            val url = URL("https://api.github.com/repos/$repoOwner/$repoName/releases?per_page=50")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "ByteMonitor-Android-App")
-                if (!forceRefresh && etagFile.exists() && cacheFile.exists()) {
-                    val etag = etagFile.readText().trim()
-                    if (etag.isNotEmpty()) setRequestProperty("If-None-Match", etag)
-                }
-                connectTimeout = 12_000
-                readTimeout = 12_000
+        val url = URL("https://api.github.com/repos/$repoOwner/$repoName/releases?per_page=10")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            useCaches = false
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "ByteMonitor-Android-App")
+            if (cached != null && etagFile.isFile) {
+                setRequestProperty("If-None-Match", etagFile.readText().trim())
             }
-
-            try {
-                when (val responseCode = conn.responseCode) {
-                    HttpURLConnection.HTTP_NOT_MODIFIED if cacheFile.exists() -> {
-                        cacheFile.setLastModified(now)
-                        cacheFile.readText()
-                    }
-                    HttpURLConnection.HTTP_OK -> {
-                        conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }?.let {
-                            etagFile.writeText(it.trim())
-                        }
-                        val body = conn.inputStream.bufferedReader().use { it.readText() }
-                        cacheFile.writeText(body)
-                        cacheFile.setLastModified(now)
-                        body
-                    }
-                    else -> {
-                        if (cacheFile.exists()) cacheFile.readText()
-                        else throw IOException("GitHub API returned code $responseCode")
-                    }
-                }
-            } finally {
-                conn.disconnect()
-            }
-        } catch (e: Exception) {
-            Log.e("ReleaseChangelogParser", "Failed to fetch releases from GitHub", e)
-            if (cacheFile.exists()) cacheFile.readText() else throw e
+            connectTimeout = 12_000
+            readTimeout = 12_000
         }
 
-        parseReleasesJson(jsonContent)
+        try {
+            val latest = when (val code = conn.responseCode) {
+                HttpURLConnection.HTTP_NOT_MODIFIED if cached != null -> {
+                    cacheFile.setLastModified(System.currentTimeMillis())
+                    return@withContext cached
+                }
+                HttpURLConnection.HTTP_OK -> conn.inputStream.bufferedReader().use {
+                    parseLatestRelease(it.readText())
+                }
+                HttpURLConnection.HTTP_NOT_FOUND -> null
+                else -> throw IOException("GitHub API returned HTTP $code")
+            }
+            ensureActive()
+            // Cache only the selected release. A forced check must never report stale data.
+            etagFile.delete()
+            if (latest == null) {
+                cacheFile.delete()
+            } else {
+                cacheFile.writeText(json.encodeToString(latest))
+                conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }?.let { etagFile.writeText(it) }
+            }
+            latest
+        } catch (e: IOException) {
+            cached ?: throw e
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    internal fun parseLatestRelease(response: String): AppReleaseInfo? {
+        val releases = json.decodeFromString<List<GitHubRelease>>(response)
+        val stable = releases.filter { !it.draft && !it.prerelease && stableTag.matches(it.tag) }
+        val candidates = stable.map { release ->
+            val apks = release.assets.filter { it.name.endsWith(".apk", ignoreCase = true) && it.url.isNotBlank() }
+            val apk = apks.firstOrNull {
+                !it.name.contains("debug", ignoreCase = true) && !it.name.contains("unsigned", ignoreCase = true)
+            } ?: apks.firstOrNull()
+            AppReleaseInfo(
+                tagName = release.tag,
+                publishedEpochMillis = release.publishedAt?.let {
+                    runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
+                } ?: 0L,
+                apkDownloadUrl = apk?.url,
+                apkFileName = apk?.name,
+                apkSizeBytes = apk?.size ?: 0L,
+                sections = parseSections(release.body.orEmpty()),
+            )
+        }
+        return AppUpdateHelper.sortReleasesNewestFirst(candidates).firstOrNull()
     }
 
     internal fun formatRelativeDate(
@@ -221,63 +268,6 @@ object ReleaseChangelogParser {
             days == 1L -> "Yesterday"
             days in 2L..10L -> "$days days ago"
             else -> DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH).format(releaseDate)
-        }
-    }
-
-    private fun parseReleasesJson(jsonStr: String): List<AppReleaseInfo> {
-        val array = JSONArray(jsonStr)
-        val zone = ZoneId.systemDefault()
-        val fullFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH).withZone(zone)
-
-        return List(array.length()) { idx ->
-            val obj = array.getJSONObject(idx)
-            val tag = obj.getString("tag_name")
-            val body = obj.optString("body", "")
-            val sections = parseSections(body)
-            val assets = obj.optJSONArray("assets")
-            var apkUrl: String? = null
-            var apkName: String? = null
-            var apkSize = 0L
-
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    val name = asset.getString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = asset.getString("browser_download_url")
-                        apkName = name
-                        apkSize = asset.optLong("size", 0L)
-                        break
-                    }
-                }
-            }
-
-            val featureCount = sections.filter { it.category == ChangelogCategory.NEW }.sumOf { it.items.size }
-            val fixCount = sections.filter { it.category == ChangelogCategory.FIXES }.sumOf { it.items.size }
-            val optCount = sections.filter { it.category == ChangelogCategory.PERFORMANCE }.sumOf { it.items.size }
-
-            val publishedInstant = runCatching {
-                val raw = obj.optString("published_at", "")
-                if (raw.isNotEmpty()) Instant.parse(raw) else null
-            }.getOrNull()
-
-            AppReleaseInfo(
-                tagName = tag,
-                versionClean = tag.removePrefix("v").removePrefix("V"),
-                publishedDate = publishedInstant?.let { fullFormatter.format(it) }.orEmpty(),
-                relativeDate = publishedInstant?.let { formatRelativeDate(it, zone) }.orEmpty(),
-                publishedEpochMillis = publishedInstant?.toEpochMilli() ?: 0L,
-                isPreRelease = obj.optBoolean("prerelease", false),
-                htmlUrl = obj.optString("html_url", "https://github.com/G0DBeasT/bytemonitor_lab/releases"),
-                apkDownloadUrl = apkUrl,
-                apkFileName = apkName,
-                apkSizeBytes = apkSize,
-                sections = sections,
-                featureCount = featureCount,
-                fixCount = fixCount,
-                optimizationCount = optCount,
-                rawBody = body,
-            )
         }
     }
 }

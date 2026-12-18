@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -22,13 +23,16 @@ import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.data.history.ArchiveBackup
 import com.godbeast.datamonitor.data.history.UsageArchive
+import com.godbeast.datamonitor.data.update.ApkDownloader
+import com.godbeast.datamonitor.data.update.ReleaseChangelogParser
 import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
+import com.godbeast.datamonitor.data.update.UpdateNotificationHelper
 import com.godbeast.datamonitor.utils.NotificationCleanup
-import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -36,18 +40,24 @@ class BootReceiver : BroadcastReceiver() {
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
 
-        NotificationCleanup.removeLegacyNotifications(context)
-        UsageHistoryScheduler.schedule(context)
-        UsageHistoryScheduler.bootstrap(context, forceCatchUp = true)
-
         val pendingResult = goAsync()
         val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
+        BaseUsageWidgetProvider.widgetScope.launch {
             try {
+                NotificationCleanup.removeLegacyNotifications(appContext)
+                UsageHistoryScheduler.schedule(appContext)
+                UsageHistoryScheduler.bootstrap(appContext, forceCatchUp = true)
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    UpdateNotificationHelper.cancel(appContext)
+                    ReleaseChangelogParser.clearCache(appContext)
+                    ApkDownloader.clearCache(appContext)
+                }
                 val repo = UserPreferencesRepository(appContext)
                 val autoCheck = runCatching { repo.checkUpdatesAutomatically.first() }.getOrDefault(true)
                 val notifEnabled = runCatching { repo.updateNotificationsEnabled.first() }.getOrDefault(true)
                 UpdateCheckScheduler.schedule(appContext, enabled = autoCheck && notifEnabled)
+            } catch (error: Exception) {
+                Log.e("BootReceiver", "Could not schedule background work", error)
             } finally {
                 pendingResult.finish()
             }
@@ -75,7 +85,7 @@ class MonitoringBootstrapWorker(context: Context, params: WorkerParameters) : Co
         val hasWidgets = hasAnyPlacedWidgets(applicationContext)
         WidgetUpdateScheduler.schedule(applicationContext, enabled = hasWidgets)
         if (hasWidgets) {
-            refreshAllWidgets(applicationContext, force = false)
+            refreshPlacedWidgets(applicationContext, force = false)
         }
 
         val force = inputData.getBoolean(KEY_FORCE_CATCH_UP, false)
@@ -119,7 +129,7 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
             return Result.success()
         }
 
-        refreshAllWidgets(applicationContext, force = false)
+        refreshPlacedWidgets(applicationContext, force = false)
         return Result.success()
     }
 
@@ -215,22 +225,19 @@ internal fun isLauncherInForeground(context: Context): Boolean = runCatching {
 }.getOrDefault(false)
 
 internal fun refreshAllWidgets(context: Context, force: Boolean = true) {
-    val appWidgetManager = AppWidgetManager.getInstance(context)
+    val app = context.applicationContext
+    BaseUsageWidgetProvider.widgetScope.launch { refreshPlacedWidgets(app, force) }
+}
 
-    val dailyIds = appWidgetManager.getAppWidgetIds(ComponentName(context, DailyUsageWidget::class.java))
-    for (id in dailyIds) {
-        DailyUsageWidget.updateAppWidget(context, appWidgetManager, id)
+private suspend fun refreshPlacedWidgets(context: Context, force: Boolean) = withContext(Dispatchers.IO) {
+    val manager = AppWidgetManager.getInstance(context)
+    val requests = buildList {
+        for (provider in listOf(DailyUsageWidget(), MonthlyUsageWidget(), CircularUsageWidget())) {
+            val ids = manager.getAppWidgetIds(ComponentName(context, provider.javaClass))
+            for (id in ids) add(WidgetRequest(provider, id, force || provider !is CircularUsageWidget))
+        }
     }
-
-    val monthlyIds = appWidgetManager.getAppWidgetIds(ComponentName(context, MonthlyUsageWidget::class.java))
-    for (id in monthlyIds) {
-        MonthlyUsageWidget.updateAppWidget(context, appWidgetManager, id)
-    }
-
-    val circularIds = appWidgetManager.getAppWidgetIds(ComponentName(context, CircularUsageWidget::class.java))
-    for (id in circularIds) {
-        CircularUsageWidget.updateAppWidget(context, appWidgetManager, id, force = force)
-    }
+    WidgetRefresh.submit(context, manager, requests)
 }
 
 object WidgetUpdateScheduler {

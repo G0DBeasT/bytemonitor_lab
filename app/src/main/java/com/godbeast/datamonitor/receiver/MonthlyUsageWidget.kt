@@ -20,6 +20,7 @@ class MonthlyUsageWidget : BaseUsageWidgetProvider<Pair<LongArray, Int>>() {
     override val contentInsetDp: Float = 8f
 
     override suspend fun loadData(context: Context): Pair<LongArray, Int> = currentMonthDailyTotals(context)
+    internal override suspend fun loadBatchData(batch: WidgetBatch) = batch.month
 
     override fun renderBitmap(
         data: Pair<LongArray, Int>,

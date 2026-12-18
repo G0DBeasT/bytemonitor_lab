@@ -4,6 +4,7 @@ Key Features:
 • Notification-Free Tracking: Monitors usage and keeps widgets fresh via battery-friendly WorkManager tasks without permanent ongoing notification clutter.
 • Interactive Activity Charts: Visualize consumption across Today, Week, Month, Year, and Custom ranges with smooth period swiping and per-bar breakdown.
 • Long-Term Local Archive: Retains packed per-app hourly usage for 5 years and long-term totals indefinitely on-device, with .bmarchive backup and restore.
-• Home Screen Widgets: Track daily hourly bars and monthly usage heatmaps directly from your home screen.
-• 100% Offline & Private: No telemetry, no tracking, and no external analytics servers. All usage data stays strictly on your device.
+• Network, Cellular & Speed Test Tools: View active Wi-Fi/network stats, cell tower details, and run multi-stream speed tests powered by Cloudflare (speed.cloudflare.com).
+• Home Screen Widgets: Track daily hourly bars, monthly usage heatmaps, and circular usage rings directly from your home screen.
+• Private & Telemetry-Free: No ads, no analytics, and no tracking. Usage history stays strictly on your device; network requests are only made for optional GitHub Releases update checks and on-demand speed tests.
 • Material 3 Expressive Design: Curated light and dark palettes with AMOLED pitch-black mode.

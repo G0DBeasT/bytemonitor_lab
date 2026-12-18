@@ -4,21 +4,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.BufferedInputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Pure-JDK multi-stream internet speed test engine using Cloudflare's global Anycast edge
+ * Multi-stream internet speed test engine using Cloudflare's global Anycast edge
  * endpoints (speed.cloudflare.com).
  *
  * Phases:
@@ -26,7 +31,8 @@ import kotlin.random.Random
  * 2. Download (4 parallel uncached binary streams over 10s, 1.5s TCP slow-start warm-up discard)
  * 3. Upload (3 parallel streaming POST requests over 10s with incompressible random payload)
  */
-class SpeedTestEngine {
+class SpeedTestEngine internal constructor(private val baseUrl: String) {
+    constructor() : this(BASE_URL)
 
     interface Listener {
         fun onPhaseChanged(phase: SpeedTestPhase, progress: Float)
@@ -77,19 +83,17 @@ class SpeedTestEngine {
     ): Pair<Double, Double> = coroutineScope {
         val totalProbes = 12
         val warmupCount = 2
-        val samplesMs = mutableListOf<Double>()
+        val samplesMs = ArrayList<Double>(totalProbes - warmupCount)
+        val buffer = ByteArray(1024)
 
         for (i in 0 until totalProbes) {
             if (!isActive) throw CancellationException()
             val startNs = System.nanoTime()
             try {
                 withConnection(
-                    urlString = "$BASE_URL/__down?bytes=0&r=${System.nanoTime()}",
-                    connectTimeoutMs = 4_000,
-                    readTimeoutMs = 4_000,
-                ) { conn ->
-                    conn.inputStream.use { it.readBytes() }
-                }
+                    urlString = "$baseUrl/__down?bytes=0&r=${System.nanoTime()}",
+                    probe = true,
+                ) { input -> while (input.read(buffer) != -1) ensureActive() }
                 val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
                 if (i >= warmupCount) {
                     samplesMs.add(elapsedMs)
@@ -142,17 +146,12 @@ class SpeedTestEngine {
                 while (isActive && elapsedMs(testStartNs) < durationMs) {
                     try {
                         withConnection(
-                            urlString = "$BASE_URL/__down?bytes=$DOWNLOAD_CHUNK_BYTES&s=$streamIndex&t=${System.nanoTime()}",
-                            connectTimeoutMs = 6_000,
-                            readTimeoutMs = 8_000,
-                        ) { conn ->
-                            val input = BufferedInputStream(conn.inputStream, buffer.size)
-                            input.use { stream ->
-                                while (isActive && elapsedMs(testStartNs) < durationMs) {
-                                    val read = stream.read(buffer)
-                                    if (read <= 0) break
-                                    totalBytes.addAndGet(read.toLong())
-                                }
+                            urlString = "$baseUrl/__down?bytes=$DOWNLOAD_CHUNK_BYTES&s=$streamIndex&t=${System.nanoTime()}",
+                        ) { stream ->
+                            while (isActive && elapsedMs(testStartNs) < durationMs) {
+                                val read = stream.read(buffer)
+                                if (read <= 0) break
+                                totalBytes.addAndGet(read.toLong())
                             }
                         }
                     } catch (e: CancellationException) {
@@ -188,31 +187,29 @@ class SpeedTestEngine {
         repeat(UPLOAD_STREAMS) { streamIndex ->
             workerJobs += launch(Dispatchers.IO) {
                 if (streamIndex > 0) delay(streamIndex * 180L)
+                val responseBuffer = ByteArray(1024)
+                val payload = object : RequestBody() {
+                    override fun contentType() = "application/octet-stream".toMediaType()
+                    override fun contentLength() = UPLOAD_CHUNK_BYTES.toLong()
+                    override fun isOneShot() = true
+
+                    override fun writeTo(sink: BufferedSink) {
+                        var remaining = UPLOAD_CHUNK_BYTES
+                        while (remaining > 0 && isActive && elapsedMs(testStartNs) < durationMs) {
+                            val count = minOf(remaining, payloadBlock.size)
+                            sink.write(payloadBlock, 0, count)
+                            remaining -= count
+                            totalBytes.addAndGet(count.toLong())
+                        }
+                        sink.flush()
+                    }
+                }
                 while (isActive && elapsedMs(testStartNs) < durationMs) {
                     try {
                         withConnection(
-                            urlString = "$BASE_URL/__up?s=$streamIndex&t=${System.nanoTime()}",
-                            method = "POST",
-                            connectTimeoutMs = 6_000,
-                            readTimeoutMs = 8_000,
-                            configure = {
-                                doOutput = true
-                                setRequestProperty("Content-Type", "application/octet-stream")
-                                setFixedLengthStreamingMode(UPLOAD_CHUNK_BYTES)
-                            },
-                        ) { conn ->
-                            conn.outputStream.use { out ->
-                                var remaining = UPLOAD_CHUNK_BYTES
-                                while (remaining > 0 && isActive && elapsedMs(testStartNs) < durationMs) {
-                                    val toWrite = minOf(remaining, payloadBlock.size)
-                                    out.write(payloadBlock, 0, toWrite)
-                                    remaining -= toWrite
-                                    totalBytes.addAndGet(toWrite.toLong())
-                                }
-                                out.flush()
-                            }
-                            runCatching { conn.inputStream.use { it.readBytes() } }
-                        }
+                            urlString = "$baseUrl/__up?s=$streamIndex&t=${System.nanoTime()}",
+                            body = payload,
+                        ) { input -> while (input.read(responseBuffer) != -1) ensureActive() }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Throwable) {
@@ -300,45 +297,35 @@ class SpeedTestEngine {
         lastAvgMBps to peakMBps
     }
 
-    private suspend inline fun <T> withConnection(
+    // Runs inside runFullTest's IO context. A cancellation handler must close a blocked
+    // socket immediately, before the worker can complete and join its parent.
+    private suspend fun withConnection(
         urlString: String,
-        method: String = "GET",
-        connectTimeoutMs: Int,
-        readTimeoutMs: Int,
-        configure: HttpURLConnection.() -> Unit = {},
-        block: (HttpURLConnection) -> T,
-    ): T {
-        val context = currentCoroutineContext()
-        context.ensureActive()
-        val conn = openConnection(urlString, method, connectTimeoutMs, readTimeoutMs).apply(configure)
-        val cancelHandle = context[Job]?.invokeOnCompletion {
-            runCatching { conn.disconnect() }
-        }
-        return try {
-            context.ensureActive()
-            block(conn)
-        } finally {
-            cancelHandle?.dispose()
-            runCatching { conn.disconnect() }
-        }
+        probe: Boolean = false,
+        body: RequestBody? = null,
+        consume: (InputStream) -> Unit,
+    ) = suspendCancellableCoroutine<Unit> { continuation ->
+        val request = Request.Builder()
+            .url(urlString)
+            .header("Cache-Control", "no-store, no-cache")
+            .header("Accept-Encoding", "identity")
+            .header("User-Agent", "ByteMonitor-SpeedTest/2.4")
+            .apply {
+                if (body != null) post(body)
+                if (probe) tag(Probe::class.java, Probe)
+            }
+            .build()
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        continuation.resumeWith(runCatching {
+            call.execute().use { response ->
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                consume(response.body.byteStream())
+            }
+        })
     }
 
-    private fun openConnection(
-        urlString: String,
-        method: String = "GET",
-        connectTimeoutMs: Int,
-        readTimeoutMs: Int,
-    ): HttpURLConnection {
-        val conn = URL(urlString).openConnection() as HttpURLConnection
-        conn.requestMethod = method
-        conn.connectTimeout = connectTimeoutMs
-        conn.readTimeout = readTimeoutMs
-        conn.useCaches = false
-        conn.setRequestProperty("Cache-Control", "no-store, no-cache")
-        conn.setRequestProperty("Accept-Encoding", "identity")
-        conn.setRequestProperty("User-Agent", "ByteMonitor-SpeedTest/2.4")
-        return conn
-    }
+    private object Probe
 
     private fun elapsedMs(startNs: Long): Long = (System.nanoTime() - startNs) / 1_000_000L
 
@@ -346,6 +333,22 @@ class SpeedTestEngine {
         bytes.toDouble() / (seconds * 1_000_000.0)
 
     companion object {
+        private val client by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .writeTimeout(8, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    if (request.tag(Probe::class.java) == null) chain.proceed(request)
+                    else chain.withConnectTimeout(4, TimeUnit.SECONDS)
+                        .withReadTimeout(4, TimeUnit.SECONDS)
+                        .proceed(request)
+                }
+                .build()
+        }
+
         private const val BASE_URL = "https://speed.cloudflare.com"
         private const val DOWNLOAD_STREAMS = 4
         private const val UPLOAD_STREAMS = 3

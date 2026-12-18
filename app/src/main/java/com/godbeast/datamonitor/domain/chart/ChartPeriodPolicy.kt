@@ -65,15 +65,11 @@ object ChartPeriodPolicy {
             ChartRange.TODAY -> java.time.temporal.ChronoUnit.DAYS.between(earliestDataDay, today).toInt()
             ChartRange.WEEK -> {
                 // Match ChartSkeletonBuilder's fixed Sunday–Saturday calendar week
-                val earliestSun = earliestDataDay.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY))
-                val todaySun = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY))
-                java.time.temporal.ChronoUnit.WEEKS.between(earliestSun, todaySun).toInt()
+                fun sunday(day: java.time.LocalDate) = day.toEpochDay() - day.dayOfWeek.value % 7
+                ((sunday(today) - sunday(earliestDataDay)) / 7).toInt()
             }
-            ChartRange.MONTH -> {
-                val earliestYm = java.time.YearMonth.from(earliestDataDay)
-                val todayYm = java.time.YearMonth.from(today)
-                java.time.temporal.ChronoUnit.MONTHS.between(earliestYm, todayYm).toInt()
-            }
+            ChartRange.MONTH ->
+                (today.year - earliestDataDay.year) * 12 + today.monthValue - earliestDataDay.monthValue
             ChartRange.YEAR -> today.year - earliestDataDay.year
             ChartRange.CUSTOM -> 0
         }

@@ -171,7 +171,6 @@
 
 
     <string name="label_unknown">Unknown</string>
-    <string name="placeholder_usage" translatable="false">0.00 MB</string>
 
     <!-- Widgets Screen -->
     <string name="title_homescreen_widgets">Homescreen widgets</string>
@@ -192,38 +191,34 @@
     <string name="msg_widget_pin_api_error">This feature requires Android 8.0 or above.</string>
 
     <!-- App Updates -->
-    <string name="title_update_available">Update Available</string>
-    <string name="desc_update_available">A new version of ByteMonitor (%1$s) is ready to download.</string>
-    <string name="btn_update">Update</string>
-    <string name="btn_ignore_version">Ignore Version</string>
-    <string name="btn_later">Later</string>
-    <string name="label_release_notes">RELEASE NOTES</string>
     <string name="settings_auto_check_updates">Auto Update Check</string>
     <string name="settings_auto_check_updates_desc">Look for new versions on startup</string>
     <string name="settings_check_updates">Check for Updates</string>
     <string name="settings_check_updates_desc">Ensure your app is running the latest version</string>
-    <string name="toast_app_up_to_date">ByteMonitor is up to date!</string>
+    <string name="toast_app_up_to_date">No update available</string>
     <string name="toast_update_check_failed">Failed to check for updates. Please try again later.</string>
     <string name="toast_checking_updates">Checking for updates...</string>
 
-    <!-- Morphe-style In-App Updates -->
     <string name="notif_channel_updates_name">App updates</string>
     <string name="notif_channel_updates_desc">Notifications when a new ByteMonitor release is published on GitHub</string>
     <string name="notif_update_title">ByteMonitor update available</string>
     <string name="notif_update_body">Version %1$s is ready to download</string>
     <string name="notif_action_whats_new">What\'s new</string>
-    <string name="banner_update_title">ByteMonitor update available</string>
-    <string name="banner_update_subtitle">New version ready to install</string>
-    <string name="update_screen_title_available">An update is available</string>
-    <string name="update_screen_title_up_to_date">Release history</string>
+    <string name="update_screen_title_available">Update available</string>
     <string name="update_screen_title_downloading">Downloading update…</string>
     <string name="update_screen_title_installing">Installing update…</string>
-    <string name="update_btn_download">Download</string>
+    <string name="update_status_connecting">Connecting to GitHub…</string>
+    <string name="update_status_downloading_apk">Downloading from GitHub…</string>
+    <string name="update_status_downloaded">Downloaded</string>
+    <string name="update_mb_pair">%1$.1f / %2$.1f MB</string>
+    <string name="update_mb_downloaded">%1$.1f MB</string>
+    <string name="update_status_confirm_install">Confirm installation in the Android prompt</string>
+    <string name="update_no_apk">This release has no APK available to download.</string>
+    <string name="update_btn_download">Download &amp; install</string>
     <string name="update_btn_install">Install update</string>
     <string name="update_btn_close">Close</string>
     <string name="update_btn_cancel">Cancel</string>
     <string name="update_btn_retry">Retry</string>
-    <string name="update_earlier_releases">Earlier releases</string>
     <string name="update_show_all">Show all (%1$d)</string>
     <string name="update_show_less">Show less</string>
     <string name="update_perm_install_title">Allow app installs</string>
@@ -231,14 +226,9 @@
     <string name="update_perm_install_action">Open Settings</string>
     <string name="settings_update_notifications">Update notifications</string>
     <string name="settings_update_notifications_desc">Notify when a new release is pushed on GitHub</string>
-    <string name="settings_release_history">Release History</string>
-    <string name="settings_release_history_desc">View changelogs and past releases</string>
-    <string name="top_update_popup_title">Update available · %1$s</string>
-    <string name="top_update_popup_subtitle">Tap to view changelog &amp; download</string>
-    <string name="update_loading_history">Loading release history…</string>
+    <string name="top_update_popup_title">ByteMonitor update available</string>
+    <string name="top_update_popup_subtitle">New version ready to install</string>
     <string name="update_no_changelog_entries">No detailed changelog notes were provided for this release.</string>
-    <string name="update_slide_hint">Slide wave or swipe cards to browse releases</string>
-    <string name="cd_dismiss_update_banner">Dismiss update banner</string>
 
     <!-- Strings extracted from Kotlin files -->
     <string name="msg_usage_stats_permission_disabled">Usage stats permission disabled. Tap to grant.</string>

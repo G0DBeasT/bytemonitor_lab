@@ -8,20 +8,26 @@ flowchart TD
     Main --> Screens["UI Screens (HomeScreen, AppDetailScreen, SettingsScreen)"]
     Screens --> Charts["UI Charts (InteractiveScrubBarChart, UsageBarChart, UsageSemiGauge)"]
     Screens --> VM["ViewModels (HomeViewModel, AppDetailViewModel, AppUsageViewModel, SettingsViewModel)"]
-    VM --> Domain["Domain Chart Logic (ChartSkeletonBuilder, ChartPeriodPolicy, ChartSeriesData)"]
-    VM --> Net["NetworkStatsDataSource (Single-pass NetworkStatsManager queries)"]
-    VM --> History["UsageHistoryDb & Archive (SQLite multi-tier retention + SqlExtensions)"]
+    VM --> Loaders["HomeChartLoader, AppDetailChartLoader, AppUsageLoader"]
+    Loaders --> Domain["ChartSkeletonBuilder, ChartPeriodPolicy, ChartSeriesData"]
+    Loaders --> Net["NetworkStatsDataSource"]
+    Loaders --> History["UsageHistoryDb and usage archives"]
     VM --> Prefs["UserPreferencesRepository (Jetpack DataStore)"]
-    Widgets["Home Widgets (BaseUsageWidgetProvider -> DailyUsageWidget, MonthlyUsageWidget)"] --> History
-    Widgets --> Net
+    Backup["ArchiveBackup"] --> History
+    Widgets["Daily, monthly and circular widgets"] --> Batch["WidgetRefresh and WidgetBatch"]
+    Batch --> History
+    Batch --> Prefs
+    Batch --> Stats["Android NetworkStatsManager"]
+    Net --> Stats
 ```
 
 ## Layers
 
 - **`di/` (`AppContainer.kt`)**: Application-scoped manual dependency container and `viewModelFactory` helper.
 - **`domain/chart/`**: Pure Kotlin models (`ChartRange`, `ChartType`, `ChartSeriesData`), period bounds (`ChartPeriodPolicy`), and calendar bucket generation (`ChartSkeletonBuilder`) shared by `HomeViewModel` and `AppDetailViewModel`.
-- **`data/network/`**: `NetworkStatsDataSource` centralizes `NetworkStatsManager` queries using single-pass window bucketing and `AutoCloseable.use`.
-- **`data/history/` & `data/history/db/`**: Multi-tier SQLite archive (`UsageHistoryDb`, `HistoryModels`, `SqlExtensions`) retaining 5-year hourly blobs and indefinite daily/weekly/monthly/yearly rollups.
+- **Network and speed tests** in `data/network/` and `data/speedtest/` keep platform mapping separate from callback registration. Network statistics use one bucket per scan. Speed tests share an HTTP client and cancel individual calls with the test coroutine.
+- **History** in `data/history/` uses `ArchiveWindowQuery` for paged reads, `ArchiveTierMerger` for rollups and `ArchiveIdentityCache` for UID lookups. `UsageHistoryDb` retains five years of hourly records and longer-term aggregates.
+- **Backups** use the existing SQLite `.bmarchive` format. `ArchiveBackup` serializes requests. `ArchiveExporter` takes a local snapshot before writing to a document provider. `ArchiveValidator` checks the input and `ArchiveImporter` merges the tables on a separate connection so the main pool retains write-ahead logging.
 - **`data/update/`**: `ReleaseChangelogParser` and `AppUpdateHelper` for ETag-cached GitHub release checks.
-- **`receiver/`**: `BaseUsageWidgetProvider` shared by `DailyUsageWidget` and `MonthlyUsageWidget`, plus `WorkManager` background history/widget workers.
-- **`ui/`**: Material 3 Compose screens, modular chart components under `ui/components/charts/`, theme palettes, and bottom-sheet dialogs.
+- **Widgets** in `receiver/` coalesce redraw requests by widget ID. A batch shares the theme, matching usage windows and rendered bitmaps until all requested widgets have been updated.
+- **UI** in `ui/` separates screen sections from navigation and state collection. ViewModels own selection and lifecycle state. Loaders assemble chart series and app rankings off the main thread.

@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 
 /** Runs [block] inside an atomic SQLite transaction with guaranteed endTransaction(). */
 inline fun <T> SQLiteDatabase.inTransaction(block: SQLiteDatabase.() -> T): T {
-    beginTransaction()
+    beginTransactionNonExclusive()
     return try {
         val result = block()
         setTransactionSuccessful()

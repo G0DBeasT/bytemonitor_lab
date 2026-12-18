@@ -1,5 +1,7 @@
 package com.godbeast.datamonitor.data.network
 
+import androidx.compose.runtime.Immutable
+
 enum class CellFilterTab {
     ALL,
     SERVING,
@@ -14,6 +16,7 @@ enum class SignalQuality(val label: String) {
     WEAK("Weak"),
 }
 
+@Immutable
 data class CellMetricItem(
     val label: String,
     val value: String,

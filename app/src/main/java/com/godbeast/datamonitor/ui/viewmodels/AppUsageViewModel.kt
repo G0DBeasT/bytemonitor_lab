@@ -1,38 +1,23 @@
 package com.godbeast.datamonitor.ui.viewmodels
 
-import android.app.usage.NetworkStats
-import android.app.usage.NetworkStatsManager
 import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
-import com.godbeast.datamonitor.data.history.AppUsageResolver
-import com.godbeast.datamonitor.data.history.UsageArchive
-import com.godbeast.datamonitor.data.history.UsageHistoryDb
+import com.godbeast.datamonitor.data.history.AppUsageResult
+import com.godbeast.datamonitor.utils.DateFormats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.godbeast.datamonitor.utils.DateFormats
-import kotlin.time.Duration.Companion.milliseconds
 import java.util.Calendar
-import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 data class AppUsageInfo(
     val packageName: String,
@@ -56,38 +41,24 @@ class AppUsageViewModel(
     private val applicationContext: Context,
 ) : ViewModel() {
 
+    private val loader = AppUsageLoader(repository, applicationContext)
     private val _appUsageList = MutableStateFlow<List<AppUsageInfo>>(emptyList())
     private var monthlyResetDay = 1
 
     val timeFilter: StateFlow<String> = repository.usageTimeFilter
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "day")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "day")
 
     val networkFilter: StateFlow<String> = repository.usageNetworkFilter
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "all")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "all")
 
     val filteredAppUsageList: StateFlow<List<AppUsageInfo>> = combine(
         _appUsageList,
         networkFilter,
     ) { list, filter ->
         filterAndSort(list, filter)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    // Sorts the app list based on selected network transport filter and total usage.
-    private fun filterAndSort(list: List<AppUsageInfo>, filter: String): List<AppUsageInfo> {
-        return list.asSequence().filter { app ->
-            when (filter) {
-                "mobile" -> app.cellUsage > 0
-                "wifi" -> app.wifiUsage > 0
-                else -> true
-            }
-        }.sortedByDescending { app ->
-            when (filter) {
-                "mobile" -> app.cellUsage
-                "wifi" -> app.wifiUsage
-                else -> app.totalUsage
-            }
-        }.toList()
-    }
+    }.distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     var globalWifiDown by mutableLongStateOf(0L)
     var globalWifiUp by mutableLongStateOf(0L)
@@ -115,13 +86,10 @@ class AppUsageViewModel(
         }
     }
 
-    private fun loadDataInternal(start: Long, end: Long) {
+    private fun cancelLoad() {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            isLoading = true
-            _appUsageList.value = getAppUsageList(start, end)
-            isLoading = false
-        }
+        isRefreshing = false
+        isLoading = false
     }
 
     fun setTimeFilter(filter: String) {
@@ -138,69 +106,13 @@ class AppUsageViewModel(
     }
 
     fun refreshData(isManual: Boolean = true) {
-        loadJob?.cancel()
+        cancelLoad()
         loadJob = viewModelScope.launch {
             if (isManual) isRefreshing = true
             else if (_appUsageList.value.isEmpty()) isLoading = true
             
-            val resetHour = repository.resetTimeHour.first()
-            val resetMinute = repository.resetTimeMinute.first()
-            
-            val filter = repository.usageTimeFilter.first()
-            val now = System.currentTimeMillis()
-            val start: Long
-            val end: Long
-
-            when (filter) {
-                "month" -> {
-                    val cal = (currentViewDate.clone() as Calendar)
-                    val clampedDay = monthlyResetDay.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH))
-                    cal.set(Calendar.DAY_OF_MONTH, clampedDay)
-                    cal.set(Calendar.HOUR_OF_DAY, resetHour)
-                    cal.set(Calendar.MINUTE, resetMinute)
-                    cal.set(Calendar.SECOND, 0)
-                    cal.set(Calendar.MILLISECOND, 0)
-                    
-                    if (now < cal.timeInMillis) {
-                        cal.add(Calendar.MONTH, -1)
-                        val prevMaxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                        cal.set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(prevMaxDay))
-                    }
-                    start = cal.timeInMillis
-                    
-                    cal.add(Calendar.MONTH, 1)
-                    val nextMaxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                    cal.set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(nextMaxDay))
-                    cal.set(Calendar.MILLISECOND, -1) // End of month
-                    end = if (cal.timeInMillis > now) now else cal.timeInMillis
-                }
-                "custom" -> {
-                    start = repository.usageCustomStart.first() ?: (now - 86400000L)
-                    val rawEnd = repository.usageCustomEnd.first() ?: now
-                    
-                    // Inclusive end of day for custom range
-                    val endCal = Calendar.getInstance().apply { timeInMillis = rawEnd }
-                    endCal.set(Calendar.HOUR_OF_DAY, 23)
-                    endCal.set(Calendar.MINUTE, 59)
-                    endCal.set(Calendar.SECOND, 59)
-                    endCal.set(Calendar.MILLISECOND, 999)
-                    end = if (endCal.timeInMillis > now) now else endCal.timeInMillis
-                }
-                else -> {
-                    val cal = (currentViewDate.clone() as Calendar)
-                    cal.set(Calendar.HOUR_OF_DAY, resetHour)
-                    cal.set(Calendar.MINUTE, resetMinute)
-                    cal.set(Calendar.SECOND, 0)
-                    cal.set(Calendar.MILLISECOND, 0)
-                    start = cal.timeInMillis
-                    
-                    val endCal = (cal.clone() as Calendar)
-                    endCal.add(Calendar.DAY_OF_YEAR, 1)
-                    endCal.set(Calendar.MILLISECOND, -1) // End of day
-                    end = if (endCal.timeInMillis > now) now else endCal.timeInMillis
-                }
-            }
-            _appUsageList.value = getAppUsageList(start, end)
+            val date = currentViewDate.clone() as Calendar
+            publish(loader.loadCurrent(date, monthlyResetDay))
             if (isManual) {
                 delay(500.milliseconds)
                 isRefreshing = false
@@ -211,7 +123,7 @@ class AppUsageViewModel(
     }
 
     private fun loadAppUsageForDateInternal(millis: Long) {
-        loadJob?.cancel()
+        cancelLoad()
         loadJob = viewModelScope.launch {
             isLoading = true
             val now = System.currentTimeMillis()
@@ -251,13 +163,13 @@ class AppUsageViewModel(
             endCal.set(Calendar.MILLISECOND, -1)
             val end = if (endCal.timeInMillis > now) now else endCal.timeInMillis
 
-            _appUsageList.value = getAppUsageList(start, end)
+            publish(loader.load(start, end))
             isLoading = false
         }
     }
 
     private fun updateCustomRangeFilterInternal(startMillis: Long, endMillis: Long) {
-        loadJob?.cancel()
+        cancelLoad()
         loadJob = viewModelScope.launch {
             isLoading = true
             val now = System.currentTimeMillis()
@@ -284,7 +196,7 @@ class AppUsageViewModel(
             
             val finalEnd = if (endCal.timeInMillis > now) now else endCal.timeInMillis
             
-            _appUsageList.value = getAppUsageList(startCal.timeInMillis, finalEnd)
+            publish(loader.load(startCal.timeInMillis, finalEnd))
             isLoading = false
         }
     }
@@ -390,25 +302,11 @@ class AppUsageViewModel(
         }
     }
 
-    private suspend fun getAppUsageList(startTime: Long, endTime: Long): List<AppUsageInfo> = withContext(Dispatchers.IO) {
-        val resetHour = repository.resetTimeHour.first()
-        val resetMinute = repository.resetTimeMinute.first()
-        // UsageArchive.appSlicesForWindow queries historical archives merged with live stats.
-        val result = AppUsageResolver.resolveAppUsageList(
-            context = applicationContext,
-            startTime = startTime,
-            endTime = endTime,
-            resetHour = resetHour,
-            resetMinute = resetMinute
-        )
-
-        withContext(Dispatchers.Main) {
-            globalWifiDown = result.wifiDown
-            globalWifiUp = result.wifiUp
-            globalCellDown = result.cellDown
-            globalCellUp = result.cellUp
-        }
-
-        return@withContext result.apps
+    private fun publish(result: AppUsageResult) {
+        globalWifiDown = result.wifiDown
+        globalWifiUp = result.wifiUp
+        globalCellDown = result.cellDown
+        globalCellUp = result.cellUp
+        _appUsageList.value = result.apps
     }
 }

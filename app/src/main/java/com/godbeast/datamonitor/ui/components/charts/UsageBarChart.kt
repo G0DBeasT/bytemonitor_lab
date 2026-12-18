@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,7 @@ import com.godbeast.datamonitor.ui.components.AppIcons
 import com.godbeast.datamonitor.ui.theme.bounceClick
 import com.godbeast.datamonitor.ui.theme.premiumSpring
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Bar width for a given number of buckets: fewer buckets -> slightly wider bars. */
 private fun barWidthFor(count: Int): Dp = when {
@@ -83,6 +85,7 @@ fun UsageBarChart(
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val barWidth = barWidthFor(bucketCount)
+    val barShape = remember { RoundedCornerShape(percent = 50) }
 
     LaunchedEffect(animationEpoch) {
         animationProgress.snapTo(0f)
@@ -178,7 +181,7 @@ fun UsageBarChart(
                                 modifier = Modifier
                                     .width(barWidth)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(percent = 50))
+                                    .clip(barShape)
                                     .background(trackColor),
                             )
 
@@ -192,19 +195,22 @@ fun UsageBarChart(
                                 animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
                                 label = "barHeight",
                             )
-                            val finalHeight = (animatedVisual * animationProgress.value).coerceIn(0f, 1f)
-                            if (finalHeight > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(barWidth)
-                                        .fillMaxHeight(finalHeight)
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(
-                                            if (isSelected) MaterialTheme.colorScheme.secondary
-                                            else selectedColor,
-                                        ),
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(barWidth)
+                                    .layout { measurable, constraints ->
+                                        val fraction = (animatedVisual * animationProgress.value).coerceIn(0f, 1f)
+                                        val height = (constraints.maxHeight * fraction).roundToInt()
+                                            .coerceIn(constraints.minHeight, constraints.maxHeight)
+                                        val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                                        layout(child.width, child.height) { child.place(0, 0) }
+                                    }
+                                    .clip(barShape)
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.secondary
+                                        else selectedColor,
+                                    ),
+                            )
                         }
                     }
                 }

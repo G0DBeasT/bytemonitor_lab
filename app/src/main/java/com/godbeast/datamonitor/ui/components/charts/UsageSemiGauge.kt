@@ -11,7 +11,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -53,12 +53,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.launch
 
 /**
  * Compact 180-degree dual-tone semicircle gauge showing download vs. upload share
@@ -125,7 +125,7 @@ fun UsageSemiGauge(
     // Gate infinite loading animation strictly behind isLoading so idle gauges emit zero frames.
     val (loadingSweepPos, loadingPulseAlpha) = if (isLoading) {
         val loadingTransition = rememberInfiniteTransition(label = "semiGaugeLoading")
-        val sweepPos by loadingTransition.animateFloat(
+        val sweepPos = loadingTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -134,7 +134,7 @@ fun UsageSemiGauge(
             ),
             label = "loadingSweepPos",
         )
-        val pulseAlpha by loadingTransition.animateFloat(
+        val pulseAlpha = loadingTransition.animateFloat(
             initialValue = 0.25f,
             targetValue = 0.65f,
             animationSpec = infiniteRepeatable(
@@ -145,7 +145,7 @@ fun UsageSemiGauge(
         )
         sweepPos to pulseAlpha
     } else {
-        0f to 0f
+        null to null
     }
 
     val animatedFraction by animateFloatAsState(
@@ -153,21 +153,6 @@ fun UsageSemiGauge(
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "gaugeFraction",
     )
-
-    val fill = fillProgress.value
-    val displayedValue = remember(parsedTarget, totalValue, fill, decimalPlaces, isLoading) {
-        if (isLoading) ""
-        else if (parsedTarget != null && fill < 0.999f) {
-            val current = parsedTarget * fill
-            when (decimalPlaces) {
-                2 -> String.format(Locale.ENGLISH, "%.2f", current)
-                1 -> String.format(Locale.ENGLISH, "%.1f", current)
-                else -> current.toInt().toString()
-            }
-        } else {
-            totalValue
-        }
-    }
 
     val compact = width <= 60.dp
     val strokeDp = when {
@@ -187,7 +172,7 @@ fun UsageSemiGauge(
 
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val (valueSize, maxValueWidth) = remember(totalValue, width, compact, unitSize, density) {
+    val (valueSize, maxValueWidth) = remember(totalValue, width, compact, unitSize, density, textMeasurer) {
         val maxSize = when {
             compact -> 11f
             width >= 80.dp -> 16f
@@ -242,8 +227,14 @@ fun UsageSemiGauge(
                 scaleY = settleScale.value
             },
     ) {
+        val strokeWidth = with(density) { strokeDp.toPx() }
+        val loadingBrush = remember(downColor, upColor) { Brush.horizontalGradient(listOf(downColor, upColor)) }
+        val round = remember(strokeWidth) { Stroke(strokeWidth, cap = StrokeCap.Round) }
+        val butt = remember(strokeWidth) { Stroke(strokeWidth, cap = StrokeCap.Butt) }
+        val glow = remember(strokeWidth) { Stroke(strokeWidth * 1.55f, cap = StrokeCap.Round) }
+        val sheen = remember(strokeWidth) { Stroke(strokeWidth * 1.15f, cap = StrokeCap.Round) }
+        val placeholder = MaterialTheme.colorScheme.onSurfaceVariant
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = strokeDp.toPx()
             val inset = strokeWidth / 2f
             val diameter = size.width - strokeWidth
             val arcSize = Size(diameter, diameter)
@@ -258,12 +249,12 @@ fun UsageSemiGauge(
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                style = round,
             )
 
             if (isLoading) {
                 val sweepSpan = 56f
-                val startAngle = 180f + loadingSweepPos * (180f - sweepSpan)
+                val startAngle = 180f + (loadingSweepPos?.value ?: 0f) * (180f - sweepSpan)
                 drawArc(
                     color = downColor.copy(alpha = 0.22f),
                     startAngle = startAngle,
@@ -271,18 +262,19 @@ fun UsageSemiGauge(
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = strokeWidth * 1.55f, cap = StrokeCap.Round),
+                    style = glow,
                 )
                 drawArc(
-                    brush = Brush.horizontalGradient(listOf(downColor, upColor)),
+                    brush = loadingBrush,
                     startAngle = startAngle,
                     sweepAngle = sweepSpan,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                    style = round,
                 )
             } else {
+                val fill = fillProgress.value
                 val downSweep = 180f * animatedFraction * fill
                 val upSweep = 180f * (1f - animatedFraction) * fill
                 val hasDownload = downSweep > 0.01f
@@ -302,7 +294,7 @@ fun UsageSemiGauge(
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt),
+                            style = butt,
                         )
                         drawArc(
                             color = upColor,
@@ -311,7 +303,7 @@ fun UsageSemiGauge(
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt),
+                            style = butt,
                         )
                         val endAngleRad = Math.toRadians((180f + downSweep + upSweep).toDouble())
                         drawCircle(
@@ -331,7 +323,7 @@ fun UsageSemiGauge(
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                            style = round,
                         )
                     }
                     hasUpload -> {
@@ -342,7 +334,7 @@ fun UsageSemiGauge(
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                            style = round,
                         )
                     }
                 }
@@ -359,7 +351,7 @@ fun UsageSemiGauge(
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
-                        style = Stroke(width = strokeWidth * 1.15f, cap = StrokeCap.Round),
+                        style = sheen,
                     )
                 }
             }
@@ -382,7 +374,9 @@ fun UsageSemiGauge(
                         .width((width * 0.44f).coerceAtLeast(24.dp))
                         .height(10.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = loadingPulseAlpha * 0.45f)),
+                        .drawBehind {
+                            drawRect(placeholder.copy(alpha = (loadingPulseAlpha?.value ?: 0f) * 0.45f))
+                        },
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Box(
@@ -390,28 +384,18 @@ fun UsageSemiGauge(
                         .width((width * 0.24f).coerceAtLeast(14.dp))
                         .height(6.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = loadingPulseAlpha * 0.30f)),
+                        .drawBehind {
+                            drawRect(placeholder.copy(alpha = (loadingPulseAlpha?.value ?: 0f) * 0.30f))
+                        },
                 )
             } else {
-                Text(
-                    text = displayedValue,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = valueSize,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.2).sp,
-                        lineHeight = valueSize,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both,
-                        ),
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = maxValueWidth),
+                GaugeValue(
+                    totalValue = totalValue,
+                    parsedTarget = parsedTarget,
+                    decimalPlaces = decimalPlaces,
+                    valueSize = valueSize,
+                    maxValueWidth = maxValueWidth,
+                    progress = { fillProgress.value },
                 )
                 Spacer(modifier = Modifier.height(gapDp))
                 Text(
@@ -434,4 +418,49 @@ fun UsageSemiGauge(
             }
         }
     }
+}
+
+@Composable
+private fun GaugeValue(
+    totalValue: String,
+    parsedTarget: Float?,
+    decimalPlaces: Int,
+    valueSize: TextUnit,
+    maxValueWidth: Dp,
+    progress: () -> Float,
+) {
+    val fill = progress()
+    val displayedValue = remember(parsedTarget, totalValue, fill, decimalPlaces) {
+        if (parsedTarget != null && fill < 0.999f) {
+            val current = parsedTarget * fill
+            when (decimalPlaces) {
+                2 -> String.format(Locale.ENGLISH, "%.2f", current)
+                1 -> String.format(Locale.ENGLISH, "%.1f", current)
+                else -> current.toInt().toString()
+            }
+        } else {
+            totalValue
+        }
+    }
+
+    Text(
+        text = displayedValue,
+        style = MaterialTheme.typography.titleSmall.copy(
+            fontSize = valueSize,
+            fontWeight = FontWeight.Black,
+            letterSpacing = (-0.2).sp,
+            lineHeight = valueSize,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both,
+            ),
+        ),
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = maxValueWidth),
+    )
 }

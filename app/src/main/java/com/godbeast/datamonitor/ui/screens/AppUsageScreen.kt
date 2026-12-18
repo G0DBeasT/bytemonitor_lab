@@ -4,7 +4,6 @@ package com.godbeast.datamonitor.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,12 +32,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.utils.SizeFormatter
+import kotlin.math.roundToInt
 
 private fun formatUsage(bytes: Long): String = SizeFormatter.format(bytes)
 
@@ -99,7 +101,7 @@ fun AppIconSlot(
     cornerRadius: Dp = 8.dp
 ) {
     val pkg = appUsage.packageName
-    val lowerName = appUsage.appName.lowercase()
+    val lowerName = remember(appUsage.appName) { appUsage.appName.lowercase() }
     val isTethering = pkg == "tethering" || pkg.startsWith("tethering") ||
         lowerName.contains("tethering") || lowerName.contains("hotspot")
     val isRemoved = pkg == "removed_apps" || pkg.startsWith("removed") ||
@@ -235,15 +237,18 @@ fun AppUsageItem(
                             .height(3.5.dp)
                             .clip(RoundedCornerShape(50))
                     ) {
-                        if (animatedProgress > 0f) {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth(animatedProgress)
-                                    .fillMaxHeight(),
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primary
-                            ) {}
-                        }
+                        Surface(
+                            modifier = Modifier
+                                .layout { measurable, constraints ->
+                                    val width = (constraints.maxWidth * animatedProgress).roundToInt()
+                                        .coerceIn(constraints.minWidth, constraints.maxWidth)
+                                    val child = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                                    layout(child.width, child.height) { child.place(0, 0) }
+                                }
+                                .fillMaxHeight(),
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {}
                     }
                 }
 
@@ -251,7 +256,7 @@ fun AppUsageItem(
 
                 // 3. Right column: Usage total vertically centered (GlassWire style)
                 Text(
-                    text = formatUsage(displayUsage),
+                    text = remember(displayUsage) { formatUsage(displayUsage) },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Normal,

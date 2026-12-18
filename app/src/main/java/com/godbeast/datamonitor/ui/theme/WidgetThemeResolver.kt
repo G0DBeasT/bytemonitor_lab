@@ -2,7 +2,6 @@ package com.godbeast.datamonitor.ui.theme
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -13,7 +12,7 @@ import androidx.core.graphics.ColorUtils
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.first
+import android.graphics.Color as AndroidColor
 
 data class WidgetThemeColors(
     val cardBackground: Int,
@@ -95,11 +94,8 @@ object WidgetThemeResolver {
     }
 
     suspend fun resolve(context: Context): WidgetThemeColors {
-        val repo = UserPreferencesRepository(context)
-        val themeMode = repo.themeMode.first()
-        val appThemeKey = repo.appTheme.first()
-        val useAmoled = repo.useAmoled.first()
-        val opacityPercent = repo.widgetBackgroundOpacity.first().coerceIn(0, 100)
+        val (settings, opacityPercent) = UserPreferencesRepository(context).widgetThemeSettings()
+        val (themeMode, useAmoled, appThemeKey) = settings
 
         val systemInDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES

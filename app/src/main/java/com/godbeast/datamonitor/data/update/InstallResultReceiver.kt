@@ -35,9 +35,11 @@ class InstallResultReceiver : BroadcastReceiver() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
-                if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { context.startActivity(confirmIntent) }
+                val launched = confirmIntent != null && runCatching {
+                    context.startActivity(confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
+                if (!launched) {
+                    InstallEventBus.emit(InstallStatusEvent.Failed("Could not open Android's install prompt."))
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {

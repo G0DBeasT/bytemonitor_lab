@@ -16,37 +16,28 @@ import com.godbeast.datamonitor.data.update.ReleaseChangelogParser
 import com.godbeast.datamonitor.data.update.UpdateNotificationHelper
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface UpdatePhase {
     data object Overview : UpdatePhase
-    data class Downloading(
-        val bytesDownloaded: Long,
-        val totalBytes: Long,
-        val progress: Float,
-    ) : UpdatePhase
-    data class Installing(val apkFile: File) : UpdatePhase
+    data class Downloading(val progress: DownloadEvent.Progress) : UpdatePhase
+    data object Installing : UpdatePhase
     data class Error(val message: String) : UpdatePhase
 }
 
 data class UpdateUiState(
     val isChecking: Boolean = false,
     val isUpdateAvailable: Boolean = false,
-    val showHomeBanner: Boolean = false,
     val showTopUpdatePopup: Boolean = false,
     val isUpdateScreenOpen: Boolean = false,
     val latestRelease: AppReleaseInfo? = null,
-    val allReleases: List<AppReleaseInfo> = emptyList(),
-    val newReleaseCount: Int = 0,
-    val aggregateFeatures: Int = 0,
-    val aggregateFixes: Int = 0,
-    val aggregateOptimizations: Int = 0,
     val phase: UpdatePhase = UpdatePhase.Overview,
     val downloadedApk: File? = null,
     val needsInstallPermissionPrompt: Boolean = false,
@@ -56,18 +47,26 @@ class UpdateViewModel(
     private val appContext: Context,
     private val repository: UserPreferencesRepository,
 ) : ViewModel() {
-
     private val _uiState = MutableStateFlow(UpdateUiState())
-    val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
+    val uiState = _uiState.asStateFlow()
 
+    private var checkJob: Job? = null
     private var downloadJob: Job? = null
+    private var installJob: Job? = null
+    private var dismissedPopupTag: String? = null
 
     init {
         viewModelScope.launch {
             InstallEventBus.events.collect { event ->
                 when (event) {
                     InstallStatusEvent.Succeeded -> {
-                        _uiState.update { it.copy(phase = UpdatePhase.Overview, isUpdateScreenOpen = false) }
+                        checkJob?.cancel()
+                        _uiState.value = UpdateUiState()
+                        UpdateNotificationHelper.cancel(appContext)
+                        withContext(Dispatchers.IO) {
+                            ReleaseChangelogParser.clearCache(appContext)
+                            ApkDownloader.clearCache(appContext)
+                        }
                     }
                     InstallStatusEvent.Cancelled -> {
                         _uiState.update { it.copy(phase = UpdatePhase.Overview) }
@@ -82,73 +81,40 @@ class UpdateViewModel(
 
     fun checkForUpdates(
         forceRefresh: Boolean = false,
-        openScreenOnResult: Boolean = false,
+        openScreenIfAvailable: Boolean = false,
         showPopupIfAvailable: Boolean = false,
         onUpToDate: (() -> Unit)? = null,
-        onUpdateFound: ((AppReleaseInfo) -> Unit)? = null,
         onError: (() -> Unit)? = null,
     ) {
-        viewModelScope.launch {
+        // Configuration changes and startup checks must not interrupt a manual check or install.
+        if (uiState.value.isUpdateScreenOpen || (uiState.value.isChecking && !openScreenIfAvailable)) return
+        checkJob?.cancel()
+        checkJob = viewModelScope.launch {
             _uiState.update { it.copy(isChecking = true) }
             try {
-                val ignoredTag = repository.ignoredUpdateVersion.first()
-                val rawReleases = ReleaseChangelogParser.fetchAllReleases(
-                    context = appContext,
-                    forceRefresh = forceRefresh,
-                )
-                val sortedReleases = AppUpdateHelper.sortReleasesNewestFirst(
-                    rawReleases.filterNot { it.isPreRelease },
-                )
-                val latest = sortedReleases.firstOrNull()
-
-                if (latest == null) {
-                    _uiState.update {
-                        it.copy(
-                            isChecking = false,
-                            isUpdateAvailable = false,
-                            showHomeBanner = false,
-                            showTopUpdatePopup = false,
-                            allReleases = emptyList(),
-                        )
-                    }
+                val latest = ReleaseChangelogParser.fetchLatestRelease(appContext, forceRefresh = forceRefresh)
+                repository.setLastUpdateCheckTime(System.currentTimeMillis())
+                if (latest == null || !AppUpdateHelper.isNewerVersion(BuildConfig.VERSION_NAME, latest.versionClean)) {
+                    UpdateNotificationHelper.cancel(appContext)
+                    _uiState.value = UpdateUiState()
                     onUpToDate?.invoke()
                     return@launch
                 }
 
-                repository.setLastUpdateCheckTime(System.currentTimeMillis())
-
-                val current = BuildConfig.VERSION_NAME
-                // Always compare installed version against the highest SemVer release directly
-                val isNewer = AppUpdateHelper.isNewerVersion(current, latest.versionClean)
-                val newerReleases = sortedReleases.filter {
-                    AppUpdateHelper.isNewerVersion(current, it.versionClean)
+                val showPopup = showPopupIfAvailable && !openScreenIfAvailable &&
+                    latest.tagName != repository.ignoredUpdateVersion.first() && latest.tagName != dismissedPopupTag
+                if (openScreenIfAvailable) {
+                    dismissedPopupTag = latest.tagName
+                    UpdateNotificationHelper.cancel(appContext)
                 }
-
-                // Manual check (forceRefresh) always surfaces the banner/popup if an update exists
-                val showBanner = isNewer && (forceRefresh || ignoredTag != latest.tagName)
-                val showTopPopup = isNewer && (showPopupIfAvailable || showBanner) && !openScreenOnResult
-
-                _uiState.update {
-                    it.copy(
-                        isChecking = false,
-                        isUpdateAvailable = isNewer,
-                        showHomeBanner = showBanner,
-                        showTopUpdatePopup = if (it.isUpdateScreenOpen) false else showTopPopup,
-                        isUpdateScreenOpen = if (openScreenOnResult) true else it.isUpdateScreenOpen,
-                        latestRelease = latest,
-                        allReleases = sortedReleases,
-                        newReleaseCount = newerReleases.size,
-                        aggregateFeatures = newerReleases.sumOf { r -> r.featureCount },
-                        aggregateFixes = newerReleases.sumOf { r -> r.fixCount },
-                        aggregateOptimizations = newerReleases.sumOf { r -> r.optimizationCount },
-                    )
-                }
-
-                if (isNewer) {
-                    onUpdateFound?.invoke(latest)
-                } else if (!openScreenOnResult) {
-                    onUpToDate?.invoke()
-                }
+                _uiState.value = UpdateUiState(
+                    isUpdateAvailable = true,
+                    latestRelease = latest,
+                    showTopUpdatePopup = showPopup,
+                    isUpdateScreenOpen = openScreenIfAvailable,
+                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 _uiState.update { it.copy(isChecking = false) }
                 onError?.invoke()
@@ -157,38 +123,40 @@ class UpdateViewModel(
     }
 
     fun dismissTopUpdatePopup() {
+        dismissedPopupTag = uiState.value.latestRelease?.tagName
         _uiState.update { it.copy(showTopUpdatePopup = false) }
     }
 
-    fun openUpdateScreen() {
+    fun openUpdateScreen(notifiedTag: String? = null) {
+        // Notification actions don't auto-cancel. Clear the card even on a cold
+        // start, before waiting for the cached release or a network fallback.
         UpdateNotificationHelper.cancel(appContext)
+        val state = uiState.value
+        val current = state.latestRelease
+        // While the activity was stopped the worker may have cached a newer APK.
+        // Use the tag only to invalidate stale UI. Load the APK URL from the release cache.
+        val stale = notifiedTag != null && current != null &&
+            AppUpdateHelper.isNewerVersion(current.versionClean, notifiedTag)
+        if (stale) {
+            if (state.phase is UpdatePhase.Downloading || state.phase == UpdatePhase.Installing ||
+                state.needsInstallPermissionPrompt
+            ) return
+            _uiState.value = UpdateUiState()
+        }
+        if (stale || !state.isUpdateAvailable) {
+            checkForUpdates(forceRefresh = false, openScreenIfAvailable = true)
+            return
+        }
+        checkJob?.cancel()
+        dismissedPopupTag = current?.tagName
         _uiState.update {
-            it.copy(
-                isUpdateScreenOpen = true,
-                showTopUpdatePopup = false,
-                phase = UpdatePhase.Overview,
-            )
+            it.copy(isChecking = false, isUpdateScreenOpen = true, showTopUpdatePopup = false)
         }
-        if (_uiState.value.allReleases.isEmpty()) {
-            checkForUpdates(forceRefresh = false, openScreenOnResult = true)
-        }
-    }
-
-    fun openReleaseHistory() {
-        UpdateNotificationHelper.cancel(appContext)
-        _uiState.update {
-            it.copy(
-                isUpdateScreenOpen = true,
-                showTopUpdatePopup = false,
-                phase = UpdatePhase.Overview,
-            )
-        }
-        checkForUpdates(forceRefresh = _uiState.value.allReleases.isEmpty(), openScreenOnResult = true)
     }
 
     fun closeUpdateScreen() {
         downloadJob?.cancel()
-        downloadJob = null
+        installJob?.cancel()
         _uiState.update {
             it.copy(
                 isUpdateScreenOpen = false,
@@ -199,81 +167,57 @@ class UpdateViewModel(
     }
 
     fun startDownload() {
-        val release = _uiState.value.latestRelease ?: return
-        val apkUrl = release.apkDownloadUrl ?: run {
-            _uiState.update { it.copy(phase = UpdatePhase.Error("No APK asset attached to ${release.tagName}.")) }
-            return
-        }
+        val release = uiState.value.latestRelease ?: return
+        val apkUrl = release.apkDownloadUrl ?: return
         val fileName = release.apkFileName ?: "ByteMonitor-${release.tagName}.apk"
-
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    phase = UpdatePhase.Downloading(0L, release.apkSizeBytes, 0f),
+                    phase = UpdatePhase.Downloading(DownloadEvent.Progress(0L, release.apkSizeBytes)),
+                    downloadedApk = null,
                 )
             }
             try {
-                ApkDownloader.download(
-                    context = appContext,
-                    downloadUrl = apkUrl,
-                    fileName = fileName,
-                    expectedSizeBytes = release.apkSizeBytes,
-                ).collect { event ->
+                ApkDownloader.download(appContext, apkUrl, fileName, release.apkSizeBytes).collect { event ->
                     when (event) {
                         is DownloadEvent.Progress -> {
-                            _uiState.update {
-                                it.copy(
-                                    phase = UpdatePhase.Downloading(
-                                        bytesDownloaded = event.bytesDownloaded,
-                                        totalBytes = event.totalBytes,
-                                        progress = event.fraction,
-                                    ),
-                                )
-                            }
+                            _uiState.update { it.copy(phase = UpdatePhase.Downloading(event)) }
                         }
                         is DownloadEvent.Completed -> {
                             _uiState.update { it.copy(downloadedApk = event.apkFile) }
-                            triggerInstall(event.apkFile)
+                            triggerInstall()
                         }
                     }
                 }
-            } catch (_: CancellationException) {
-                _uiState.update { it.copy(phase = UpdatePhase.Overview) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(phase = UpdatePhase.Error(e.message ?: "Download failed"))
-                }
+                _uiState.update { it.copy(phase = UpdatePhase.Error(e.message ?: "Download failed")) }
             }
         }
     }
 
     fun cancelDownload() {
         downloadJob?.cancel()
-        downloadJob = null
         _uiState.update { it.copy(phase = UpdatePhase.Overview) }
     }
 
-    fun triggerInstall(apkFile: File? = _uiState.value.downloadedApk) {
-        val file = apkFile ?: return
+    fun triggerInstall() {
+        val state = uiState.value
+        val file = state.downloadedApk ?: return
+        val release = state.latestRelease ?: return
+        if (state.phase == UpdatePhase.Installing || installJob?.isActive == true) return
         if (!ApkInstaller.canRequestPackageInstalls(appContext)) {
-            _uiState.update {
-                it.copy(
-                    phase = UpdatePhase.Installing(file),
-                    needsInstallPermissionPrompt = true,
-                )
-            }
+            _uiState.update { it.copy(phase = UpdatePhase.Overview, needsInstallPermissionPrompt = true) }
             return
         }
-        _uiState.update {
-            it.copy(
-                phase = UpdatePhase.Installing(file),
-                needsInstallPermissionPrompt = false,
-            )
-        }
-        viewModelScope.launch {
+        _uiState.update { it.copy(phase = UpdatePhase.Installing, needsInstallPermissionPrompt = false) }
+        installJob = viewModelScope.launch {
             try {
-                ApkInstaller.commitInstallSession(appContext, file)
+                ApkInstaller.commitInstallSession(appContext, file, release.versionClean)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(phase = UpdatePhase.Error(e.message ?: "Install failed")) }
             }
@@ -281,13 +225,12 @@ class UpdateViewModel(
     }
 
     fun dismissInstallPermissionPrompt() {
-        _uiState.update { it.copy(needsInstallPermissionPrompt = false, phase = UpdatePhase.Overview) }
+        _uiState.update { it.copy(needsInstallPermissionPrompt = false) }
     }
 
     fun onReturnedFromInstallSettings() {
-        val file = _uiState.value.downloadedApk ?: return
-        if (ApkInstaller.canRequestPackageInstalls(appContext)) {
-            triggerInstall(file)
+        if (uiState.value.needsInstallPermissionPrompt && ApkInstaller.canRequestPackageInstalls(appContext)) {
+            triggerInstall()
         }
     }
 }

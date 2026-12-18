@@ -35,20 +35,22 @@ data class SplitBucketArrays(
  * Uses single-pass window queries and [AutoCloseable.use] to minimize Binder IPC and cursor leaks.
  */
 class NetworkStatsDataSource(context: Context) {
-    private val statsManager =
-        context.applicationContext.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+    private val appContext = context.applicationContext
+    private val statsManager by lazy {
+        appContext.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+    }
 
     /**
      * Queries rx/tx bytes for a single [transportType] over `[startTime, endTime]`.
      * Returns `[rx, tx]`.
      */
-    fun querySummarySplit(
+    suspend fun querySummarySplit(
         transportType: Int,
         startTime: Long,
         endTime: Long,
         maxBucketSpanMs: Long = Long.MAX_VALUE,
-    ): LongArray {
-        if (endTime <= startTime) return longArrayOf(0L, 0L)
+    ): LongArray = withContext(Dispatchers.IO) {
+        if (endTime <= startTime) return@withContext longArrayOf(0L, 0L)
         var rx = 0L
         var tx = 0L
         runCatching {
@@ -63,22 +65,22 @@ class NetworkStatsDataSource(context: Context) {
                 }
             }
         }
-        return longArrayOf(rx, tx)
+        return@withContext longArrayOf(rx, tx)
     }
 
     /**
      * Queries combined cellular + Wi-Fi device split over `[startTime, endTime]`.
      * Returns `[cellRx, cellTx, wifiRx, wifiTx]`.
      */
-    fun queryDeviceSplitArray(
+    suspend fun queryDeviceSplitArray(
         startTime: Long,
         endTime: Long,
         maxBucketSpanMs: Long = Long.MAX_VALUE,
-    ): LongArray {
-        if (endTime <= startTime) return LongArray(4)
+    ): LongArray = withContext(Dispatchers.IO) {
+        if (endTime <= startTime) return@withContext LongArray(4)
         val cellular = querySummarySplit(NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime, maxBucketSpanMs)
         val wifi = querySummarySplit(NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime, maxBucketSpanMs)
-        return longArrayOf(cellular[0], cellular[1], wifi[0], wifi[1])
+        return@withContext longArrayOf(cellular[0], cellular[1], wifi[0], wifi[1])
     }
 
     /** Suspend wrapper returning [UsageSplit] over `[startTime, endTime]`. */
@@ -92,19 +94,19 @@ class NetworkStatsDataSource(context: Context) {
      * and pro-rates overlapping buckets into [starts] slots (2 Binder calls instead of 48).
      * Prefers [NetworkStats.Bucket.UID_ALL] when emitted by the OS, and skips coarse aggregates `> maxBucketSpanMs`.
      */
-    fun queryDeviceWindowBuckets(
+    suspend fun queryDeviceWindowBuckets(
         starts: List<Long>,
         windowStart: Long,
         windowEndExclusive: Long,
         maxBucketSpanMs: Long = 6L * 3_600_000L,
-    ): SplitBucketArrays {
+    ): SplitBucketArrays = withContext(Dispatchers.IO) {
         val count = starts.size
         val mobileDown = LongArray(count)
         val mobileUp = LongArray(count)
         val wifiDown = LongArray(count)
         val wifiUp = LongArray(count)
         if (count == 0 || windowEndExclusive <= windowStart) {
-            return SplitBucketArrays(mobileDown, mobileUp, wifiDown, wifiUp)
+            return@withContext SplitBucketArrays(mobileDown, mobileUp, wifiDown, wifiUp)
         }
 
         fun accumulateTransport(transport: Int, downOut: LongArray, upOut: LongArray) {
@@ -159,19 +161,19 @@ class NetworkStatsDataSource(context: Context) {
 
         accumulateTransport(NetworkCapabilities.TRANSPORT_CELLULAR, mobileDown, mobileUp)
         accumulateTransport(NetworkCapabilities.TRANSPORT_WIFI, wifiDown, wifiUp)
-        return SplitBucketArrays(mobileDown, mobileUp, wifiDown, wifiUp)
+        return@withContext SplitBucketArrays(mobileDown, mobileUp, wifiDown, wifiUp)
     }
 
     /**
      * Queries live rx/tx split for [uids] over `[startTime, endTime]`.
      * Returns `[cellRx, cellTx, wifiRx, wifiTx]`.
      */
-    fun queryAppLiveSplit(startTime: Long, endTime: Long, uids: Set<Int>): LongArray {
+    suspend fun queryAppLiveSplit(startTime: Long, endTime: Long, uids: Set<Int>): LongArray = withContext(Dispatchers.IO) {
         val res = LongArray(4)
-        if (endTime <= startTime || uids.isEmpty()) return res
+        if (endTime <= startTime || uids.isEmpty()) return@withContext res
         collectAppTransportSplit(NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime, uids, res, 0)
         collectAppTransportSplit(NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime, uids, res, 2)
-        return res
+        return@withContext res
     }
 
     /**
@@ -179,16 +181,16 @@ class NetworkStatsDataSource(context: Context) {
      * and pro-rates overlapping buckets into [starts] slots, cutting 48+ Binder IPC calls down to 2.
      * Returns `Array(starts.size) { [cellRx, cellTx, wifiRx, wifiTx] }`.
      */
-    fun queryAppWindowBuckets(
+    suspend fun queryAppWindowBuckets(
         starts: List<Long>,
         windowStart: Long,
         windowEnd: Long,
         uids: Set<Int>,
         maxBucketSpanMs: Long = Long.MAX_VALUE,
-    ): Array<LongArray> {
+    ): Array<LongArray> = withContext(Dispatchers.IO) {
         val bucketCount = starts.size
         val result = Array(bucketCount) { LongArray(4) }
-        if (windowEnd <= windowStart || uids.isEmpty() || bucketCount == 0) return result
+        if (windowEnd <= windowStart || uids.isEmpty() || bucketCount == 0) return@withContext result
 
         fun collectTransport(transport: Int, slotOffset: Int) {
             val bucket = NetworkStats.Bucket()
@@ -223,7 +225,7 @@ class NetworkStatsDataSource(context: Context) {
 
         collectTransport(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
         collectTransport(NetworkCapabilities.TRANSPORT_WIFI, 2)
-        return result
+        return@withContext result
     }
 
     private fun collectAppTransportSplit(

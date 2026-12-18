@@ -39,12 +39,18 @@ class UsageHistoryDb private constructor(context: Context) :
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.enableWriteAheadLogging()
+        // The primary connection handles all writes, including WAL checkpoints.
+        db.execSQL("PRAGMA synchronous=NORMAL")
     }
 
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tier_hour_uid_day ON $TABLE_TIER_HOUR (uid, day)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tier_day_uid_day ON $TABLE_TIER_DAY (uid, day)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tier_week_uid_start ON $TABLE_TIER_WEEK (uid, week_start)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tier_month_uid_month ON $TABLE_TIER_MONTH (uid, month)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tier_year_uid_year ON $TABLE_TIER_YEAR (uid, year)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_app_uid_package ON $TABLE_UID (package, uid)")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -298,6 +304,52 @@ class UsageHistoryDb private constructor(context: Context) :
         }
     }
 
+    internal fun totals(fromDay: Long, toDay: Long): DayUsage? {
+        readableDatabase.rawQuery(
+            """SELECT SUM(cellular_rx), SUM(cellular_tx), SUM(wifi_rx), SUM(wifi_tx)
+               FROM $TABLE_TOTALS WHERE day BETWEEN ? AND ?""",
+            arrayOf(fromDay.toString(), toDay.toString()),
+        ).use { c ->
+            if (!c.moveToFirst() || c.isNull(0)) return null
+            return DayUsage(fromDay, c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3))
+        }
+    }
+
+    internal fun hourMasks(first: Long, last: Long): Map<Long, Long> = buildMap {
+        readableDatabase.rawQuery(
+            "SELECT day, mask FROM $TABLE_HOUR_COVERAGE WHERE day BETWEEN ? AND ?",
+            arrayOf(first.toString(), last.toString()),
+        ).use { c -> while (c.moveToNext()) put(c.getLong(0), c.getLong(1)) }
+    }
+
+    internal fun appDays(first: Long, last: Long) = recordedDays(TABLE_TIER_DAY, first, last)
+    internal fun totalDays(first: Long, last: Long) = recordedDays(TABLE_TOTALS, first, last)
+
+    private fun recordedDays(table: String, first: Long, last: Long): Set<Long> = buildSet {
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT day FROM $table WHERE day BETWEEN ? AND ?",
+            arrayOf(first.toString(), last.toString()),
+        ).use { c -> while (c.moveToNext()) add(c.getLong(0)) }
+    }
+
+    /** Stream hourly blobs without materializing a full history or querying each day. */
+    internal fun forEachAppHour(
+        first: Long,
+        last: Long,
+        uids: Collection<Int>? = null,
+        consume: (day: Long, uid: Int, blob: ByteArray) -> Unit,
+    ) {
+        if (first > last || uids?.isEmpty() == true) return
+        val filter = if (uids == null) "" else " AND uid IN (" + uids.joinToString(",") { "?" } + ")"
+        val args = arrayOf(first.toString(), last.toString()) + uids.orEmpty().map { it.toString() }
+        readableDatabase.rawQuery(
+            "SELECT day, uid, hours FROM $TABLE_TIER_HOUR WHERE day BETWEEN ? AND ?$filter ORDER BY day, uid",
+            args,
+        ).use { c ->
+            while (c.moveToNext()) consume(c.getLong(0), c.getInt(1), c.getBlob(2))
+        }
+    }
+
     fun bounds(): Pair<Long, Long>? {
         readableDatabase.rawQuery("SELECT MIN(day), MAX(day) FROM $TABLE_TOTALS", null).use { cursor ->
             if (cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getLong(0) to cursor.getLong(1)
@@ -439,10 +491,10 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun deleteTotalsBefore(day: Long): Int =
-        writableDatabase.delete(TABLE_TOTALS, "day < ?", arrayOf(day.toString()))
+        writableDatabase.inTransaction { delete(TABLE_TOTALS, "day < ?", arrayOf(day.toString())) }
 
     fun deleteAppDaysBefore(day: Long): Int =
-        writableDatabase.delete(TABLE_TIER_DAY, "day < ?", arrayOf(day.toString()))
+        writableDatabase.inTransaction { delete(TABLE_TIER_DAY, "day < ?", arrayOf(day.toString())) }
 
     fun hasTotalsFor(day: Long): Boolean = rowExists(TABLE_TOTALS, "day = ?", day)
 
@@ -497,32 +549,7 @@ class UsageHistoryDb private constructor(context: Context) :
      * Atomically replaces the captured app rows for one closed hour and marks that hour complete.
      */
     fun recordHourSlot(day: Long, hour: Int, rows: List<AppHourRow>) {
-        if (hour !in 0..23) return
-        writableDatabase.inTransaction {
-            for (row in rows) {
-                if (row.hours.isEmpty()) {
-                    delete(TABLE_TIER_HOUR, "day = ? AND uid = ?", arrayOf(day.toString(), row.uid.toString()))
-                } else {
-                    insertWithOnConflict(
-                        TABLE_TIER_HOUR,
-                        null,
-                        ContentValues(3).apply {
-                            put("day", day)
-                            put("uid", row.uid)
-                            put("hours", row.hours)
-                        },
-                        SQLiteDatabase.CONFLICT_REPLACE,
-                    )
-                }
-            }
-            val mask = hourMask(day) or (1L shl hour)
-            insertWithOnConflict(
-                TABLE_HOUR_COVERAGE,
-                null,
-                ContentValues(2).apply { put("day", day); put("mask", mask) },
-                SQLiteDatabase.CONFLICT_REPLACE,
-            )
-        }
+        if (hour in 0..23) recordDayHours(day, rows, 1L shl hour)
     }
 
     fun deleteAppHoursBefore(day: Long) {
@@ -546,20 +573,16 @@ class UsageHistoryDb private constructor(context: Context) :
     /** Atomically stores per-UID hourly blobs for [day] and updates [TABLE_HOUR_COVERAGE] in one transaction. */
     fun recordDayHours(day: Long, rows: List<AppHourRow>, coverageMask: Long) {
         writableDatabase.inTransaction {
-            for (row in rows) {
-                if (row.hours.isEmpty()) {
-                    delete(TABLE_TIER_HOUR, "day = ? AND uid = ?", arrayOf(day.toString(), row.uid.toString()))
-                } else {
-                    insertWithOnConflict(
-                        TABLE_TIER_HOUR,
-                        null,
-                        ContentValues(3).apply {
-                            put("day", day)
-                            put("uid", row.uid)
-                            put("hours", row.hours)
-                        },
-                        SQLiteDatabase.CONFLICT_REPLACE,
-                    )
+            compileStatement("INSERT OR REPLACE INTO $TABLE_TIER_HOUR (day, uid, hours) VALUES (?, ?, ?)").use { insert ->
+                insert.bindLong(1, day)
+                for (row in rows) {
+                    if (row.hours.isEmpty()) {
+                        delete(TABLE_TIER_HOUR, "day = ? AND uid = ?", arrayOf(day.toString(), row.uid.toString()))
+                    } else {
+                        insert.bindLong(2, row.uid.toLong())
+                        insert.bindBlob(3, row.hours)
+                        insert.executeInsert()
+                    }
                 }
             }
             val mergedMask = hourMask(day) or coverageMask
@@ -741,6 +764,11 @@ class UsageHistoryDb private constructor(context: Context) :
         )
     }
 
+    internal fun uidsForPackage(packageName: String): List<Int> =
+        readableDatabase.queryList("SELECT uid FROM $TABLE_UID WHERE package = ?", arrayOf(packageName)) {
+            it.getInt(0)
+        }
+
     fun knownUids(): Map<Int, String> =
         readableDatabase.queryList("SELECT uid, package FROM $TABLE_UID") { c ->
             c.getInt(0) to c.getString(1)
@@ -783,11 +811,10 @@ class UsageHistoryDb private constructor(context: Context) :
         if (firstDay != null) cv.put("first_day", firstDay)
         if (lastRollup != null) cv.put("last_rollup", lastRollup)
         if (horizonDay != null) cv.put("horizon_day", horizonDay)
-        if (cv.size() > 0) {
-            val updated = writableDatabase.update(TABLE_ARCHIVE_META, cv, "id = 1", null)
-            if (updated == 0) {
+        if (cv.size() > 0) writableDatabase.inTransaction {
+            if (update(TABLE_ARCHIVE_META, cv, "id = 1", null) == 0) {
                 cv.put("id", 1)
-                writableDatabase.insertWithOnConflict(TABLE_ARCHIVE_META, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                insertWithOnConflict(TABLE_ARCHIVE_META, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
             }
         }
     }
@@ -818,10 +845,14 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun checkpoint() {
-        runCatching {
-            writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
-        }
+        runCatching { checkpointForBackup() }
     }
+
+    internal fun checkpointForBackup(): Boolean =
+        writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+            // A busy checkpoint leaves committed rows in the WAL, outside the backup file.
+            cursor.moveToFirst() && cursor.getInt(0) == 0
+        }
 
     private fun rowExists(table: String, where: String, key: Long): Boolean {
         readableDatabase.rawQuery("SELECT 1 FROM $table WHERE $where LIMIT 1", arrayOf(key.toString()))

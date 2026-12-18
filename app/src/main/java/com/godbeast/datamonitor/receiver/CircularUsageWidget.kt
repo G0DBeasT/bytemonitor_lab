@@ -26,6 +26,7 @@ class CircularUsageWidget : BaseUsageWidgetProvider<UsageSplit>() {
     override val defaultPortraitHeightDp: Float = 180f
 
     override suspend fun loadData(context: Context): UsageSplit = todayDownloadUploadTotals(context)
+    internal override suspend fun loadBatchData(batch: WidgetBatch) = batch.today.split
 
     override fun shouldSkipUpdate(
         context: Context,

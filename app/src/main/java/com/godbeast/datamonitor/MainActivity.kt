@@ -1,18 +1,24 @@
 package com.godbeast.datamonitor
 
+import android.Manifest
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsetsController
+import android.window.SplashScreenView
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -39,6 +45,8 @@ import com.godbeast.datamonitor.receiver.WidgetUpdateScheduler
 import com.godbeast.datamonitor.utils.NotificationCleanup
 import com.godbeast.datamonitor.ui.dialogs.ChangelogDialog
 import android.widget.Toast
+import com.godbeast.datamonitor.data.update.ApkDownloader
+import com.godbeast.datamonitor.data.update.ReleaseChangelogParser
 import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
 import com.godbeast.datamonitor.data.update.UpdateNotificationHelper
 import com.godbeast.datamonitor.ui.screens.MainScreen
@@ -55,10 +63,10 @@ import com.godbeast.datamonitor.ui.viewmodels.OnboardingViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
 import com.godbeast.datamonitor.ui.viewmodels.SpeedTestViewModel
 import com.godbeast.datamonitor.ui.viewmodels.UpdateViewModel
-import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -68,7 +76,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 // Compose UI hosting, and notification-free widget refresh scheduling.
 class MainActivity : ComponentActivity() {
 
-    private var pendingUpdateNavTarget by mutableStateOf<String?>(null)
+    private var pendingUpdateIntent by mutableStateOf<Intent?>(null)
+    private val pendingUpdateNavTarget: String?
+        get() = pendingUpdateIntent?.getStringExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET)
     private var lastIsDarkTheme: Boolean? = null
     private var lastThemeMode: String? = null // "system", "light", "dark"
 
@@ -168,29 +178,37 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingUpdateNavTarget = intent.getStringExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET)
+        if (intent.hasExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET)) {
+            pendingUpdateIntent = intent
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        pendingUpdateNavTarget = intent?.getStringExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET)
+        pendingUpdateIntent = intent?.takeIf { it.hasExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET) }
 
         // Remove any ongoing usage notification left over from older versions.
         NotificationCleanup.removeLegacyNotifications(this)
 
         splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
-            val iconView = splashScreenViewProvider.iconView
             val splashView = splashScreenViewProvider.view
-
-            iconView.animate()
-                .scaleX(1.15f)
-                .scaleY(1.15f)
-                .alpha(0f)
-                .setDuration(250L)
-                .setInterpolator(android.view.animation.AccelerateInterpolator())
-                .start()
+            // Non-launcher starts can have an iconless splash. AndroidX 1.0 expects an icon.
+            val iconView: View? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && splashView is SplashScreenView) {
+                splashView.iconView
+            } else {
+                splashScreenViewProvider.iconView
+            }
+            if (iconView != null) {
+                iconView.animate()
+                    .scaleX(1.15f)
+                    .scaleY(1.15f)
+                    .alpha(0f)
+                    .setDuration(250L)
+                    .setInterpolator(android.view.animation.AccelerateInterpolator())
+                    .start()
+            }
 
             splashView.animate()
                 .alpha(0f)
@@ -287,11 +305,37 @@ class MainActivity : ComponentActivity() {
                     val currentVersionCode = BuildConfig.VERSION_CODE
                     val (showChangelog, setShowChangelog) = remember { mutableStateOf(false) }
 
-                    val lastVersionCode by repository.lastVersionCode.collectAsState(-1)
-
                     val checkUpdatesAutomatically by repository.checkUpdatesAutomatically.collectAsState(true)
                     val updateNotificationsEnabled by repository.updateNotificationsEnabled.collectAsState(true)
+                    val hasPromptedUpdateNotifications by repository.hasPromptedUpdateNotifications.collectAsState(true)
                     var homeTabRequestToken by remember { mutableStateOf(0) }
+
+                    val notifPermissionLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestPermission(),
+                    ) { granted ->
+                        lifecycleScope.launch {
+                            repository.setHasPromptedUpdateNotifications(true)
+                            repository.setUpdateNotificationsEnabled(granted)
+                        }
+                    }
+
+                    LaunchedEffect(onboardingCompleted, updateNotificationsEnabled, hasPromptedUpdateNotifications) {
+                        if (onboardingCompleted == true &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            updateNotificationsEnabled &&
+                            !hasPromptedUpdateNotifications
+                        ) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                repository.setHasPromptedUpdateNotifications(true)
+                            } else {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    }
 
                     LaunchedEffect(onboardingCompleted, checkUpdatesAutomatically, updateNotificationsEnabled) {
                         if (onboardingCompleted == true) {
@@ -302,35 +346,53 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // Keep the notification target pending through cache cleanup and the
+                    // startup decision. Otherwise the navigation effect can consume it first.
+                    var updateStartupReady by remember(onboardingCompleted) { mutableStateOf(false) }
                     LaunchedEffect(onboardingCompleted) {
-                        if (onboardingCompleted == true && checkUpdatesAutomatically) {
-                            updateViewModel.checkForUpdates(forceRefresh = false)
+                        if (onboardingCompleted != true) return@LaunchedEffect
+                        // Invalidate the old build's cache before a startup check can read it.
+                        val lastVersionCode = repository.lastVersionCode.first()
+                        if (lastVersionCode < currentVersionCode) {
+                            withContext(Dispatchers.IO) {
+                                ReleaseChangelogParser.clearCache(applicationContext)
+                                ApkDownloader.clearCache(applicationContext)
+                                UpdateNotificationHelper.cancel(applicationContext)
+                            }
+                            repository.setIgnoredUpdateVersion("")
+                            repository.updateLastVersionCode(currentVersionCode)
                         }
+                        if (repository.checkUpdatesAutomatically.first() &&
+                            pendingUpdateNavTarget != UpdateNotificationHelper.TARGET_UPDATE_SCREEN
+                        ) {
+                            updateViewModel.checkForUpdates(
+                                forceRefresh = false,
+                                showPopupIfAvailable = true,
+                            )
+                        }
+                        updateStartupReady = true
                     }
 
-                    LaunchedEffect(onboardingCompleted, pendingUpdateNavTarget) {
-                        val navTarget = pendingUpdateNavTarget
-                        if (onboardingCompleted == true && navTarget != null) {
-                            when (navTarget) {
+                    LaunchedEffect(updateStartupReady, pendingUpdateIntent) {
+                        val request = pendingUpdateIntent
+                        if (updateStartupReady && request != null) {
+                            when (pendingUpdateNavTarget) {
                                 UpdateNotificationHelper.TARGET_HOME -> {
                                     homeTabRequestToken++
-                                    updateViewModel.checkForUpdates(forceRefresh = false)
+                                    updateViewModel.checkForUpdates(
+                                        forceRefresh = false,
+                                        showPopupIfAvailable = true,
+                                    )
                                 }
                                 UpdateNotificationHelper.TARGET_UPDATE_SCREEN -> {
-                                    updateViewModel.openUpdateScreen()
+                                    updateViewModel.openUpdateScreen(
+                                        notifiedTag = request.getStringExtra(UpdateNotificationHelper.EXTRA_UPDATE_TAG),
+                                    )
                                 }
                             }
-                            pendingUpdateNavTarget = null
-                        }
-                    }
-
-                    // Check for version code changes to determine if we should update settings or trigger release changes.
-                    LaunchedEffect(onboardingCompleted, lastVersionCode) {
-                        if ((onboardingCompleted == true) && (lastVersionCode != -1)) {
-                            if (lastVersionCode < currentVersionCode) {
-                                delay(1000.milliseconds)
-                                repository.updateLastVersionCode(currentVersionCode)
-                            }
+                            pendingUpdateIntent = null
+                            request.removeExtra(UpdateNotificationHelper.EXTRA_UPDATE_NAV_TARGET)
+                            request.removeExtra(UpdateNotificationHelper.EXTRA_UPDATE_TAG)
                         }
                     }
 
@@ -380,8 +442,8 @@ class MainActivity : ComponentActivity() {
                                                 Toast.makeText(this@MainActivity, R.string.toast_checking_updates, Toast.LENGTH_SHORT).show()
                                                 updateViewModel.checkForUpdates(
                                                     forceRefresh = true,
-                                                    openScreenOnResult = false,
-                                                    showPopupIfAvailable = true,
+                                                    openScreenIfAvailable = true,
+                                                    showPopupIfAvailable = false,
                                                     onUpToDate = {
                                                         Toast.makeText(this@MainActivity, R.string.toast_app_up_to_date, Toast.LENGTH_SHORT).show()
                                                     },

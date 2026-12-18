@@ -19,12 +19,12 @@ import com.godbeast.datamonitor.BuildConfig
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
-import com.godbeast.datamonitor.ui.theme.WidgetThemeResolver
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 
 /**
  * Shared base class for ByteMonitor's home-screen usage widgets.
@@ -79,28 +79,30 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        WidgetUpdateScheduler.schedule(context, enabled = true, updateExisting = false)
+        runAsync("onEnabled") {
+            WidgetUpdateScheduler.schedule(context.applicationContext, enabled = true, updateExisting = false)
+        }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        for (id in appWidgetIds) {
-            onWidgetDeleted(context, id)
+        runAsync("onDeleted") {
+            for (id in appWidgetIds) onWidgetDeleted(context.applicationContext, id)
         }
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        if (!hasAnyPlacedWidgets(context)) {
-            WidgetUpdateScheduler.schedule(context, enabled = false)
+        runAsync("onDisabled") {
+            if (!hasAnyPlacedWidgets(context)) {
+                WidgetUpdateScheduler.schedule(context.applicationContext, enabled = false)
+            }
         }
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         runAsync("onUpdate") {
-            for (id in appWidgetIds) {
-                updateWidgetSuspend(context, appWidgetManager, id, force = true)
-            }
+            WidgetRefresh.submit(context, appWidgetManager, appWidgetIds.map { WidgetRequest(this, it, true) })
         }
     }
 
@@ -134,9 +136,7 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
             } else {
                 existing
             }
-            for (id in targetIds) {
-                updateWidgetSuspend(context, manager, id, force = true)
-            }
+            WidgetRefresh.submit(context, manager, targetIds.map { WidgetRequest(this, it, true) })
         }
     }
 
@@ -147,8 +147,22 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
         force: Boolean = true,
         optionsOverride: Bundle? = null,
     ) {
+        WidgetRefresh.submit(
+            context, appWidgetManager, listOf(WidgetRequest(this, appWidgetId, force, optionsOverride)),
+        )
+    }
+
+    internal open suspend fun loadBatchData(batch: WidgetBatch): TData = loadData(batch.context)
+
+    internal suspend fun renderWidget(
+        batch: WidgetBatch,
+        appWidgetManager: AppWidgetManager,
+        request: WidgetRequest,
+    ) {
+        val context = batch.context
+        val appWidgetId = request.id
         runCatching {
-            val options = optionsOverride ?: appWidgetManager.getAppWidgetOptions(appWidgetId)
+            val options = request.options ?: appWidgetManager.getAppWidgetOptions(appWidgetId)
             val sizes = resolveWidgetOrientationSizes(
                 options = options,
                 minWidthDp = minWidthDp,
@@ -159,9 +173,9 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
             )
             val allSizes = listOf(sizes.portraitDp, sizes.landscapeDp)
 
-            val theme = WidgetThemeResolver.resolve(context)
-            val data = loadData(context)
-            if (shouldSkipUpdate(context, appWidgetId, data, allSizes, theme, force)) {
+            val theme = batch.theme
+            val data = loadBatchData(batch)
+            if (shouldSkipUpdate(context, appWidgetId, data, allSizes, theme, request.force)) {
                 return
             }
 
@@ -179,14 +193,14 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
 
             val rootViews: RemoteViews = if (sameSize) {
                 buildSingleRemoteViews(
-                    context, data, sizes.portraitDp, density, variantCount = 1, theme, pendingIntent,
+                    batch, data, sizes.portraitDp, density, variantCount = 1, theme, pendingIntent,
                 )
             } else {
                 val portraitViews = buildSingleRemoteViews(
-                    context, data, sizes.portraitDp, density, variantCount = 2, theme, pendingIntent,
+                    batch, data, sizes.portraitDp, density, variantCount = 2, theme, pendingIntent,
                 )
                 val landscapeViews = buildSingleRemoteViews(
-                    context, data, sizes.landscapeDp, density, variantCount = 2, theme, pendingIntent,
+                    batch, data, sizes.landscapeDp, density, variantCount = 2, theme, pendingIntent,
                 )
                 @Suppress("DEPRECATION")
                 RemoteViews(landscapeViews, portraitViews)
@@ -199,7 +213,7 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
     }
 
     private fun buildSingleRemoteViews(
-        context: Context,
+        batch: WidgetBatch,
         data: TData,
         sizeDp: SizeF,
         displayDensity: Float,
@@ -213,15 +227,17 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
             insetDp = contentInsetDp,
             variantCount = variantCount,
         )
-        val bitmap = renderBitmap(
-            data = data,
-            widthPx = spec.widthPx,
-            heightPx = spec.heightPx,
-            density = spec.effectiveDensity,
-            theme = theme,
-        )
+        val bitmap = batch.image(layoutResId, spec) {
+            renderBitmap(
+                data = data,
+                widthPx = spec.widthPx,
+                heightPx = spec.heightPx,
+                density = spec.effectiveDensity,
+                theme = theme,
+            )
+        }
 
-        return RemoteViews(context.packageName, layoutResId).apply {
+        return RemoteViews(batch.context.packageName, layoutResId).apply {
             setOnClickPendingIntent(R.id.widget_container, pendingIntent)
             if (usesXmlCardBackground) {
                 applyCardLayer(R.id.widget_bg_fill, theme.cardBackground, theme.backgroundOpacity)
@@ -247,11 +263,12 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
         val pendingResult = goAsync()
         widgetScope.launch {
             try {
-                block()
+                // Rendering runs in the supervised widget scope even if the broadcast budget expires.
+                withTimeoutOrNull(8_000L) { block() }
             } catch (e: Exception) {
                 Log.e(logTag, "Error in $op", e)
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }

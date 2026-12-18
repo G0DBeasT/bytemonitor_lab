@@ -63,11 +63,15 @@ class UserPreferencesRepository(private val context: Context) {
         val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
         val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
         val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
+        val HAS_PROMPTED_UPDATE_NOTIFICATIONS = booleanPreferencesKey("has_prompted_update_notifications")
         val THEME_TRANSITION_KIND = stringPreferencesKey("theme_transition_kind")
         val SCREEN_TRANSITION_KIND = stringPreferencesKey("screen_transition_kind")
     }
 
-    private val preferencesFlow = context.dataStore.data
+    // DataStore owns the in-memory snapshot and serializes edits. Keep one shared
+    // source of truth for initial reads and distinct per-setting projections.
+    private val preferences = context.dataStore
+    private val preferencesFlow = preferences.data
         .catch { exception ->
             if (exception is IOException) {
                 emit(emptyPreferences())
@@ -159,6 +163,25 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.LAST_VERSION_CODE] ?: 0
         }.distinctUntilChanged()
 
+    internal data class ChartPreferences(val type: String, val range: String, val start: Long?, val end: Long?)
+
+    internal val chartPreferences: Flow<ChartPreferences> = preferencesFlow.map { prefs ->
+        ChartPreferences(
+            prefs[PreferencesKeys.USAGE_CHART_TYPE] ?: "COMBINED",
+            prefs[PreferencesKeys.CHART_RANGE] ?: "MONTH",
+            prefs[PreferencesKeys.CHART_CUSTOM_START],
+            prefs[PreferencesKeys.CHART_CUSTOM_END],
+        )
+    }.distinctUntilChanged()
+
+    internal suspend fun selectCustomChartRange(start: Long, end: Long) {
+        preferences.edit { prefs ->
+            prefs[PreferencesKeys.CHART_CUSTOM_START] = start
+            prefs[PreferencesKeys.CHART_CUSTOM_END] = end
+            prefs[PreferencesKeys.CHART_RANGE] = "CUSTOM"
+        }
+    }
+
     val usageChartType: Flow<String> = preferencesFlow
         .map { preferences ->
             preferences[PreferencesKeys.USAGE_CHART_TYPE] ?: "COMBINED"
@@ -215,10 +238,21 @@ class UserPreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.UPDATE_NOTIFICATIONS_ENABLED] ?: true
         }.distinctUntilChanged()
 
+    val hasPromptedUpdateNotifications: Flow<Boolean> = preferencesFlow
+        .map { preferences ->
+            preferences[PreferencesKeys.HAS_PROMPTED_UPDATE_NOTIFICATIONS] ?: false
+        }.distinctUntilChanged()
+
     // --- Preferences Write Operations ---
 
-    suspend fun getInitialThemeSettings(): ThemeSettings {
-        val prefs = context.dataStore.data.first()
+    suspend fun getInitialThemeSettings(): ThemeSettings = themeSettings(preferences.data.first())
+
+    internal suspend fun widgetThemeSettings(): Pair<ThemeSettings, Int> {
+        val prefs = preferencesFlow.first()
+        return themeSettings(prefs) to (prefs[PreferencesKeys.WIDGET_BACKGROUND_OPACITY] ?: 100).coerceIn(0, 100)
+    }
+
+    private fun themeSettings(prefs: Preferences): ThemeSettings {
         val rawMode = prefs[PreferencesKeys.THEME_MODE]
         return ThemeSettings(
             themeMode = ThemeMode.normalize(rawMode),
@@ -228,13 +262,13 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.ONBOARDING_COMPLETED] = completed
         }
     }
 
     suspend fun saveThemeMode(mode: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             if (preferences[PreferencesKeys.APP_THEME] == null) {
                 preferences[PreferencesKeys.APP_THEME] = resolveAppTheme(preferences)
             }
@@ -244,70 +278,70 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setUseAmoled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.USE_AMOLED] = enabled
         }
         refreshAllWidgets(context)
     }
 
     suspend fun saveAppTheme(themeKey: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.APP_THEME] = AppTheme.fromKey(themeKey).key
         }
         refreshAllWidgets(context)
     }
 
     suspend fun setThemeTransitionKind(kind: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.THEME_TRANSITION_KIND] = kind
         }
     }
 
     suspend fun setScreenTransitionKind(kind: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.SCREEN_TRANSITION_KIND] = kind
         }
     }
 
     suspend fun saveUsageTimeFilter(filter: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.USAGE_TIME_FILTER] = filter
         }
     }
 
     suspend fun saveUsageNetworkFilter(filter: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.USAGE_NETWORK_FILTER] = filter
         }
     }
 
     suspend fun saveUsageCustomRange(start: Long, end: Long) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.USAGE_CUSTOM_START] = start
             preferences[PreferencesKeys.USAGE_CUSTOM_END] = end
         }
     }
 
     suspend fun updateLastVersionCode(versionCode: Int) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.LAST_VERSION_CODE] = versionCode
         }
     }
 
     suspend fun saveUsageChartType(type: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.USAGE_CHART_TYPE] = type
         }
     }
 
     suspend fun saveChartRange(range: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.CHART_RANGE] = range
         }
     }
 
     suspend fun saveChartCustomRange(start: Long, end: Long) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.CHART_CUSTOM_START] = start
             preferences[PreferencesKeys.CHART_CUSTOM_END] = end
         }
@@ -315,46 +349,52 @@ class UserPreferencesRepository(private val context: Context) {
 
 
     suspend fun setWidgetUsageType(type: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.WIDGET_USAGE_TYPE] = type
         }
     }
 
     suspend fun setWidgetBackgroundOpacity(opacityPercent: Int) {
         val clamped = opacityPercent.coerceIn(0, 100)
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.WIDGET_BACKGROUND_OPACITY] = clamped
         }
         refreshAllWidgets(context, force = true)
     }
 
     suspend fun setCheckUpdatesAutomatically(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.CHECK_UPDATES_AUTOMATICALLY] = enabled
         }
     }
 
     suspend fun setLastUpdateCheckTime(time: Long) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.LAST_UPDATE_CHECK_TIME] = time
         }
     }
 
     suspend fun setIgnoredUpdateVersion(version: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.IGNORED_UPDATE_VERSION] = version
         }
     }
 
     suspend fun setLastNotifiedUpdateTag(tag: String) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.LAST_NOTIFIED_UPDATE_TAG] = tag
         }
     }
 
     suspend fun setUpdateNotificationsEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        preferences.edit { preferences ->
             preferences[PreferencesKeys.UPDATE_NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setHasPromptedUpdateNotifications(prompted: Boolean) {
+        preferences.edit { preferences ->
+            preferences[PreferencesKeys.HAS_PROMPTED_UPDATE_NOTIFICATIONS] = prompted
         }
     }
 }

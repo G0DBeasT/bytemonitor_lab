@@ -7,8 +7,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.godbeast.datamonitor.data.dataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -32,16 +35,20 @@ class SpeedTestHistoryStore(private val context: Context) {
         if (e is IOException) emit(emptyPreferences()) else throw e
     }
 
-    val recentRuns: Flow<List<SpeedTestRun>> = prefsFlow.map { prefs ->
-        val raw = prefs[Keys.RECENT_RUNS_JSON] ?: return@map emptyList()
-        runCatching { json.decodeFromString<List<SpeedTestRun>>(raw) }.getOrDefault(emptyList())
-    }
+    val recentRuns: Flow<List<SpeedTestRun>> = prefsFlow.map { it[Keys.RECENT_RUNS_JSON] }
+        .distinctUntilChanged()
+        .map { value ->
+            val raw = value ?: return@map emptyList()
+            runCatching { json.decodeFromString<List<SpeedTestRun>>(raw) }.getOrDefault(emptyList())
+        }.flowOn(Dispatchers.Default)
 
-    val bestByNetwork: Flow<Map<String, NetworkBestMetrics>> = prefsFlow.map { prefs ->
-        val raw = prefs[Keys.BEST_BY_NETWORK_JSON] ?: return@map emptyMap()
-        runCatching { json.decodeFromString<Map<String, NetworkBestMetrics>>(raw) }
-            .getOrDefault(emptyMap())
-    }
+    val bestByNetwork: Flow<Map<String, NetworkBestMetrics>> = prefsFlow.map { it[Keys.BEST_BY_NETWORK_JSON] }
+        .distinctUntilChanged()
+        .map { value ->
+            val raw = value ?: return@map emptyMap()
+            runCatching { json.decodeFromString<Map<String, NetworkBestMetrics>>(raw) }
+                .getOrDefault(emptyMap())
+        }.flowOn(Dispatchers.Default)
 
     fun resolveCurrentNetworkKey(): String {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

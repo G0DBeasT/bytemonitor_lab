@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class SpeedTestViewModel(
@@ -43,10 +44,15 @@ class SpeedTestViewModel(
         }
 
         activeTestJob = viewModelScope.launch {
+            val run = this
+            fun publish(transform: (SpeedTestUiState) -> SpeedTestUiState) {
+                _uiState.update { if (run.isActive) transform(it) else it }
+            }
+
             try {
                 engine.runFullTest(object : SpeedTestEngine.Listener {
                     override fun onPhaseChanged(phase: SpeedTestPhase, progress: Float) {
-                        _uiState.update { state ->
+                        publish { state ->
                             val autoTab = when (phase) {
                                 SpeedTestPhase.DOWNLOAD -> SpeedTestChartTab.DOWNLOAD
                                 SpeedTestPhase.UPLOAD -> SpeedTestChartTab.UPLOAD
@@ -61,7 +67,7 @@ class SpeedTestViewModel(
                     }
 
                     override fun onLatencyResult(latencyMs: Double, jitterMs: Double) {
-                        _uiState.update {
+                        publish {
                             it.copy(
                                 latencyMs = latencyMs,
                                 jitterMs = jitterMs,
@@ -76,7 +82,7 @@ class SpeedTestViewModel(
                         phaseFraction: Float,
                         overallProgress: Float,
                     ) {
-                        _uiState.update { state ->
+                        publish { state ->
                             state.copy(
                                 phase = SpeedTestPhase.DOWNLOAD,
                                 progress = overallProgress.coerceIn(0f, 1f),
@@ -89,7 +95,7 @@ class SpeedTestViewModel(
                     }
 
                     override fun onDownloadComplete(finalMBps: Double, peakMBps: Double) {
-                        _uiState.update {
+                        publish {
                             it.copy(
                                 finalDownloadMBps = finalMBps,
                                 downloadAverageMBps = finalMBps,
@@ -105,7 +111,7 @@ class SpeedTestViewModel(
                         phaseFraction: Float,
                         overallProgress: Float,
                     ) {
-                        _uiState.update { state ->
+                        publish { state ->
                             state.copy(
                                 phase = SpeedTestPhase.UPLOAD,
                                 progress = overallProgress.coerceIn(0f, 1f),
@@ -118,7 +124,7 @@ class SpeedTestViewModel(
                     }
 
                     override fun onUploadComplete(finalMBps: Double, peakMBps: Double) {
-                        _uiState.update {
+                        publish {
                             it.copy(
                                 finalUploadMBps = finalMBps,
                                 uploadAverageMBps = finalMBps,
@@ -129,21 +135,17 @@ class SpeedTestViewModel(
                     }
                 })
 
-                _uiState.update {
+                publish {
                     it.copy(
                         phase = SpeedTestPhase.COMPLETE,
                         progress = 1f,
                     )
                 }
-            } catch (_: CancellationException) {
-                _uiState.update {
-                    it.copy(
-                        phase = SpeedTestPhase.IDLE,
-                        progress = 0f,
-                    )
-                }
+            } catch (cancelled: CancellationException) {
+                // stopTest owns the reset. A superseded job must never reset a new run.
+                throw cancelled
             } catch (e: Throwable) {
-                _uiState.update {
+                publish {
                     it.copy(
                         phase = SpeedTestPhase.ERROR,
                         progress = 0f,

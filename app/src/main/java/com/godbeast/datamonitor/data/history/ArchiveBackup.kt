@@ -1,34 +1,30 @@
 package com.godbeast.datamonitor.data.history
 
 import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 object ArchiveBackup {
 
-    private const val TAG = "ArchiveBackup"
-    private const val DB_NAME = "usage_history.db"
+    internal const val TAG = "ArchiveBackup"
     const val ARCHIVE_EXTENSION = ".bmarchive"
     const val MIME_TYPE_ARCHIVE = "application/octet-stream"
 
-    private const val SUBFOLDER = "ByteMonitor"
+    internal const val SUBFOLDER = "ByteMonitor"
     private const val RELATIVE_DOCUMENTS_DIR = "Documents/$SUBFOLDER/"
     private const val LATEST_FILENAME = "bytemonitor-latest.bmarchive"
     private const val META_LAST_AUTO_BACKUP_DAY = "last_auto_backup_day"
@@ -41,8 +37,6 @@ object ArchiveBackup {
 
     private val CANONICAL_MONTHLY_REGEX = Regex("^bytemonitor-(\\d{4}-\\d{2})\\.bmarchive$", RegexOption.IGNORE_CASE)
     private val MONTHLY_KEY_REGEX = Regex("^bytemonitor-(\\d{4}-\\d{2}).*\\.bmarchive.*$", RegexOption.IGNORE_CASE)
-    private val SQLITE_MAGIC_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
-    private const val SQLITE_MIN_HEADER_BYTES = 100L
 
     private val backupMutex = Mutex()
 
@@ -86,7 +80,7 @@ object ArchiveBackup {
                 .sortedBy { it.first }
             var mergedCount = 0
             for ((_, fileUri) in files) {
-                if (importArchiveInternal(context, fileUri)) {
+                if (ArchiveImporter.merge(context, fileUri)) {
                     mergedCount++
                 }
             }
@@ -136,30 +130,30 @@ object ArchiveBackup {
                 if (linkedTree != null) {
                     val existingLatest = findSafFile(context, linkedTree, LATEST_FILENAME)
                     if (existingLatest != null && backupHasOlderData(context, existingLatest, localOldest)) {
-                        importArchiveInternal(context, existingLatest)
+                        ArchiveImporter.merge(context, existingLatest)
                     }
                 }
 
-                db.checkpoint()
-                val dbFile = context.getDatabasePath(DB_NAME)
-                if (!isHealthySqliteArchive(dbFile)) {
-                    Log.w(TAG, "syncAutoBackup aborted: local database failed integrity check")
-                    return@withContext false
-                }
+                val dailyOk = ArchiveExporter.withSnapshot(context) { dbFile ->
+                    if (!isHealthySqliteArchive(dbFile)) {
+                        Log.w(TAG, "syncAutoBackup aborted: local database failed integrity check")
+                        return@withSnapshot false
+                    }
 
-                val monthStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
-                val monthlyName = "bytemonitor-$monthStr$ARCHIVE_EXTENSION"
+                    val monthStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
+                    val monthlyName = "bytemonitor-$monthStr$ARCHIVE_EXTENSION"
 
-                val dailyOk = if (linkedTree != null) {
-                    val ok1 = writeOrOverwriteSafFile(context, linkedTree, dbFile, LATEST_FILENAME)
-                    writeOrOverwriteSafFile(context, linkedTree, dbFile, monthlyName)
-                    pruneOldSafMonthlySnapshots(context, linkedTree)
-                    ok1
-                } else {
-                    val ok1 = writeOrUpdateDocumentsMediaStore(context, dbFile, LATEST_FILENAME)
-                    writeOrUpdateDocumentsMediaStore(context, dbFile, monthlyName)
-                    pruneOldDocumentsSnapshots(context)
-                    ok1
+                    if (linkedTree != null) {
+                        val ok1 = ArchiveExporter.writeOrOverwriteSafFile(context, linkedTree, dbFile, LATEST_FILENAME)
+                        ArchiveExporter.writeOrOverwriteSafFile(context, linkedTree, dbFile, monthlyName)
+                        pruneOldSafMonthlySnapshots(context, linkedTree)
+                        ok1
+                    } else {
+                        val ok1 = ArchiveExporter.writeOrUpdateDocumentsMediaStore(context, dbFile, LATEST_FILENAME)
+                        ArchiveExporter.writeOrUpdateDocumentsMediaStore(context, dbFile, monthlyName)
+                        pruneOldDocumentsSnapshots(context)
+                        ok1
+                    }
                 }
 
                 if (dailyOk) {
@@ -200,7 +194,7 @@ object ArchiveBackup {
                 if (treeUri != null) {
                     val safCandidates = orderedRestoreCandidatesSaf(context, treeUri)
                     for (candidateUri in safCandidates) {
-                        if (importArchiveInternal(context, candidateUri)) {
+                        if (ArchiveImporter.merge(context, candidateUri)) {
                             db.setMeta("auto_restore_checked", 1L)
                             return@withContext true
                         }
@@ -210,7 +204,7 @@ object ArchiveBackup {
                 // 2. Fallback: Documents/ByteMonitor via MediaStore (latest first, then newest monthly checkpoints)
                 val docCandidates = orderedRestoreCandidatesMediaStore(context)
                 for (candidateUri in docCandidates) {
-                    if (importArchiveInternal(context, candidateUri)) {
+                    if (ArchiveImporter.merge(context, candidateUri)) {
                         db.setMeta("auto_restore_checked", 1L)
                         return@withContext true
                     }
@@ -225,46 +219,12 @@ object ArchiveBackup {
         }
     }
 
-    internal fun hasValidSqliteHeader(file: File): Boolean {
-        if (!file.exists() || file.length() < SQLITE_MIN_HEADER_BYTES) return false
-        return runCatching {
-            val header = ByteArray(SQLITE_MAGIC_HEADER.size)
-            FileInputStream(file).use { input ->
-                var read = 0
-                while (read < header.size) {
-                    val count = input.read(header, read, header.size - read)
-                    if (count <= 0) return false
-                    read += count
-                }
-            }
-            header.contentEquals(SQLITE_MAGIC_HEADER)
-        }.getOrDefault(false)
-    }
+    internal fun hasValidSqliteHeader(file: File) = ArchiveValidator.hasValidSqliteHeader(file)
 
     internal fun isHealthySqliteArchive(
         file: File,
-        integrityInspector: (File) -> Boolean = ::inspectSqliteWithAndroidDb,
-    ): Boolean {
-        if (!hasValidSqliteHeader(file)) return false
-        return runCatching { integrityInspector(file) }.getOrDefault(false)
-    }
-
-    private fun inspectSqliteWithAndroidDb(file: File): Boolean {
-        return try {
-            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { testDb ->
-                val integrityOk = testDb.rawQuery("PRAGMA quick_check(1)", null).use { c ->
-                    c.moveToFirst() && c.getString(0).equals("ok", ignoreCase = true)
-                }
-                if (!integrityOk) return false
-                testDb.rawQuery(
-                    "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name IN ('tier_hour', 'app_hour', 'daily_usage')",
-                    null,
-                ).use { it.moveToFirst() }
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
+        integrityInspector: (File) -> Boolean = ArchiveValidator::inspectSqliteWithAndroidDb,
+    ) = ArchiveValidator.isHealthySqliteArchive(file, integrityInspector)
 
     internal fun isLatestBackupName(name: String): Boolean =
         name.startsWith("bytemonitor-latest", ignoreCase = true) &&
@@ -350,8 +310,8 @@ object ArchiveBackup {
     private fun backupHasOlderData(context: Context, backupUri: Uri, localOldestDay: Long): Boolean {
         val probe = File(context.cacheDir, "probe_backup.db")
         return try {
-            context.contentResolver.openInputStream(backupUri)?.use { input ->
-                FileOutputStream(probe).use { out -> input.copyTo(out) }
+            context.contentResolver.openInputStream(backupUri)?.buffered()?.use { input ->
+                FileOutputStream(probe).buffered().use { out -> input.copyTo(out) }
             } ?: return false
             if (!isHealthySqliteArchive(probe)) return false
             SQLiteDatabase.openDatabase(probe.path, null, SQLiteDatabase.OPEN_READONLY).use { bdb ->
@@ -392,32 +352,8 @@ object ArchiveBackup {
         return results
     }
 
-    private fun findSafFile(context: Context, treeUri: Uri, displayName: String): Uri? =
+    internal fun findSafFile(context: Context, treeUri: Uri, displayName: String): Uri? =
         listSafFiles(context, treeUri).firstOrNull { it.first.equals(displayName, ignoreCase = true) }?.second
-
-    private fun writeOrOverwriteSafFile(
-        context: Context,
-        treeUri: Uri,
-        sourceFile: File,
-        displayName: String,
-    ): Boolean {
-        val resolver = context.contentResolver
-        val existingUri = findSafFile(context, treeUri, displayName)
-        val targetUri = existingUri ?: run {
-            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(
-                treeUri,
-                DocumentsContract.getTreeDocumentId(treeUri)
-            )
-            DocumentsContract.createDocument(resolver, parentDocUri, MIME_TYPE_ARCHIVE, displayName)
-        } ?: return false
-
-        resolver.openOutputStream(targetUri, "wt")?.use { out ->
-            FileInputStream(sourceFile).use { input -> input.copyTo(out) }
-            out.flush()
-            return true
-        }
-        return false
-    }
 
     private fun orderedRestoreCandidatesSaf(context: Context, treeUri: Uri): List<Uri> =
         orderRestoreCandidates(
@@ -438,14 +374,14 @@ object ArchiveBackup {
 
     // --- MediaStore Documents/ByteMonitor fallback (when SAF folder not yet linked) ---
 
-    private fun documentsCollection(): Uri =
+    internal fun documentsCollection(): Uri =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         } else {
             MediaStore.Files.getContentUri("external")
         }
 
-    private fun findDocumentsMediaStoreUrisByPrefix(context: Context, basePrefix: String): List<Pair<String, Uri>> {
+    internal fun findDocumentsMediaStoreUrisByPrefix(context: Context, basePrefix: String): List<Pair<String, Uri>> {
         val resolver = context.contentResolver
         val collection = documentsCollection()
         val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
@@ -486,69 +422,6 @@ object ArchiveBackup {
         )
     }
 
-    private fun writeOrUpdateDocumentsMediaStore(context: Context, sourceFile: File, displayName: String): Boolean {
-        val resolver = context.contentResolver
-        val collection = documentsCollection()
-        val basePrefix = displayName.removeSuffix(ARCHIVE_EXTENSION)
-
-        // Find all existing MediaStore entries matching this logical slot (including "(1)" owned by this install)
-        val existingMatches = findDocumentsMediaStoreUrisByPrefix(context, basePrefix)
-        var updatedUri: Uri? = null
-
-        for ((_, uri) in existingMatches) {
-            val wrote = runCatching {
-                resolver.openOutputStream(uri, "wt")?.use { out ->
-                    FileInputStream(sourceFile).use { input -> input.copyTo(out) }
-                    out.flush()
-                    true
-                } ?: false
-            }.getOrDefault(false)
-            if (wrote) {
-                updatedUri = uri
-                break
-            }
-        }
-
-        if (updatedUri != null) {
-            // Delete any extra owned duplicates for this same slot
-            existingMatches.forEach { (_, uri) ->
-                if (uri != updatedUri) {
-                    runCatching { resolver.delete(uri, null, null) }
-                }
-            }
-            return true
-        }
-
-        // No writable existing file found: insert once
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-            put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE_ARCHIVE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/$SUBFOLDER")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-
-        val uri = resolver.insert(collection, values) ?: return false
-        val copied = runCatching {
-            resolver.openOutputStream(uri, "wt")?.use { out ->
-                FileInputStream(sourceFile).use { input -> input.copyTo(out) }
-                out.flush()
-                true
-            } ?: false
-        }.getOrDefault(false)
-
-        if (!copied) {
-            runCatching { resolver.delete(uri, null, null) }
-            return false
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        }
-        return true
-    }
-
     private fun pruneOldDocumentsSnapshots(context: Context) {
         val resolver = context.contentResolver
         val allMatches = findDocumentsMediaStoreUrisByPrefix(context, "bytemonitor-")
@@ -559,27 +432,7 @@ object ArchiveBackup {
 
     /** Manual export to a user-chosen URI via SAF. */
     suspend fun exportArchive(context: Context, targetUri: Uri): Boolean = backupMutex.withLock {
-        withContext(Dispatchers.IO) {
-            try {
-                val db = UsageHistoryDb.get(context)
-                db.checkpoint()
-
-                val dbFile = context.getDatabasePath(DB_NAME)
-                if (!dbFile.exists()) return@withContext false
-
-                context.contentResolver.openOutputStream(targetUri)?.use { out ->
-                    FileInputStream(dbFile).use { input ->
-                        input.copyTo(out)
-                    }
-                    out.flush()
-                } ?: return@withContext false
-
-                true
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to export archive", e)
-                false
-            }
-        }
+        ArchiveExporter.exportArchive(context, targetUri)
     }
 
     /**
@@ -587,233 +440,7 @@ object ArchiveBackup {
      * database (using SQLite ATTACH DATABASE) so existing recent usage is never lost.
      */
     suspend fun importArchive(context: Context, sourceUri: Uri): Boolean = backupMutex.withLock {
-        withContext(Dispatchers.IO) { importArchiveInternal(context, sourceUri) }
+        withContext(Dispatchers.IO) { ArchiveImporter.merge(context, sourceUri) }
     }
 
-    private fun importArchiveInternal(context: Context, sourceUri: Uri): Boolean {
-        val tempFile = File(context.cacheDir, "import_temp.db")
-        return try {
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                FileOutputStream(tempFile).use { out ->
-                    input.copyTo(out)
-                }
-            } ?: return false
-
-            if (!isHealthySqliteArchive(tempFile)) {
-                return false
-            }
-
-            val historyDb = UsageHistoryDb.get(context)
-            val writable = historyDb.writableDatabase
-            val escapedPath = tempFile.absolutePath.replace("'", "''")
-
-            writable.execSQL("ATTACH DATABASE '$escapedPath' AS imported")
-            writable.beginTransaction()
-            try {
-                // Merge device daily_usage (keep maximum counters per day)
-                writable.execSQL(
-                    """
-                    INSERT INTO daily_usage (day, cellular_rx, cellular_tx, wifi_rx, wifi_tx)
-                    SELECT day, cellular_rx, cellular_tx, wifi_rx, wifi_tx FROM imported.daily_usage
-                    WHERE TRUE
-                    ON CONFLICT(day) DO UPDATE SET
-                        cellular_rx = MAX(daily_usage.cellular_rx, excluded.cellular_rx),
-                        cellular_tx = MAX(daily_usage.cellular_tx, excluded.cellular_tx),
-                        wifi_rx     = MAX(daily_usage.wifi_rx, excluded.wifi_rx),
-                        wifi_tx     = MAX(daily_usage.wifi_tx, excluded.wifi_tx)
-                    """.trimIndent()
-                )
-
-                // Merge hourly blobs (per-hour HourBlob merge so partial days never lose hours)
-                val importedHoursSource = runCatching {
-                    writable.rawQuery("SELECT 1 FROM imported.tier_hour LIMIT 1", null).use { "imported.tier_hour" }
-                }.getOrElse {
-                    runCatching {
-                        writable.rawQuery("SELECT 1 FROM imported.app_hour LIMIT 1", null).use { "imported.app_hour" }
-                    }.getOrNull()
-                }
-                if (importedHoursSource != null) {
-                    val existingByDayUid = HashMap<Pair<Long, Int>, MutableMap<Int, LongArray>>()
-                    writable.rawQuery("SELECT day, uid, hours FROM tier_hour", null).use { cur ->
-                        while (cur.moveToNext()) {
-                            val d = cur.getLong(0)
-                            val u = cur.getInt(1)
-                            val blob = cur.getBlob(2) ?: continue
-                            existingByDayUid[d to u] = HourBlob.decode(blob)
-                        }
-                    }
-                    writable.rawQuery("SELECT day, uid, hours FROM $importedHoursSource", null).use { cur ->
-                        val cv = ContentValues(3)
-                        while (cur.moveToNext()) {
-                            val d = cur.getLong(0)
-                            val u = cur.getInt(1)
-                            val importedBlob = cur.getBlob(2) ?: continue
-                            val importedMap = HourBlob.decode(importedBlob)
-                            if (importedMap.isEmpty()) continue
-                            val targetMap = existingByDayUid[d to u]
-                            val mergedBlob = if (targetMap == null) {
-                                importedBlob
-                            } else {
-                                var changed = false
-                                importedMap.forEach { (h, impVals) ->
-                                    val curVals = targetMap[h]
-                                    if (curVals == null) {
-                                        targetMap[h] = impVals
-                                        changed = true
-                                    } else {
-                                        for (k in 0..3) {
-                                            if (impVals[k] > curVals[k]) {
-                                                curVals[k] = impVals[k]
-                                                changed = true
-                                            }
-                                        }
-                                    }
-                                }
-                                if (!changed) continue
-                                HourBlob.encode(targetMap)
-                            }
-                            cv.clear()
-                            cv.put("day", d)
-                            cv.put("uid", u)
-                            cv.put("hours", mergedBlob)
-                            writable.insertWithOnConflict(
-                                UsageHistoryDb.TABLE_TIER_HOUR,
-                                null,
-                                cv,
-                                SQLiteDatabase.CONFLICT_REPLACE,
-                            )
-                        }
-                    }
-                }
-
-                try {
-                    writable.execSQL(
-                        """
-                        INSERT INTO hour_coverage (day, mask)
-                        SELECT day, mask FROM imported.hour_coverage
-                        WHERE TRUE
-                        ON CONFLICT(day) DO UPDATE SET mask = (hour_coverage.mask | excluded.mask)
-                        """.trimIndent()
-                    )
-                } catch (_: Exception) {}
-
-                // Merge daily per-app rows
-                try {
-                    writable.execSQL(
-                        """
-                        INSERT INTO tier_day (day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
-                        SELECT day, uid, cellular_rx, cellular_tx, wifi_rx, wifi_tx FROM imported.app_day
-                        WHERE TRUE
-                        ON CONFLICT(day, uid) DO UPDATE SET
-                            cell_rx = MAX(tier_day.cell_rx, excluded.cell_rx),
-                            cell_tx = MAX(tier_day.cell_tx, excluded.cell_tx),
-                            wifi_rx = MAX(tier_day.wifi_rx, excluded.wifi_rx),
-                            wifi_tx = MAX(tier_day.wifi_tx, excluded.wifi_tx)
-                        """.trimIndent()
-                    )
-                } catch (_: Exception) {
-                    try {
-                        writable.execSQL(
-                            """
-                            INSERT INTO tier_day (day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
-                            SELECT day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx FROM imported.tier_day
-                            WHERE TRUE
-                            ON CONFLICT(day, uid) DO UPDATE SET
-                                cell_rx = MAX(tier_day.cell_rx, excluded.cell_rx),
-                                cell_tx = MAX(tier_day.cell_tx, excluded.cell_tx),
-                                wifi_rx = MAX(tier_day.wifi_rx, excluded.wifi_rx),
-                                wifi_tx = MAX(tier_day.wifi_tx, excluded.wifi_tx)
-                            """.trimIndent()
-                        )
-                    } catch (_: Exception) {}
-                }
-
-                // Merge multi-year tiers if present in imported db
-                try {
-                    writable.execSQL(
-                        """
-                        INSERT INTO tier_week (week_start, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
-                        SELECT week_start, uid, cell_rx, cell_tx, wifi_rx, wifi_tx FROM imported.tier_week
-                        WHERE TRUE
-                        ON CONFLICT(week_start, uid) DO UPDATE SET
-                            cell_rx = MAX(tier_week.cell_rx, excluded.cell_rx),
-                            cell_tx = MAX(tier_week.cell_tx, excluded.cell_tx),
-                            wifi_rx = MAX(tier_week.wifi_rx, excluded.wifi_rx),
-                            wifi_tx = MAX(tier_week.wifi_tx, excluded.wifi_tx)
-                        """.trimIndent()
-                    )
-                } catch (_: Exception) {}
-
-                try {
-                    writable.execSQL(
-                        """
-                        INSERT INTO tier_month (month, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
-                        SELECT month, uid, cell_rx, cell_tx, wifi_rx, wifi_tx FROM imported.tier_month
-                        WHERE TRUE
-                        ON CONFLICT(month, uid) DO UPDATE SET
-                            cell_rx = MAX(tier_month.cell_rx, excluded.cell_rx),
-                            cell_tx = MAX(tier_month.cell_tx, excluded.cell_tx),
-                            wifi_rx = MAX(tier_month.wifi_rx, excluded.wifi_rx),
-                            wifi_tx = MAX(tier_month.wifi_tx, excluded.wifi_tx)
-                        """.trimIndent()
-                    )
-                } catch (_: Exception) {}
-
-                try {
-                    writable.execSQL(
-                        """
-                        INSERT INTO tier_year (year, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
-                        SELECT year, uid, cell_rx, cell_tx, wifi_rx, wifi_tx FROM imported.tier_year
-                        WHERE TRUE
-                        ON CONFLICT(year, uid) DO UPDATE SET
-                            cell_rx = MAX(tier_year.cell_rx, excluded.cell_rx),
-                            cell_tx = MAX(tier_year.cell_tx, excluded.cell_tx),
-                            wifi_rx = MAX(tier_year.wifi_rx, excluded.wifi_rx),
-                            wifi_tx = MAX(tier_year.wifi_tx, excluded.wifi_tx)
-                        """.trimIndent()
-                    )
-                } catch (_: Exception) {}
-
-                // Merge UID identities
-                try {
-                    writable.execSQL(
-                        "INSERT OR IGNORE INTO app_uid (uid, package, label, last_seen) SELECT uid, package, label, last_seen FROM imported.app_uid"
-                    )
-                } catch (_: Exception) {}
-
-                // Recompute oldest horizon_day from merged non-zero data
-                writable.rawQuery(
-                    "SELECT MIN(day) FROM daily_usage WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0",
-                    null,
-                ).use { c ->
-                    if (c.moveToFirst() && !c.isNull(0)) {
-                        val oldest = c.getLong(0)
-                        historyDb.setMeta("horizon_day", oldest)
-                        historyDb.updateArchiveMeta(firstDay = oldest, horizonDay = oldest)
-                    }
-                }
-
-                writable.setTransactionSuccessful()
-            } finally {
-                writable.endTransaction()
-                try {
-                    writable.execSQL("DETACH DATABASE imported")
-                } catch (_: Exception) {
-                }
-            }
-
-            historyDb.earliestUsageDay()?.let { trueOldest ->
-                historyDb.setMeta("horizon_day", trueOldest)
-                historyDb.updateArchiveMeta(firstDay = trueOldest, horizonDay = trueOldest)
-            }
-            historyDb.checkpoint()
-            UsageArchive.invalidateClosedWindows()
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to merge imported archive", e)
-            false
-        } finally {
-            tempFile.delete()
-        }
-    }
 }

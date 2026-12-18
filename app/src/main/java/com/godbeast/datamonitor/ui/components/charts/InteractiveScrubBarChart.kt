@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,13 +46,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sin
-import kotlinx.coroutines.launch
 
 /** Single bucket rendered by [InteractiveScrubBarChart]. */
+@Immutable
 data class UsageBarBucket(
     val label: String,
     val downloadBytes: Long,
@@ -116,7 +118,7 @@ fun InteractiveScrubBarChart(
     val showLoadingWave = isLoading && !hasRealData
     val loadingPhase = if (showLoadingWave) {
         val infiniteTransition = rememberInfiniteTransition(label = "chartLoadingWave")
-        val phase by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -125,9 +127,8 @@ fun InteractiveScrubBarChart(
             ),
             label = "loadingPhase",
         )
-        phase
     } else {
-        0f
+        null
     }
 
     val currentMaxBytes = remember(buckets) { (buckets.maxOfOrNull { it.totalBytes } ?: 1L).coerceAtLeast(1L) }
@@ -136,11 +137,19 @@ fun InteractiveScrubBarChart(
 
     val labelBaseColor = MaterialTheme.colorScheme.onSurfaceVariant
     val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val textMeasurer = rememberTextMeasurer()
+    val textMeasurer = rememberTextMeasurer(cacheSize = 64)
     val baseLabelStyle = MaterialTheme.typography.labelSmall.copy(
         fontSize = 8.5.sp,
         letterSpacing = 0.sp,
     )
+
+    val normalLabel = remember(baseLabelStyle, labelBaseColor) {
+        baseLabelStyle.copy(fontWeight = FontWeight.Medium, color = labelBaseColor.copy(alpha = 0.8f))
+    }
+    val selectedLabel = remember(normalLabel) { normalLabel.copy(fontWeight = FontWeight.Black) }
+    val dimLabel = remember(normalLabel, labelBaseColor) {
+        normalLabel.copy(color = labelBaseColor.copy(alpha = 0.3f))
+    }
 
     fun DrawScope.drawPaneAxisLabels(
         paneBuckets: List<UsageBarBucket>,
@@ -159,10 +168,11 @@ fun InteractiveScrubBarChart(
 
             val isSelected = !isPanning && paneSelectedIndex == index
             val active = isPanning || paneSelectedIndex == null || paneSelectedIndex == index
-            val style = baseLabelStyle.copy(
-                fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,
-                color = labelBaseColor.copy(alpha = if (active) 0.8f else 0.3f),
-            )
+            val style = when {
+                isSelected -> selectedLabel
+                active -> normalLabel
+                else -> dimLabel
+            }
             val measured = textMeasurer.measure(text = bucket.label, style = style, maxLines = 1)
             val textW = measured.size.width.toFloat()
             val rawX = centerX - textW / 2f
@@ -203,7 +213,7 @@ fun InteractiveScrubBarChart(
             if (centerX < -slotWidth || centerX > size.width + slotWidth) return@forEachIndexed
 
             if (applyLoadingWave) {
-                val wave = ((sin(loadingPhase - index * 0.42f) + 1f) / 2f)
+                val wave = ((sin((loadingPhase?.value ?: 0f) - index * 0.42f) + 1f) / 2f)
                 val waveHeight = (maxBarHeight * (0.14f + 0.34f * wave)).coerceAtLeast(barWidth)
                 drawRoundRect(
                     color = skeletonColor.copy(alpha = 0.08f + 0.14f * wave),

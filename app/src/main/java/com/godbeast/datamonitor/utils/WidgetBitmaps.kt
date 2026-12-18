@@ -204,9 +204,7 @@ object WidgetBitmaps {
         }
 
         // Active bars filled from baseline upwards
-        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        val barPaint = trackPaint
         for (i in values.indices) {
             val v = values[i]
             if (v <= 0L) continue
@@ -485,23 +483,18 @@ object WidgetBitmaps {
         )
         val cap = if (arcSpec.useRoundCaps) Paint.Cap.ROUND else Paint.Cap.BUTT
 
+        val segmentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = ringStroke
+            strokeCap = cap
+        }
         if (arcSpec.downloadSweepDeg != 0f) {
-            val dlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = ringStroke
-                color = theme.chartDownload
-                strokeCap = cap
-            }
-            canvas.drawArc(arcBounds, arcSpec.downloadStartDeg, arcSpec.downloadSweepDeg, false, dlPaint)
+            segmentPaint.color = theme.chartDownload
+            canvas.drawArc(arcBounds, arcSpec.downloadStartDeg, arcSpec.downloadSweepDeg, false, segmentPaint)
         }
         if (arcSpec.uploadSweepDeg != 0f) {
-            val ulPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = ringStroke
-                color = theme.chartUpload
-                strokeCap = cap
-            }
-            canvas.drawArc(arcBounds, arcSpec.uploadStartDeg, arcSpec.uploadSweepDeg, false, ulPaint)
+            segmentPaint.color = theme.chartUpload
+            canvas.drawArc(arcBounds, arcSpec.uploadStartDeg, arcSpec.uploadSweepDeg, false, segmentPaint)
         }
 
         // 5. Center Typography (NO English words except data units)
