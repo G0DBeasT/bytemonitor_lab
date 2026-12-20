@@ -31,3 +31,10 @@ flowchart TD
 - **`data/update/`**: `ReleaseChangelogParser` and `AppUpdateHelper` for ETag-cached GitHub release checks.
 - **Widgets** in `receiver/` coalesce redraw requests by widget ID. A batch shares the theme, matching usage windows and rendered bitmaps until all requested widgets have been updated.
 - **UI** in `ui/` separates screen sections from navigation and state collection. ViewModels own selection and lifecycle state. Loaders assemble chart series and app rankings off the main thread.
+
+## Usage and speed units
+
+- Store, merge and sum usage as integer byte counts. SQLite and `.bmarchive` keep the original counters across upgrades. Apply rounding only after summing the selected time range and transports.
+- Use `SizeFormatter` for byte quantities and chart scales. ByteMonitor keeps the labels KB, MB, GB and TB with 1,024 bytes per KB and 1,024 of each smaller unit per step. This applies equally to restored history and new samples.
+- Prefer device counters for device totals. Historical app attribution can overlap after an uninstall. `ArchivedAppUsage` reconciles overlapping entries on decoded copies, leaving the saved rows intact.
+- Speed-test samples, peaks and final results use binary MB/s. `SpeedTestHistoryStore` converts its existing decimal MB/s JSON at the storage boundary. Android link bandwidth uses decimal bits per second (Kbps, Mbps, Gbps). Latency and jitter use milliseconds.

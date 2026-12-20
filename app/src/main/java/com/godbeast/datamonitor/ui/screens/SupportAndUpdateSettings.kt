@@ -80,7 +80,7 @@ internal fun SupportAndUpdateSettings(
     val versionName = remember {
         try {
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode
+            val code = packageInfo.longVersionCode
             "${packageInfo.versionName} ($code)"
         } catch (_: Exception) {
             "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"

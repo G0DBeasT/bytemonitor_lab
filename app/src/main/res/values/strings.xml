@@ -2,35 +2,22 @@
     <string name="app_name">ByteMonitor</string>
 
     <!-- Screen Titles -->
-    <string name="title_app_usage">App Usage</string>
     <string name="title_settings">Settings</string>
     <string name="title_home">Home</string>
-    <string name="label_usage">Usage</string>
 
     <!-- Accessibility Descriptions -->
     <string name="cd_back">Navigate back</string>
-    <string name="cd_pull_to_refresh">Pull down to refresh usage data</string>
-    <string name="cd_clear_search">Clear search</string>
-    <string name="cd_prev_date">Previous Date</string>
-    <string name="cd_next_date">Next Date</string>
     <string name="cd_app_icon">App Icon</string>
-    <string name="desc_mobile_data">Mobile data usage</string>
-    <string name="desc_wifi">Wi-Fi usage</string>
 
     <!-- Home Screen -->
     <string name="label_download">Download</string>
     <string name="label_upload">Upload</string>
-    <string name="label_this_month">This Month</string>
-    <string name="label_usage_breakdown">Weekly Activity</string>
     <string name="label_mobile">Mobile</string>
     <string name="label_wifi">Wi-Fi</string>
     <string name="label_combined">Combined</string>
-    <string name="label_todays_usage">Today\'s usage</string>
-    <string name="label_total_usage">Total Usage</string>
     <string name="msg_no_usage_recorded">No data usage recorded yet</string>
 
     <!-- Home chart period selector -->
-    <string name="label_chart_activity">Network Activity</string>
     <string name="chart_range_today">Daily</string>
     <string name="chart_range_week">Weekly</string>
     <string name="chart_range_month">Monthly</string>
@@ -39,31 +26,18 @@
     <string name="chart_custom_range">Custom Date Range</string>
     <string name="cd_chart_range">Change chart period</string>
     <string name="cd_chart_network">Change network filter</string>
-    <string name="cd_usage_time_filter">Change usage period</string>
-    <string name="cd_usage_network_filter">Change usage network filter</string>
     <string name="cd_chart_previous">Previous period</string>
     <string name="cd_chart_next">Next period</string>
     <string name="chart_apps_title">Apps</string>
 
     <!-- App Usage Screen -->
-    <string name="filter_daily">Daily</string>
-    <string name="filter_monthly">Monthly</string>
-    <string name="filter_custom">Custom</string>
     <string name="filter_both">Both</string>
     <string name="filter_mobile_only">Mobile</string>
     <string name="filter_wifi_only">Wi-Fi</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Cancel</string>
-    <string name="btn_delete">Delete</string>
-    <string name="btn_edit">Edit</string>
-    <string name="label_both">Both</string>
-    <string name="label_start_date">From</string>
-    <string name="label_end_date">To</string>
-    <string name="title_select_month">Select Month</string>
     <string name="label_today">Today</string>
     <string name="msg_no_usage_data">No usage data found for the selected filter.</string>
-    <string name="label_wifi_usage">Wi-Fi</string>
-    <string name="label_mobile_usage">Mobile</string>
     <string name="label_system_processes">System processes</string>
     <string name="label_tethering">Tethering</string>
     <string name="label_removed_apps">Removed</string>
@@ -74,10 +48,6 @@
     <string name="label_gps_service">GPS Service</string>
     <string name="label_media_service">Media Service</string>
     <string name="label_system_update">System Update</string>
-
-
-    <!-- Settings: General -->
-    <string name="msg_reset_day_explanation">All monthly data usage will start counting from this day of the month.</string>
 
     <!-- Settings: Home Widget -->
     <string name="settings_section_widget">Home Widget</string>
@@ -92,16 +62,7 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="theme_dynamic">Dynamic</string>
-    <string name="theme_dynamic_desc">Wallpaper colors</string>
-    <string name="theme_light_palettes_title">Light Color Themes</string>
-    <string name="theme_dark_palettes_title">Dark Color Themes</string>
-    <string name="settings_theme_transition">Theme Animation</string>
-    <string name="settings_theme_transition_desc">Transition effect when changing app themes</string>
     <string name="dialog_select_theme_transition_title">Select Theme Animation</string>
-    <string name="settings_screen_transition">Screen Animation</string>
-    <string name="settings_screen_transition_desc">Transition effect when opening screens and switching tabs</string>
-    <string name="dialog_select_screen_transition_title">Select Screen Animation</string>
     <string name="transition_none">None</string>
     <string name="transition_circular_reveal">Circular Reveal</string>
     <string name="transition_circular_reveal_inverse">Circular Reveal (Inverse)</string>
@@ -119,29 +80,21 @@
     <string name="settings_amoled_mode">Amoled Mode</string>
     <string name="settings_amoled_mode_desc">Pitch black background</string>
 
-    <string name="btn_view_app">View</string>
-
     <!-- Settings: About -->
     <string name="settings_repo_link">Source Code</string>
     <string name="settings_section_about">About</string>
     <string name="settings_version_label">Version</string>
 
     <!-- New Strings extracted from Code -->
-    <string name="label_advanced_settings">Advanced Settings</string>
     <string name="title_whats_new">What\'s New</string>
     <string name="desc_whats_new">Check out the latest features and improvements.</string>
     <string name="btn_done">Done</string>
-    <string name="btn_not_now">Not Now</string>
-    <string name="btn_continue">Continue</string>
-    <string name="btn_apply">Apply</string>
     <string name="btn_get_started">Get Started</string>
     <string name="btn_skip_for_now">Skip for now</string>
     <string name="title_welcome">Welcome to ByteMonitor</string>
     <string name="msg_onboarding_desc">To provide accurate data tracking, we need a few permissions.</string>
     <string name="label_usage_access">Usage Access</string>
     <string name="desc_usage_access">Required to track data usage per application.</string>
-    <string name="label_notifications">Notifications</string>
-    <string name="desc_notifications">Optional. Used only for occasional alerts — never a permanent notification.</string>
     <string name="label_battery_optimization">Battery Optimization</string>
     <string name="desc_battery_optimization">Required to keep usage monitoring running in the background.</string>
     <string name="label_granted">Granted</string>
@@ -163,12 +116,9 @@
     <string name="restricted_settings_btn_open_app_info_again">Open App Info Again</string>
 
     <!-- Badges -->
-    <string name="option_off">Off</string>
-    <string name="option_on">On</string>
 
     <string name="whats_new_no_notification_title">No Permanent Notification</string>
     <string name="whats_new_no_notification_desc">Monitoring now runs quietly in the background. The ongoing notification is gone — only occasional alerts remain.</string>
-
 
     <string name="label_unknown">Unknown</string>
 
@@ -182,13 +132,10 @@
     <string name="desc_monthly_usage_widget_size">3x1 Compact</string>
     <string name="title_circular_usage_widget">Usage Ring</string>
     <string name="desc_circular_usage_widget_size">3x2 Circular</string>
-    <string name="label_todays_usage_caps">TODAY\'S USAGE</string>
-    <string name="label_monthly_usage_caps">MONTHLY USAGE</string>
     <string name="btn_add">Add</string>
     <string name="msg_widget_pin_failed">Direct pinning not supported by launcher. Add via home screen: press &amp; hold &gt; Widgets.</string>
     <string name="msg_widget_pin_requested">Widget request sent! Confirm on your home screen.</string>
     <string name="msg_widget_pin_launcher_blocked">Launcher blocked pin request. Please add via home screen: press &amp; hold empty space &gt; Widgets &gt; ByteMonitor.</string>
-    <string name="msg_widget_pin_api_error">This feature requires Android 8.0 or above.</string>
 
     <!-- App Updates -->
     <string name="settings_auto_check_updates">Auto Update Check</string>
@@ -197,7 +144,8 @@
     <string name="settings_check_updates_desc">Ensure your app is running the latest version</string>
     <string name="toast_app_up_to_date">No update available</string>
     <string name="toast_update_check_failed">Failed to check for updates. Please try again later.</string>
-    <string name="toast_checking_updates">Checking for updates...</string>
+    <!-- Keep the three literal dots used by the existing progress messages. -->
+    <string name="toast_checking_updates" tools:ignore="TypographyEllipsis">Checking for updates...</string>
 
     <string name="notif_channel_updates_name">App updates</string>
     <string name="notif_channel_updates_desc">Notifications when a new ByteMonitor release is published on GitHub</string>
@@ -234,20 +182,8 @@
     <string name="msg_usage_stats_permission_disabled">Usage stats permission disabled. Tap to grant.</string>
     <string name="label_widget_opacity">Background Opacity</string>
     <string name="desc_widget_opacity">Adjust transparency for all home-screen widgets</string>
-    <string name="cd_switch_to_input_mode">Switch to input mode</string>
-    <string name="cd_switch_to_picker_mode">Switch to picker mode</string>
     <string name="cd_previous">Previous</string>
     <string name="cd_next">Next</string>
-    <string name="unit_secs">Secs</string>
-    <string name="unit_mins">Mins</string>
-    <string name="unit_hours">Hours</string>
-    <string name="unit_min_short">Min</string>
-    <string name="unit_sec_short">Sec</string>
-    <string name="settings_section_refresh">Refresh</string>
-    <string name="settings_live_refresh">Live refresh</string>
-    <string name="title_select_live_refresh">Select Live Refresh Interval</string>
-    <string name="option_live_refresh_off">Off (refresh on open)</string>
-    <string name="option_live_refresh_seconds">Every %1$d seconds</string>
 
     <!-- History & Backup -->
     <string name="settings_section_history_backup">History &amp; Backup</string>
@@ -267,28 +203,21 @@
     <!-- Speed Test -->
     <string name="title_speed_test">Speed Test</string>
     <string name="nav_speed_test">Speed</string>
-    <string name="cd_clear_speed_history">Clear speed test history</string>
     <string name="speed_test_ready_title">Ready when you are</string>
     <string name="speed_test_ready_subtitle">Measures download, upload, latency and jitter.</string>
     <string name="speed_test_start_btn">Start test</string>
     <string name="speed_test_stop_btn">Stop</string>
     <string name="speed_test_again_btn">Test again</string>
-    <string name="speed_test_phase_connecting">Connecting to nearest server...</string>
-    <string name="speed_test_phase_latency">Measuring latency...</string>
-    <string name="speed_test_phase_download">Measuring download...</string>
-    <string name="speed_test_phase_upload">Measuring upload...</string>
+    <!-- The ellipsis glyph has different spacing. Preserve these status labels exactly. -->
+    <string name="speed_test_phase_connecting" tools:ignore="TypographyEllipsis">Connecting to nearest server...</string>
+    <string name="speed_test_phase_latency" tools:ignore="TypographyEllipsis">Measuring latency...</string>
+    <string name="speed_test_phase_download" tools:ignore="TypographyEllipsis">Measuring download...</string>
+    <string name="speed_test_phase_upload" tools:ignore="TypographyEllipsis">Measuring upload...</string>
     <string name="speed_test_error_generic">Speed test failed. Check your connection and try again.</string>
-    <string name="speed_test_waiting_sample">Waiting for the first sample...</string>
+    <string name="speed_test_waiting_sample" tools:ignore="TypographyEllipsis">Waiting for the first sample...</string>
     <string name="speed_test_peak">Peak</string>
-    <string name="speed_test_average">Average</string>
     <string name="speed_test_latency">Latency</string>
     <string name="speed_test_jitter">Jitter</string>
-    <string name="speed_test_ipv4">IPv4 address</string>
-    <string name="speed_test_ipv6">IPv6 address</string>
-    <string name="speed_test_server">Server</string>
-    <string name="speed_test_provider">Provider</string>
-    <string name="speed_test_best_on_network">Best on this network</string>
-    <string name="speed_test_recent_runs">Recent runs</string>
 
     <!-- Backup & Restore -->
     <string name="settings_backup_restore_title">Backup &amp; Restore</string>
@@ -356,7 +285,10 @@
     <string name="network_info_bandwidth_mbps">%1$s Mbps</string>
     <string name="network_info_bandwidth_gbps">%1$s Gbps</string>
     <string name="network_info_signal_dbm_quality">%1$d dBm · %2$s</string>
-    <string name="network_info_mtu_bytes">%1$d bytes</string>
+    <plurals name="network_info_mtu_bytes">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d bytes</item>
+    </plurals>
     <string name="network_info_ipv6_temporary">%1$s (temporary)</string>
     <string name="network_info_private_dns_off">Off</string>
     <string name="network_info_private_dns_strict">Strict (%1$s)</string>
@@ -429,6 +361,7 @@
     <string name="cell_info_location_off_desc">Turn on device Location so Android can report live cell tower details.</string>
     <string name="cell_info_enable">Enable</string>
     <string name="cell_info_empty_title">No cellular towers detected</string>
+    <string name="cell_info_empty_serving">No serving cells detected</string>
     <string name="cell_info_empty_desc">Make sure a SIM card is active and cellular radio is enabled.</string>
 
     <!-- Feedback & Support -->

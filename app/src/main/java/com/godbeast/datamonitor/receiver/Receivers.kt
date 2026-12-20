@@ -211,12 +211,7 @@ internal fun isLauncherInForeground(context: Context): Boolean = runCatching {
     var lastResumedPackage: String? = null
     while (events.hasNextEvent()) {
         events.getNextEvent(event)
-        val isForegroundEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
-        } else {
-            @Suppress("DEPRECATION")
-            event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-        }
+        val isForegroundEvent = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
         if (isForegroundEvent && !event.packageName.isNullOrEmpty()) {
             lastResumedPackage = event.packageName
         }

@@ -168,12 +168,12 @@ class WidgetBitmapsTest {
     fun testFormatCompactPartsZeroAndUnits() {
         assertEquals("0" to "B", WidgetBitmaps.formatCompactParts(0L))
         assertEquals("512" to "B", WidgetBitmaps.formatCompactParts(512L))
-        assertEquals("1" to "KB", WidgetBitmaps.formatCompactParts(1_000L))
-        assertEquals("248" to "MB", WidgetBitmaps.formatCompactParts(248_000_000L))
-        assertEquals("50.2" to "GB", WidgetBitmaps.formatCompactParts(50_200_000_000L))
-        assertEquals("999" to "GB", WidgetBitmaps.formatCompactParts(999_400_000_000L))
-        assertEquals("1" to "TB", WidgetBitmaps.formatCompactParts(1_000_000_000_000L))
-        assertEquals("1.50" to "TB", WidgetBitmaps.formatCompactParts(1_500_000_000_000L))
+        assertEquals("1" to "KB", WidgetBitmaps.formatCompactParts(1024L))
+        assertEquals("248" to "MB", WidgetBitmaps.formatCompactParts(248 * SizeFormatter.MB))
+        assertEquals("50.2" to "GB", WidgetBitmaps.formatCompactParts(502 * SizeFormatter.GB / 10))
+        assertEquals("999" to "GB", WidgetBitmaps.formatCompactParts(9994 * SizeFormatter.GB / 10))
+        assertEquals("1" to "TB", WidgetBitmaps.formatCompactParts(SizeFormatter.TB))
+        assertEquals("1.50" to "TB", WidgetBitmaps.formatCompactParts(3 * SizeFormatter.TB / 2))
     }
 
     @Test

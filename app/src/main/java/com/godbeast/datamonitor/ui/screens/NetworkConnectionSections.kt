@@ -1,7 +1,5 @@
 package com.godbeast.datamonitor.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.only
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Router
@@ -31,6 +29,7 @@ import com.godbeast.datamonitor.data.network.NetworkTransport
 import com.godbeast.datamonitor.data.network.WifiSsidState
 import com.godbeast.datamonitor.ui.components.SettingsGroup
 import com.godbeast.datamonitor.ui.components.SettingsItem
+import com.godbeast.datamonitor.utils.PermissionHelper
 
 @Composable
 internal fun ConnectionSection(snapshot: NetworkSnapshot) {
@@ -158,9 +157,7 @@ internal fun WifiSection(snapshot: NetworkSnapshot, onRequestLocation: () -> Uni
                         title = ssidTitle,
                         subtitle = stringResource(R.string.network_info_wifi_turn_on_location),
                         onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                            }
+                            PermissionHelper.openLocationSettings(context)
                         },
                         position = position,
                     )

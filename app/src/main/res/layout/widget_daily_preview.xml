@@ -2,183 +2,147 @@
 <!-- Static, self-contained preview shown in the launcher widget picker for the
      Daily Usage Widget. It mirrors the in-app gallery mock (TODAY'S USAGE,
      2.4 GB, hour-shaped bars); the live widget draws real data at pinning time.
-     Kept RemoteViews-safe: FrameLayout/LinearLayout/TextView/View only. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     Kept RemoteViews-safe: LinearLayout/TextView/ImageView only. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:padding="8dp">
 
+    <!-- Keep the 24 bars bottom-aligned above the hour labels. -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
-
-        <!-- Bars aligned to the bottom; hour axis 12a 4a 8a 12p 4p 8p below them -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="bottom">
-            <View
-                android:layout_width="0dp"
-                android:layout_height="6dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="3dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="3dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="3dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="3dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="5dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="9dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="15dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="27dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="53dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="79dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="96dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar_active" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="71dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="60dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="45dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="35dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="29dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="23dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="18dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="12dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-            <View
-                android:layout_width="0dp"
-                android:layout_height="8dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="1dp"
-                android:background="@drawable/widget_preview_bar" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="2dp">
-
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="00:00" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="start" android:maxLines="1" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="06:00" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" android:maxLines="1" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="12:00" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" android:maxLines="1" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="18:00" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="center" android:maxLines="1" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="23:00" android:textColor="#8CFFFFFF" android:textSize="8sp" android:textStyle="bold" android:fontFamily="sans-serif-medium" android:gravity="end" android:maxLines="1" />
-        </LinearLayout>
+        android:baselineAligned="false"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:gravity="bottom">
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="6dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="3dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="3dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="3dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="3dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="5dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="9dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="15dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="27dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="40dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="36dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="44dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="53dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="79dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="96dp"
+            android:background="@drawable/widget_preview_bar_active" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="71dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="60dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="45dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="35dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="29dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="23dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="18dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="12dp" />
+        <ImageView
+            style="@style/WidgetPreviewBar"
+            android:contentDescription="@null"
+            android:layout_height="8dp" />
     </LinearLayout>
-</FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="2dp">
+
+        <TextView
+            style="@style/WidgetPreviewHour"
+            android:gravity="start"
+            android:text="@string/widget_preview_hour_00" />
+        <TextView
+            style="@style/WidgetPreviewHour"
+            android:gravity="center"
+            android:text="@string/widget_preview_hour_06" />
+        <TextView
+            style="@style/WidgetPreviewHour"
+            android:gravity="center"
+            android:text="@string/widget_preview_hour_12" />
+        <TextView
+            style="@style/WidgetPreviewHour"
+            android:gravity="center"
+            android:text="@string/widget_preview_hour_18" />
+        <TextView
+            style="@style/WidgetPreviewHour"
+            android:gravity="end"
+            android:text="@string/widget_preview_hour_23" />
+    </LinearLayout>
+</LinearLayout>

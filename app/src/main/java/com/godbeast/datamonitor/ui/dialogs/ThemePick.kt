@@ -57,7 +57,10 @@ fun ThemeModeDialog(
     onDismiss: () -> Unit,
     onSelectMode: (String) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val activeTheme = remember(currentAppTheme) { AppTheme.fromKey(currentAppTheme) }
     val isDark = LocalIsDarkTheme.current
 
@@ -173,7 +176,10 @@ fun ThemeDialog(
     onDismiss: () -> Unit,
     onSelectAppTheme: (String) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val themeTransition = LocalThemeTransition.current
     val isDark = LocalIsDarkTheme.current
 

@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
@@ -37,9 +38,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.godbeast.datamonitor.di.viewModelFactory
-import com.godbeast.datamonitor.data.history.AppUsageArchive
-import com.godbeast.datamonitor.data.history.ArchiveBackup
-import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.receiver.UsageHistoryScheduler
 import com.godbeast.datamonitor.receiver.WidgetUpdateScheduler
 import com.godbeast.datamonitor.utils.NotificationCleanup
@@ -123,11 +121,8 @@ class MainActivity : ComponentActivity() {
         val win = window ?: return
         val decor = win.decorView
 
-        // 2. Disable system contrast scrims
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            win.isStatusBarContrastEnforced = false
-            win.isNavigationBarContrastEnforced = false
-        }
+        // 2. Edge-to-edge and both themes already disable status bar contrast.
+        win.isNavigationBarContrastEnforced = false
 
         // 3. Apply via WindowCompat
         val compatController = WindowCompat.getInsetsController(win, decor)
@@ -280,14 +275,27 @@ class MainActivity : ComponentActivity() {
                 )
 
                 val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
-                val systemInDark = isSystemInDarkTheme()
+                val configurationDark = isSystemInDarkTheme()
+                val systemInDark = remember(themeMode, configurationDark) {
+                    // The Activity still has the previous per-app override until the wipe ends.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        themeMode == ThemeMode.SYSTEM && lastThemeMode != null && lastThemeMode != ThemeMode.SYSTEM
+                    ) {
+                        when (getSystemService(UiModeManager::class.java)?.nightMode) {
+                            UiModeManager.MODE_NIGHT_YES -> true
+                            UiModeManager.MODE_NIGHT_NO -> false
+                            else -> configurationDark
+                        }
+                    } else configurationDark
+                }
                 val isDark = when {
                     themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> true
                     themeMode.equals(ThemeMode.LIGHT, ignoreCase = true) -> false
                     else -> systemInDark
                 }
-                LaunchedEffect(themeMode) {
-                    syncAppNightMode(themeMode)
+                var isThemeTransitioning by remember { mutableStateOf(false) }
+                LaunchedEffect(themeMode, isThemeTransitioning) {
+                    if (!isThemeTransitioning) syncAppNightMode(themeMode)
                 }
                 DisposableEffect(isDark) {
                     applySystemBarAppearance(isDark)
@@ -308,7 +316,7 @@ class MainActivity : ComponentActivity() {
                     val checkUpdatesAutomatically by repository.checkUpdatesAutomatically.collectAsState(true)
                     val updateNotificationsEnabled by repository.updateNotificationsEnabled.collectAsState(true)
                     val hasPromptedUpdateNotifications by repository.hasPromptedUpdateNotifications.collectAsState(true)
-                    var homeTabRequestToken by remember { mutableStateOf(0) }
+                    var homeTabRequestToken by remember { mutableIntStateOf(0) }
 
                     val notifPermissionLauncher = rememberLauncherForActivityResult(
                         contract = ActivityResultContracts.RequestPermission(),
@@ -411,12 +419,14 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ThemeTransitionContainer(
-                            defaultKind = ThemeTransitionKind.WIPE_RIGHT
+                            defaultKind = ThemeTransitionKind.WIPE_RIGHT,
+                            onTransitionStateChanged = { isThemeTransitioning = it },
                         ) {
                             ByteMonitorTheme(
                                 themeMode = themeMode,
                                 appThemeKey = appTheme,
                                 useAmoled = useAmoled,
+                                systemInDark = systemInDark,
                             ) {
                                 val systemDark = isSystemInDarkTheme()
                                 var previousSystemDark by remember { mutableStateOf(systemDark) }

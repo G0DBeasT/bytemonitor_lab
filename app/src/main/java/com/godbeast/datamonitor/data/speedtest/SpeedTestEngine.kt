@@ -1,5 +1,6 @@
 package com.godbeast.datamonitor.data.speedtest
 
+import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -329,10 +330,11 @@ class SpeedTestEngine internal constructor(private val baseUrl: String) {
 
     private fun elapsedMs(startNs: Long): Long = (System.nanoTime() - startNs) / 1_000_000L
 
-    private fun bytesToMBps(bytes: Long, seconds: Double): Double =
-        bytes.toDouble() / (seconds * 1_000_000.0)
-
     companion object {
+        // Keep full precision for samples, the moving average and the final result.
+        internal fun bytesToMBps(bytes: Long, seconds: Double): Double =
+            SizeFormatter.megabytes(bytes) / seconds
+
         private val client by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(6, TimeUnit.SECONDS)

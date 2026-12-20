@@ -1,6 +1,7 @@
 package com.godbeast.datamonitor.utils
 
 import android.app.AppOpsManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
@@ -19,20 +20,25 @@ object PermissionHelper {
     @Suppress("DEPRECATION")
     fun hasUsageAccess(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName,
-            )
-        } else {
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName,
-            )
-        }
+        val mode = appOps.unsafeCheckOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            context.packageName,
+        )
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    internal fun openLocationSettings(context: Context) =
+        openSettings(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+
+    internal fun openSettings(context: Context, intent: Intent) {
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // Some devices omit individual Settings pages.
+        } catch (_: SecurityException) {
+            // Device policy can restrict access to Settings.
+        }
     }
 
     /**

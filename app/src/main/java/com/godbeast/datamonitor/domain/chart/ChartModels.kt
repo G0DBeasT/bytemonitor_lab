@@ -180,7 +180,7 @@ data class ChartSeriesData(
     val windowEnd: Long get() = skeleton.windowEnd
     val unit: BucketUnit get() = skeleton.unit
 
-    fun bucketStart(index: Int): Long = starts.getOrElse(index) { windowStart }
+    fun bucketStart(index: Int): Long = maxOf(windowStart, starts.getOrElse(index) { windowStart })
 
     fun bucketEnd(index: Int, now: Long): Long {
         val start = bucketStart(index)
@@ -188,7 +188,7 @@ data class ChartSeriesData(
             timeInMillis = start
             advanceBucket(unit)
         }.timeInMillis
-        return (next - 1L).coerceAtMost(now)
+        return minOf(next - 1L, windowEnd, now)
     }
 
     private val hasExactTransportSplit: Boolean

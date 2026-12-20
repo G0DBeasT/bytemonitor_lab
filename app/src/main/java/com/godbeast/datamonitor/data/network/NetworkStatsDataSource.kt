@@ -37,50 +37,13 @@ data class SplitBucketArrays(
 class NetworkStatsDataSource(context: Context) {
     private val appContext = context.applicationContext
     private val statsManager by lazy {
-        appContext.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+        appContext.getSystemService(NetworkStatsManager::class.java)
     }
 
-    /**
-     * Queries rx/tx bytes for a single [transportType] over `[startTime, endTime]`.
-     * Returns `[rx, tx]`.
-     */
-    suspend fun querySummarySplit(
-        transportType: Int,
-        startTime: Long,
-        endTime: Long,
-        maxBucketSpanMs: Long = Long.MAX_VALUE,
-    ): LongArray = withContext(Dispatchers.IO) {
-        if (endTime <= startTime) return@withContext longArrayOf(0L, 0L)
-        var rx = 0L
-        var tx = 0L
-        runCatching {
-            statsManager.querySummary(transportType, null, startTime, endTime).use { stats ->
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    val span = bucket.endTimeStamp - bucket.startTimeStamp
-                    if (span <= 0L || span > maxBucketSpanMs) continue
-                    rx += bucket.rxBytes
-                    tx += bucket.txBytes
-                }
-            }
-        }
-        return@withContext longArrayOf(rx, tx)
-    }
-
-    /**
-     * Queries combined cellular + Wi-Fi device split over `[startTime, endTime]`.
-     * Returns `[cellRx, cellTx, wifiRx, wifiTx]`.
-     */
-    suspend fun queryDeviceSplitArray(
-        startTime: Long,
-        endTime: Long,
-        maxBucketSpanMs: Long = Long.MAX_VALUE,
-    ): LongArray = withContext(Dispatchers.IO) {
-        if (endTime <= startTime) return@withContext LongArray(4)
-        val cellular = querySummarySplit(NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime, maxBucketSpanMs)
-        val wifi = querySummarySplit(NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime, maxBucketSpanMs)
-        return@withContext longArrayOf(cellular[0], cellular[1], wifi[0], wifi[1])
+    suspend fun queryDeviceSplitArray(startTime: Long, endTime: Long): LongArray = withContext(Dispatchers.IO) {
+        val cellular = statsManager?.deviceSummary(NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime)
+        val wifi = statsManager?.deviceSummary(NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime)
+        longArrayOf(cellular?.get(0) ?: 0, cellular?.get(1) ?: 0, wifi?.get(0) ?: 0, wifi?.get(1) ?: 0)
     }
 
     /** Suspend wrapper returning [UsageSplit] over `[startTime, endTime]`. */
@@ -98,14 +61,15 @@ class NetworkStatsDataSource(context: Context) {
         starts: List<Long>,
         windowStart: Long,
         windowEndExclusive: Long,
-        maxBucketSpanMs: Long = 6L * 3_600_000L,
+        maxBucketSpanMs: Long = HOURLY_BUCKET_LIMIT_MS,
     ): SplitBucketArrays = withContext(Dispatchers.IO) {
+        val manager = statsManager
         val count = starts.size
         val mobileDown = LongArray(count)
         val mobileUp = LongArray(count)
         val wifiDown = LongArray(count)
         val wifiUp = LongArray(count)
-        if (count == 0 || windowEndExclusive <= windowStart) {
+        if (manager == null || count == 0 || windowEndExclusive <= windowStart) {
             return@withContext SplitBucketArrays(mobileDown, mobileUp, wifiDown, wifiUp)
         }
 
@@ -114,48 +78,31 @@ class NetworkStatsDataSource(context: Context) {
             val uidAllUp = LongArray(count)
             val sumUidDown = LongArray(count)
             val sumUidUp = LongArray(count)
-            var sawUidAll = false
-
-            runCatching {
-                statsManager.queryDetails(transport, null, windowStart, windowEndExclusive).use { stats ->
+            try {
+                manager.queryDetails(
+                    transport, null, (windowStart - maxBucketSpanMs).coerceAtLeast(0), windowEndExclusive + maxBucketSpanMs,
+                ).use { stats ->
                     val bucket = NetworkStats.Bucket()
-                    while (stats.hasNextBucket()) {
-                        stats.getNextBucket(bucket)
-                        val bStart = bucket.startTimeStamp
-                        val bEnd = bucket.endTimeStamp
-                        val span = bEnd - bStart
-                        if (span <= 0L || span > maxBucketSpanMs) continue
-                        val rx = bucket.rxBytes
-                        val tx = bucket.txBytes
-                        if (rx <= 0L && tx <= 0L) continue
-
-                        val isUidAll = bucket.uid == NetworkStats.Bucket.UID_ALL
-                        if (isUidAll) sawUidAll = true
-                        val targetDown = if (isUidAll) uidAllDown else sumUidDown
-                        val targetUp = if (isUidAll) uidAllUp else sumUidUp
-
-                        for (i in 0 until count) {
-                            val slotStart = starts[i]
-                            if (slotStart >= windowEndExclusive) break
-                            val slotEnd = if (i + 1 < count) minOf(starts[i + 1], windowEndExclusive) else windowEndExclusive
-                            if (slotEnd <= slotStart) continue
-                            val overlap = minOf(bEnd, slotEnd) - maxOf(bStart, slotStart)
-                            if (overlap > 0L) {
-                                val ratio = overlap.toDouble() / span.toDouble()
-                                targetDown[i] += (rx * ratio).toLong()
-                                targetUp[i] += (tx * ratio).toLong()
+                    while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
+                        val all = bucket.uid == NetworkStats.Bucket.UID_ALL
+                        bucket.forEachSlot(starts, windowStart, windowEndExclusive, maxBucketSpanMs) { i, rx, tx ->
+                            if (all) {
+                                uidAllDown[i] += rx
+                                uidAllUp[i] += tx
+                            } else {
+                                sumUidDown[i] += rx
+                                sumUidUp[i] += tx
                             }
                         }
                     }
                 }
+            } catch (_: Exception) {
+                return
             }
-
-            val useUidAll = sawUidAll && (uidAllDown.sum() + uidAllUp.sum() > 0L)
-            val chosenDown = if (useUidAll) uidAllDown else sumUidDown
-            val chosenUp = if (useUidAll) uidAllUp else sumUidUp
             for (i in 0 until count) {
-                downOut[i] += chosenDown[i]
-                upOut[i] += chosenUp[i]
+                val all = uidAllDown[i] + uidAllUp[i] > 0L
+                downOut[i] = if (all) uidAllDown[i] else sumUidDown[i]
+                upOut[i] = if (all) uidAllUp[i] else sumUidUp[i]
             }
         }
 
@@ -164,89 +111,44 @@ class NetworkStatsDataSource(context: Context) {
         return@withContext SplitBucketArrays(mobileDown, mobileUp, wifiDown, wifiUp)
     }
 
-    /**
-     * Queries live rx/tx split for [uids] over `[startTime, endTime]`.
-     * Returns `[cellRx, cellTx, wifiRx, wifiTx]`.
-     */
-    suspend fun queryAppLiveSplit(startTime: Long, endTime: Long, uids: Set<Int>): LongArray = withContext(Dispatchers.IO) {
-        val res = LongArray(4)
-        if (endTime <= startTime || uids.isEmpty()) return@withContext res
-        collectAppTransportSplit(NetworkCapabilities.TRANSPORT_CELLULAR, startTime, endTime, uids, res, 0)
-        collectAppTransportSplit(NetworkCapabilities.TRANSPORT_WIFI, startTime, endTime, uids, res, 2)
-        return@withContext res
-    }
-
-    /**
-     * Queries [NetworkStatsManager] once per transport across `[windowStart, windowEnd]`
-     * and pro-rates overlapping buckets into [starts] slots, cutting 48+ Binder IPC calls down to 2.
-     * Returns `Array(starts.size) { [cellRx, cellTx, wifiRx, wifiTx] }`.
-     */
+    /** Use the same padded time bounds for per-app hourly bars as for Home. */
     suspend fun queryAppWindowBuckets(
         starts: List<Long>,
         windowStart: Long,
         windowEnd: Long,
         uids: Set<Int>,
-        maxBucketSpanMs: Long = Long.MAX_VALUE,
+        maxBucketSpanMs: Long = HOURLY_BUCKET_LIMIT_MS,
     ): Array<LongArray> = withContext(Dispatchers.IO) {
-        val bucketCount = starts.size
-        val result = Array(bucketCount) { LongArray(4) }
-        if (windowEnd <= windowStart || uids.isEmpty() || bucketCount == 0) return@withContext result
-
-        fun collectTransport(transport: Int, slotOffset: Int) {
+        val result = Array(starts.size) { LongArray(4) }
+        if (windowEnd <= windowStart || uids.isEmpty() || starts.isEmpty()) return@withContext result
+        val manager = statsManager ?: return@withContext result
+        val pad = maxBucketSpanMs
+        fun collectTransport(transport: Int, offset: Int) {
             val bucket = NetworkStats.Bucket()
-            for (uid in uids) {
-                runCatching {
-                    statsManager.queryDetailsForUid(transport, null, windowStart, windowEnd, uid).use { stats ->
-                        while (stats.hasNextBucket()) {
-                            stats.getNextBucket(bucket)
-                            val bStart = bucket.startTimeStamp
-                            val bEnd = bucket.endTimeStamp
-                            val rawSpan = bEnd - bStart
-                            if (rawSpan <= 0L || rawSpan > maxBucketSpanMs) continue
-                            if (bEnd <= windowStart || bStart >= windowEnd) continue
-
-                            val span = rawSpan.toDouble()
-                            for (i in 0 until bucketCount) {
-                                val slotStart = starts[i]
-                                if (slotStart >= windowEnd) break
-                                val slotEnd = if (i + 1 < bucketCount) starts[i + 1] else windowEnd
-                                val overlap = minOf(bEnd, slotEnd) - maxOf(bStart, slotStart)
-                                if (overlap > 0L) {
-                                    val ratio = if (bStart >= slotStart && bEnd <= slotEnd) 1.0 else overlap / span
-                                    result[i][slotOffset] += (bucket.rxBytes * ratio).toLong()
-                                    result[i][slotOffset + 1] += (bucket.txBytes * ratio).toLong()
-                                }
-                            }
+            try {
+                val from = (windowStart - pad).coerceAtLeast(0)
+                val until = windowEnd + pad
+                val query = if (uids.size == 1) {
+                    manager.queryDetailsForUid(transport, null, from, until, uids.first())
+                } else {
+                    manager.queryDetails(transport, null, from, until)
+                }
+                query.use { stats ->
+                    while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
+                        if (bucket.uid !in uids) continue
+                        bucket.forEachSlot(starts, windowStart, windowEnd, pad) { i, rx, tx ->
+                            result[i][offset] += rx
+                            result[i][offset + 1] += tx
                         }
                     }
                 }
+            } catch (_: Exception) {
+                // Keep any buckets already received and query the other transport independently.
+                return
             }
         }
-
         collectTransport(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
         collectTransport(NetworkCapabilities.TRANSPORT_WIFI, 2)
-        return@withContext result
-    }
-
-    private fun collectAppTransportSplit(
-        transport: Int,
-        start: Long,
-        end: Long,
-        uids: Set<Int>,
-        out: LongArray,
-        offset: Int,
-    ) {
-        val bucket = NetworkStats.Bucket()
-        for (uid in uids) {
-            runCatching {
-                statsManager.queryDetailsForUid(transport, null, start, end, uid).use { stats ->
-                    while (stats.hasNextBucket()) {
-                        stats.getNextBucket(bucket)
-                        out[offset] += bucket.rxBytes
-                        out[offset + 1] += bucket.txBytes
-                    }
-                }
-            }
-        }
+        result
     }
 }

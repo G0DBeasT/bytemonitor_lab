@@ -23,7 +23,10 @@ import com.godbeast.datamonitor.ui.theme.bounceClick
 fun ChangelogDialog(
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val isDark = LocalIsDarkTheme.current
 
     ModalBottomSheet(

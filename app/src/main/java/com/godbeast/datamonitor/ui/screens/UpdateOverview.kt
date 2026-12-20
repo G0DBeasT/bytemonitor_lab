@@ -51,6 +51,7 @@ import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.update.AppReleaseInfo
 import com.godbeast.datamonitor.data.update.ChangelogCategory
 import com.godbeast.datamonitor.data.update.ChangelogSection
+import com.godbeast.datamonitor.utils.SizeFormatter
 import java.util.Locale
 
 private val FeatureBlue = Color(0xFF4C8DFF)
@@ -65,7 +66,7 @@ internal fun LatestUpdateOverview(
     val metaText = buildList {
         if (release.relativeDate.isNotBlank()) add(release.relativeDate)
         if (release.apkSizeBytes > 0L) {
-            add(String.format(Locale.ENGLISH, "%.1f MB", release.apkSizeBytes / (1024.0 * 1024.0)))
+            add(String.format(Locale.ENGLISH, "%.1f MB", SizeFormatter.megabytes(release.apkSizeBytes)))
         }
     }.joinToString(" · ")
 

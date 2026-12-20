@@ -7,8 +7,13 @@ import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
 import com.godbeast.datamonitor.ui.theme.AppTheme
 import com.godbeast.datamonitor.ui.theme.ThemeMode
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -39,14 +44,13 @@ class SettingsViewModel(
         }
     }
 
-    val themeMode: StateFlow<String> = repository.themeMode
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialTheme)
+    private val mode = ThemePreference(viewModelScope, initialTheme, repository.themeMode, repository::saveThemeMode)
+    private val amoled = ThemePreference(viewModelScope, initialAmoled, repository.useAmoled, repository::setUseAmoled)
+    private val palette = ThemePreference(viewModelScope, initialAppTheme, repository.appTheme, repository::saveAppTheme)
 
-    val useAmoled: StateFlow<Boolean> = repository.useAmoled
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = initialAmoled)
-
-    val appTheme: StateFlow<String> = repository.appTheme
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialAppTheme)
+    val themeMode: StateFlow<String> = mode.state
+    val useAmoled: StateFlow<Boolean> = amoled.state
+    val appTheme: StateFlow<String> = palette.state
 
     val themeTransitionKind: StateFlow<String> = repository.themeTransitionKind
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "WIPE_RIGHT")
@@ -57,23 +61,11 @@ class SettingsViewModel(
     val widgetUsageType: StateFlow<String> = repository.widgetUsageType
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = "DAILY")
 
-    fun setThemeMode(mode: String) {
-        viewModelScope.launch {
-            repository.saveThemeMode(mode)
-        }
-    }
+    fun setThemeMode(mode: String) = this.mode.set(ThemeMode.normalize(mode))
 
-    fun setAppTheme(themeKey: String) {
-        viewModelScope.launch {
-            repository.saveAppTheme(themeKey)
-        }
-    }
+    fun setAppTheme(themeKey: String) = palette.set(AppTheme.fromKey(themeKey).key)
 
-    fun setUseAmoled(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setUseAmoled(enabled)
-        }
-    }
+    fun setUseAmoled(enabled: Boolean) = amoled.set(enabled)
 
     fun setThemeTransitionKind(kind: String) {
         viewModelScope.launch {
@@ -127,6 +119,37 @@ class SettingsViewModel(
     fun setIgnoredUpdateVersion(version: String) {
         viewModelScope.launch {
             repository.setIgnoredUpdateVersion(version)
+        }
+    }
+}
+
+/** Main-thread state for a theme option. Older DataStore emissions must never undo a newer tap. */
+internal class ThemePreference<T>(
+    private val scope: CoroutineScope,
+    initial: T,
+    private val stored: Flow<T>,
+    private val save: suspend (T) -> Unit,
+) {
+    private val current = MutableStateFlow(initial)
+    val state = current.asStateFlow()
+    private var pendingWrites = 0
+    private var observer = observe()
+
+    private fun observe() = scope.launch {
+        stored.collect { current.value = it }
+    }
+
+    fun set(value: T) {
+        current.value = value
+        if (pendingWrites++ == 0) observer.cancel()
+        scope.launch {
+            try {
+                save(value)
+            } catch (_: IOException) {
+                // Resubscribing below restores the persisted value if writing failed.
+            } finally {
+                if (--pendingWrites == 0) observer = observe()
+            }
         }
     }
 }

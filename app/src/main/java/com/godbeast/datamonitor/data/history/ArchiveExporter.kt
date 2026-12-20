@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -13,6 +12,7 @@ import com.godbeast.datamonitor.data.history.ArchiveBackup.ARCHIVE_EXTENSION
 import com.godbeast.datamonitor.data.history.ArchiveBackup.MIME_TYPE_ARCHIVE
 import com.godbeast.datamonitor.data.history.ArchiveBackup.SUBFOLDER
 import com.godbeast.datamonitor.data.history.ArchiveBackup.TAG
+import com.godbeast.datamonitor.data.history.ArchiveBackup.deleteMediaStoreBackup
 import com.godbeast.datamonitor.data.history.ArchiveBackup.documentsCollection
 import com.godbeast.datamonitor.data.history.ArchiveBackup.findDocumentsMediaStoreUrisByPrefix
 import com.godbeast.datamonitor.data.history.ArchiveBackup.findSafFile
@@ -74,7 +74,7 @@ internal object ArchiveExporter {
             // Delete any extra owned duplicates for this same slot
             existingMatches.forEach { (_, uri) ->
                 if (uri != updatedUri) {
-                    runCatching { resolver.delete(uri, null, null) }
+                    deleteMediaStoreBackup(resolver, uri)
                 }
             }
             return true
@@ -84,10 +84,8 @@ internal object ArchiveExporter {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE_ARCHIVE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/$SUBFOLDER")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/$SUBFOLDER")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
 
         val uri = resolver.insert(collection, values) ?: return false
@@ -100,13 +98,11 @@ internal object ArchiveExporter {
         }.getOrDefault(false)
 
         if (!copied) {
-            runCatching { resolver.delete(uri, null, null) }
+            deleteMediaStoreBackup(resolver, uri)
             return false
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         return true
     }
 

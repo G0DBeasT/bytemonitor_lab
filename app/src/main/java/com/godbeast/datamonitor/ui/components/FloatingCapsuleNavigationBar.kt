@@ -1,8 +1,6 @@
 package com.godbeast.datamonitor.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -27,31 +25,36 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.screens.Destination
 import com.godbeast.datamonitor.ui.theme.bounceClick
+import kotlin.math.roundToInt
 
 /**
  * Compact floating capsule navigation bar proportionally matched to the Morphe app.
  * - 3 tabs: Home (0), Speed Test (1), Settings (2) (~70dp per tab).
  * - Height: ~46dp outer capsule with 38dp active indicator pill.
  * - Real-time gesture sync: indicator pill and icon transitions glide seamlessly with pager swipes.
- * - Settings gear spin: dynamic rotation transition matching Morphe's iconic bottom bar.
+ * - Settings gear spin follows the swipe directly from 0 to 90 degrees.
  */
 @Composable
 fun FloatingCapsuleNavigationBar(
     activeDestination: Destination,
     onNavigate: (Destination, Offset) -> Unit,
     modifier: Modifier = Modifier,
-    pagerOffsetFraction: Float? = null
+    pagerOffsetFraction: (() -> Float)? = null
 ) {
     val itemWidth = 70.dp
     val itemHeight = 38.dp
@@ -65,40 +68,25 @@ fun FloatingCapsuleNavigationBar(
         else -> 0f
     }
 
-    // Continuous fraction: 0f = Home, 1f = Speed Test, 2f = Settings
-    val effectiveFraction = pagerOffsetFraction?.coerceIn(0f, 2f) ?: destinationIndex
-    val latestFraction by rememberUpdatedState(effectiveFraction)
-    val totalSpan = itemWidth + itemGap
-
-    val animatedOffset: Dp = if (pagerOffsetFraction != null) {
-        totalSpan * effectiveFraction
-    } else {
-        val targetOffset = totalSpan * destinationIndex
-        val anim by animateDpAsState(
-            targetValue = targetOffset,
-            animationSpec = spring(
-                dampingRatio = 0.82f,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            label = "PillSlideAnimation"
+    // Layer translation uses physical pixels. Match the Row's rounded spacing and direction.
+    val stepPx = with(LocalDensity.current) { itemWidth.roundToPx() + itemGap.roundToPx() }
+    val totalSpanPx = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -stepPx else stepPx
+    val fraction = pagerOffsetFraction ?: run {
+        val fallback by animateFloatAsState(
+            targetValue = destinationIndex,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+            label = "PillSlideAnimation",
         )
-        anim
+        remember { { fallback.coerceIn(0f, 2f) } }
     }
 
-    val isHomeActive = effectiveFraction < 0.5f
-    val isSpeedActive = effectiveFraction >= 0.5f && effectiveFraction < 1.5f
-    val isSettingsActive = effectiveFraction >= 1.5f
-
-    // Signature Morphe Settings gear rotation (0° to 90° with spring physics when entering Settings)
-    val targetRotation = (effectiveFraction - 1f).coerceIn(0f, 1f) * 90f
-    val settingsRotation by animateFloatAsState(
-        targetValue = targetRotation,
-        animationSpec = spring(
-            dampingRatio = 0.68f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "SettingsRotation"
-    )
+    // The indicator and needle follow every frame. Labels only change at a midpoint.
+    val activeIndex by remember(fraction) {
+        derivedStateOf { fraction().roundToInt() }
+    }
+    val isHomeActive = activeIndex == 0
+    val isSpeedActive = activeIndex == 1
+    val isSettingsActive = activeIndex == 2
 
     Surface(
         shape = CircleShape,
@@ -124,7 +112,7 @@ fun FloatingCapsuleNavigationBar(
             // Sliding Active Capsule Indicator
             Box(
                 modifier = Modifier
-                    .offset(x = animatedOffset)
+                    .graphicsLayer { translationX = totalSpanPx * fraction() }
                     .width(itemWidth)
                     .height(itemHeight)
                     .clip(CircleShape)
@@ -162,7 +150,7 @@ fun FloatingCapsuleNavigationBar(
                     onClick = { center -> onNavigate(Destination.SpeedTest, center) },
                     customIcon = { iconColor, iconModifier ->
                         AnimatedSpeedGaugeIcon(
-                            pageProgress = { latestFraction },
+                            pageProgress = fraction,
                             color = iconColor,
                             modifier = iconModifier,
                             iconSize = 18.dp,
@@ -179,7 +167,7 @@ fun FloatingCapsuleNavigationBar(
                     isActive = isSettingsActive,
                     itemWidth = itemWidth,
                     itemHeight = itemHeight,
-                    iconRotationZ = settingsRotation,
+                    iconRotationZ = { (fraction() - 1f).coerceIn(0f, 1f) * 90f },
                     onClick = { center -> onNavigate(Destination.Settings, center) },
                 )
             }
@@ -194,28 +182,20 @@ private fun CapsuleNavItem(
     isActive: Boolean,
     itemWidth: Dp,
     itemHeight: Dp,
-    iconRotationZ: Float = 0f,
+    iconRotationZ: () -> Float = { 0f },
     customIcon: (@Composable (Color, Modifier) -> Unit)? = null,
     onClick: (Offset) -> Unit,
 ) {
     var itemCenter by remember { mutableStateOf(Offset.Zero) }
 
-    val iconColor by animateColorAsState(
-        targetValue = if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-        },
-        label = "${label}IconColor"
+    val activeFraction by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
+        label = "${label}ActiveFraction",
     )
-    val textColor by animateColorAsState(
-        targetValue = if (isActive) {
-            MaterialTheme.colorScheme.onSurface
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-        },
-        label = "${label}TextColor"
-    )
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val iconColor = lerp(inactiveColor, MaterialTheme.colorScheme.onSecondaryContainer, activeFraction)
+    val textColor = lerp(inactiveColor, MaterialTheme.colorScheme.onSurface, activeFraction)
     val iconScale by animateFloatAsState(
         targetValue = if (isActive) 1.04f else 0.96f,
         animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
@@ -242,7 +222,7 @@ private fun CapsuleNavItem(
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale
-                    rotationZ = iconRotationZ
+                    rotationZ = iconRotationZ()
                 }
             if (customIcon != null) {
                 customIcon(iconColor, iconModifier)

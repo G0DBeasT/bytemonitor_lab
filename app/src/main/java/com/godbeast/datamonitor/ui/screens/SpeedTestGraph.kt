@@ -9,6 +9,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -16,18 +19,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -37,10 +43,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -48,7 +60,9 @@ import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.speedtest.SpeedSample
 import com.godbeast.datamonitor.data.speedtest.SpeedTestChartTab
 import com.godbeast.datamonitor.data.speedtest.SpeedTestEngine
+import com.godbeast.datamonitor.data.speedtest.SpeedTestPhase
 import com.godbeast.datamonitor.ui.components.SlidingPillSegmentedBar
+import com.godbeast.datamonitor.utils.SizeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -62,11 +76,17 @@ import kotlin.math.sqrt
 @Composable
 internal fun SpeedTestGraphCard(
     selectedTab: SpeedTestChartTab,
-    samples: List<SpeedSample>,
-    isLiveSampling: Boolean,
-    lineColor: Color,
+    downloadSamples: List<SpeedSample>,
+    uploadSamples: List<SpeedSample>,
+    phase: SpeedTestPhase,
+    downloadColor: Color,
+    uploadColor: Color,
     onSelectTab: (SpeedTestChartTab) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val swipe = remember(scope) { SpeedGraphSwipe(scope, selectedTab.ordinal) }
+    LaunchedEffect(selectedTab) { swipe.select(selectedTab.ordinal) }
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -75,51 +95,96 @@ internal fun SpeedTestGraphCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(12.dp)
+                .onSizeChanged { swipe.widthPx = it.width.coerceAtLeast(1).toFloat() }
+                .draggable(
+                    state = rememberDraggableState(swipe::dragBy),
+                    orientation = Orientation.Horizontal,
+                    reverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl,
+                    onDragStarted = { swipe.startDrag() },
+                    onDragStopped = { velocity ->
+                        onSelectTab(SpeedTestChartTab.entries[swipe.release(velocity)])
+                    },
+                ),
         ) {
             SlidingPillSegmentedBar(
                 options = listOf(
                     stringResource(R.string.label_download),
                     stringResource(R.string.label_upload),
                 ),
-                selectedIndex = if (selectedTab == SpeedTestChartTab.DOWNLOAD) 0 else 1,
-                onSelect = { idx ->
-                    onSelectTab(if (idx == 0) SpeedTestChartTab.DOWNLOAD else SpeedTestChartTab.UPLOAD)
+                position = { swipe.position },
+                onSelect = { index ->
+                    swipe.select(index)
+                    onSelectTab(SpeedTestChartTab.entries[index])
                 },
                 height = 42.dp,
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
-
+            Spacer(modifier = Modifier.height(10.dp))
+            val download by remember(swipe) { derivedStateOf { swipe.position <= 0.5f } }
+            val samples = if (download) downloadSamples else uploadSamples
+            val downloadPeak = remember(downloadSamples) { downloadSamples.maxOfOrNull { it.mbPerSec } ?: 0f }
+            val uploadPeak = remember(uploadSamples) { uploadSamples.maxOfOrNull { it.mbPerSec } ?: 0f }
+            val labelStyle = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // Use the same label column for both curves so the origin stays put during a swipe.
+            val measurer = rememberTextMeasurer()
+            val zero = remember(measurer, labelStyle) { measurer.measure("0", labelStyle) }
+            val maxScale = chartUpperBound(max(downloadPeak, uploadPeak))
+            val labelWidth = remember(measurer, labelStyle, maxScale) {
+                max(
+                    measurer.measure("0.0", labelStyle).size.width,
+                    measurer.measure(chartFormat(maxScale), labelStyle).size.width,
+                ).toFloat()
+            }
+            val plotLeft = labelWidth + with(LocalDensity.current) { TickGap.toPx() }
+            val verticalInset = zero.size.height / 2f
+            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(224.dp),
+                    .height(224.dp)
+                    .drawBehind {
+                        val bottom = size.height - verticalInset
+                        drawLine(gridColor, Offset(plotLeft, verticalInset), Offset(plotLeft, bottom), 1.dp.toPx())
+                        drawText(zero, topLeft = Offset(labelWidth - zero.size.width, bottom - verticalInset))
+                    },
                 contentAlignment = Alignment.Center,
             ) {
+                // Both series are transparent at halfway. Never mix sample indices or axis scales.
+                val wave = Modifier.graphicsLayer { alpha = waveAlpha(swipe.position, download) }
                 if (samples.isEmpty()) {
                     Text(
                         text = stringResource(R.string.speed_test_waiting_sample),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = wave,
                     )
                 } else {
-                    val phaseDurationSec = if (selectedTab == SpeedTestChartTab.DOWNLOAD) {
-                        SpeedTestEngine.DOWNLOAD_DURATION_MS / 1000f
+                    val durationMs = if (download) {
+                        SpeedTestEngine.DOWNLOAD_DURATION_MS
                     } else {
-                        SpeedTestEngine.UPLOAD_DURATION_MS / 1000f
+                        SpeedTestEngine.UPLOAD_DURATION_MS
                     }
-                    key(selectedTab) {
+                    val livePhase = if (download) SpeedTestPhase.DOWNLOAD else SpeedTestPhase.UPLOAD
+                    key(download) {
                         LiveSpeedLineChart(
                             samples = samples,
-                            phaseDurationSec = phaseDurationSec,
-                            isLiveSampling = isLiveSampling,
-                            lineColor = lineColor,
-                            gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            peak = if (download) downloadPeak else uploadPeak,
+                            plotLeft = plotLeft,
+                            verticalInset = verticalInset,
+                            phaseDurationSec = durationMs / 1000f,
+                            isLiveSampling = phase == livePhase,
+                            verticalScale = { waveScale(swipe.position, download) },
+                            lineColor = if (download) downloadColor else uploadColor,
+                            gridColor = gridColor,
+                            labelStyle = labelStyle,
                             peakLabelColor = MaterialTheme.colorScheme.onSurface,
                             peakLabelPrefix = stringResource(R.string.speed_test_peak),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = wave.fillMaxSize(),
                         )
                     }
                 }
@@ -128,39 +193,38 @@ internal fun SpeedTestGraphCard(
     }
 }
 
+private val TickGap = 6.dp
+
 // ---------------------------------------------------------------------------
 // Live speed graph (origin-anchored, compressing X-axis)
 //  * The curve always starts at the origin (0s on the left).
 //  * While sampling is live, the head pointer stays pinned at the right edge
-//    moving only vertically, while previous samples and bottom time ticks
-//    smoothly compress leftward as elapsed time grows.
+//    moving only vertically as previous samples compress leftward.
 //  * When the phase finishes, the pulsing pointer fades out and the full
 //    0..end graph remains on screen.
 // ---------------------------------------------------------------------------
 private val CHART_SPEED_STEPS = floatArrayOf(
     0.5f, 1f, 2f, 2.5f, 5f, 7.5f, 10f, 15f, 20f, 25f, 30f, 50f, 75f,
-    100f, 150f, 200f, 300f, 500f, 750f, 1000f,
+    100f, 150f, 200f, 300f, 500f, 750f, SizeFormatter.UNIT_STEP.toFloat(),
 )
-private val CHART_X_TICK_STEPS = floatArrayOf(0.5f, 1f, 2f, 5f, 10f)
 
 @Composable
 private fun LiveSpeedLineChart(
     samples: List<SpeedSample>,
+    peak: Float,
+    plotLeft: Float,
+    verticalInset: Float,
     phaseDurationSec: Float,
     isLiveSampling: Boolean,
+    verticalScale: () -> Float,
     lineColor: Color,
     gridColor: Color,
-    labelColor: Color,
+    labelStyle: TextStyle,
     peakLabelColor: Color,
     peakLabelPrefix: String,
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer(cacheSize = 32)
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Normal,
-        color = labelColor,
-    )
     val peakLabelStyle = MaterialTheme.typography.labelSmall.copy(
         fontSize = 11.5.sp,
         fontWeight = FontWeight.SemiBold,
@@ -168,7 +232,7 @@ private fun LiveSpeedLineChart(
     )
 
     val lastIndex = (samples.size - 1).coerceAtLeast(0)
-    val peak = remember(samples) { samples.maxOfOrNull { it.mbPerSec } ?: 0f }
+    val firstPositive = remember(samples) { samples.indexOfFirst { it.mbPerSec > 0f } }
 
     // Constant-velocity glide between samples so the axis compresses smoothly frame-by-frame
     val head by animateFloatAsState(
@@ -186,7 +250,7 @@ private fun LiveSpeedLineChart(
         label = "SpeedChartLiveMix",
     )
 
-    val yTarget = chartNiceCeil(CHART_SPEED_STEPS, max(0.5f, peak * 1.15f))
+    val yTarget = chartUpperBound(peak)
     val yMax by animateFloatAsState(
         targetValue = yTarget,
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
@@ -199,20 +263,21 @@ private fun LiveSpeedLineChart(
         label = "SpeedChartPeakAlpha",
     )
 
-    val pulseTransition = rememberInfiniteTransition(label = "SpeedChartPulse")
-    val pulse by pulseTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "SpeedChartPulseValue",
-    )
+    // The pager keeps results composed. Stop ticking when the live pointer finishes fading.
+    val pointerVisible by remember { derivedStateOf { liveMix > 0.01f } }
+    val pointerPulse = if (isLiveSampling || pointerVisible) {
+        val pulseTransition = rememberInfiniteTransition(label = "SpeedChartPulse")
+        pulseTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "SpeedChartPulseValue",
+        )
+    } else null
 
-    val maxYLabelWidth = remember(yTarget, labelStyle, textMeasurer) {
-        textMeasurer.measure(chartFormat(yTarget, ""), labelStyle).size.width
-    }
     val linePath = remember { Path() }
     val fillPath = remember { Path() }
     val pts = remember { ArrayList<Offset>(104) }
@@ -222,12 +287,11 @@ private fun LiveSpeedLineChart(
     val slopes = remember(capacity) { FloatArray(capacity) }
     val tangents = remember(capacity) { FloatArray(capacity) }
     Canvas(modifier = modifier.clipToBounds()) {
-        val leftPad = max(34.dp.toPx(), maxYLabelWidth + 8.dp.toPx())
-        val rightPad = 10.dp.toPx()
-        val topPad = 14.dp.toPx()
-        val bottomPad = 20.dp.toPx()
-        val w = size.width - leftPad - rightPad
-        val h = size.height - topPad - bottomPad
+        val topPad = verticalInset
+        val bottomY = size.height - verticalInset
+        val plotRight = size.width - 10.dp.toPx() * liveMix
+        val w = plotRight - plotLeft
+        val h = (bottomY - topPad) * verticalScale()
         if (w <= 0f || h <= 0f || samples.isEmpty()) return@Canvas
 
         // ---- Glided head position ----
@@ -235,103 +299,44 @@ private fun LiveSpeedLineChart(
         val whole = floor(clampedHead).toInt().coerceIn(0, lastIndex)
         val frac = (clampedHead - whole).coerceIn(0f, 1f)
 
-        val tHead = if (frac > 0.001f && whole < lastIndex) {
+        val betweenSamples = frac > 0.001f && whole < lastIndex
+        val tHead = if (betweenSamples) {
             lerp(samples[whole].fraction, samples[whole + 1].fraction, frac) * phaseDurationSec
         } else {
             samples[whole].fraction * phaseDurationSec
         }
-        // Origin (0s) is always anchored at leftPad; head is always pinned at leftPad + w
         val xSpan = max(0.05f, tHead)
+        fun px(t: Float) = plotLeft + (t / xSpan) * w
+        fun py(v: Float) = bottomY - (v / yMax).coerceIn(0f, 1f) * h
 
-        fun px(t: Float) = leftPad + (t / xSpan) * w
-        fun py(v: Float) = topPad + h - (v / yMax).coerceIn(0f, 1f) * h
-        val bottomY = topPad + h
-
-        // ---- Horizontal grid + Y labels ----
+        // Gridlines and the curve share the same left boundary.
         val yStep = chartNiceStep(yMax, 4)
-        var v = 0f
+        var v = yStep
         while (v <= yMax + yStep * 0.001f) {
             val y = py(v)
-            drawLine(
-                color = gridColor,
-                start = Offset(leftPad, y),
-                end = Offset(leftPad + w, y),
-                strokeWidth = 1.dp.toPx(),
-            )
-            val layout = textMeasurer.measure(chartFormat(v, ""), labelStyle)
-            drawText(
-                textLayoutResult = layout,
-                topLeft = Offset(
-                    leftPad - 6.dp.toPx() - layout.size.width,
-                    y - layout.size.height / 2f,
-                ),
-            )
+            drawLine(gridColor, Offset(plotLeft, y), Offset(size.width, y), 1.dp.toPx())
             v += yStep
-        }
-
-        // ---- Vertical grid + compressing X time labels from 0s..tHead ----
-        val minMajorSpacingPx = 54.dp.toPx()
-        val majorIdx = CHART_X_TICK_STEPS.indexOfFirst { (it / xSpan) * w >= minMajorSpacingPx }
-            .let { if (it >= 0) it else CHART_X_TICK_STEPS.lastIndex }
-        val majorStep = CHART_X_TICK_STEPS[majorIdx]
-        val minorStep = if (majorIdx > 0 && abs(majorStep / CHART_X_TICK_STEPS[majorIdx - 1] - 2f) < 0.01f) {
-            CHART_X_TICK_STEPS[majorIdx - 1]
-        } else {
-            majorStep
-        }
-        val minorSpacingPx = (minorStep / xSpan) * w
-        val minorAlpha = if (minorStep < majorStep) {
-            ((minorSpacingPx - 32.dp.toPx()) / (minMajorSpacingPx - 32.dp.toPx())).coerceIn(0f, 1f)
-        } else {
-            1f
-        }
-        val drawStep = if (minorAlpha > 0.02f) minorStep else majorStep
-
-        var tickIdx = 0
-        while (true) {
-            val t = tickIdx * drawStep
-            if (t > xSpan + 0.0001f) break
-            val isMajor = minorStep >= majorStep || tickIdx % 2 == 0
-            val densityAlpha = if (isMajor) 1f else minorAlpha
-            val x = px(t)
-            val rightEdgeFade = if (t <= 0.001f) {
-                1f
-            } else {
-                lerp(1f, ((leftPad + w - x) / 14.dp.toPx()).coerceIn(0f, 1f), liveMix)
-            }
-            val alpha = densityAlpha * rightEdgeFade
-            if (alpha > 0.02f) {
-                drawLine(
-                    color = gridColor.copy(alpha = gridColor.alpha * alpha),
-                    start = Offset(x, topPad),
-                    end = Offset(x, bottomY),
-                    strokeWidth = 1.dp.toPx(),
-                )
-                val layout = textMeasurer.measure(chartFormat(t, "s"), labelStyle)
-                val labelX = (x - layout.size.width / 2f)
-                    .coerceIn(leftPad - layout.size.width / 2f, size.width - layout.size.width.toFloat())
-                drawText(
-                    textLayoutResult = layout,
-                    topLeft = Offset(labelX, bottomY + 4.dp.toPx()),
-                    alpha = alpha,
-                )
-            }
-            tickIdx++
         }
 
         // ---- Build points from origin 0s up to the glided head & track exact visible peak ----
         pts.clear()
         var visiblePeak = 0f
-        val firstSample = samples[0]
+        // Once the curve rises, keep just a short lead-in at zero. All positive
+        // readings and later stalls retain their original time coordinates.
+        val lastVisibleIndex = if (betweenSamples) whole + 1 else whole
+        val trimLeadIn = firstPositive in 1..lastVisibleIndex
+        val startIndex = if (trimLeadIn) firstPositive - 1 else 0
+        val firstSample = samples[startIndex]
         val firstTimeSec = (firstSample.fraction * phaseDurationSec).coerceAtLeast(0f)
         if (firstTimeSec > 0.01f) {
             pts.add(Offset(px(0f), py(firstSample.mbPerSec)))
         }
 
-        for (i in 0..whole) {
+        for (i in startIndex..whole) {
             val s = samples[i]
             if (s.mbPerSec > visiblePeak) visiblePeak = s.mbPerSec
-            val ptX = px(s.fraction * phaseDurationSec)
+            val x = px(s.fraction * phaseDurationSec)
+            val ptX = if (trimLeadIn && i == startIndex) minOf(x, plotLeft + 2.dp.toPx()) else x
             val ptY = py(s.mbPerSec)
             if (pts.isEmpty() || ptX > pts.last().x + 0.05f) {
                 pts.add(Offset(ptX, ptY))
@@ -340,7 +345,7 @@ private fun LiveSpeedLineChart(
             }
         }
 
-        if (frac > 0.001f && whole < lastIndex) {
+        if (betweenSamples) {
             val curr = samples[whole]
             val next = samples[whole + 1]
             val it = lerp(curr.fraction * phaseDurationSec, next.fraction * phaseDurationSec, frac)
@@ -354,7 +359,7 @@ private fun LiveSpeedLineChart(
                 pts[pts.lastIndex] = Offset(pts.last().x, tipY)
             }
         } else if (pts.size == 1) {
-            pts.add(Offset(leftPad + w, pts[0].y))
+            pts.add(Offset(plotRight, pts[0].y))
         }
 
         // ---- High-water peak dashed line: locked 1:1 to the live pointer when climbing, pinned at peak otherwise ----
@@ -363,8 +368,8 @@ private fun LiveSpeedLineChart(
         if (showPeak) {
             drawLine(
                 color = lineColor.copy(alpha = 0.72f * peakAlpha),
-                start = Offset(leftPad, peakY),
-                end = Offset(leftPad + w, peakY),
+                start = Offset(plotLeft, peakY),
+                end = Offset(size.width, peakY),
                 strokeWidth = 1.4.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(
                     intervals = floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
@@ -373,7 +378,7 @@ private fun LiveSpeedLineChart(
             )
         }
 
-        clipRect(left = leftPad, top = 0f, right = size.width, bottom = size.height) {
+        clipRect(left = plotLeft, top = 0f, right = size.width, bottom = size.height) {
             if (pts.size >= 2) {
                 // Fritsch–Carlson Monotone Cubic Hermite Spline (smooth, zero overshoot)
                 val n = pts.size
@@ -453,14 +458,28 @@ private fun LiveSpeedLineChart(
             }
         }
 
+        // Skip labels that would collide as the wave flattens.
+        v = yStep
+        var previousTop = bottomY - verticalInset
+        while (v <= yMax + yStep * 0.001f) {
+            val y = py(v)
+            val layout = textMeasurer.measure(chartFormat(v), labelStyle)
+            val labelY = y - layout.size.height / 2f
+            if (labelY + layout.size.height <= previousTop) {
+                drawText(layout, topLeft = Offset(plotLeft - TickGap.toPx() - layout.size.width, labelY))
+                previousTop = labelY
+            }
+            v += yStep
+        }
+
         // ---- Right-aligned live peak label above the dashed line ----
         if (showPeak) {
             val peakText = "$peakLabelPrefix ${formatSpeed(visiblePeak.toDouble())}"
             val peakLayout = textMeasurer.measure(peakText, peakLabelStyle)
             val aboveY = peakY - peakLayout.size.height - 6.dp.toPx()
             val labelY = if (aboveY >= topPad) aboveY else peakY + 6.dp.toPx()
-            val liveRightInset = lerp(0f, 8.dp.toPx(), liveMix)
-            val labelX = (leftPad + w - liveRightInset - peakLayout.size.width).coerceAtLeast(leftPad)
+            val liveRightInset = lerp(6.dp.toPx(), 8.dp.toPx(), liveMix)
+            val labelX = (plotRight - liveRightInset - peakLayout.size.width).coerceAtLeast(plotLeft)
             drawText(
                 textLayoutResult = peakLayout,
                 topLeft = Offset(labelX, labelY),
@@ -469,7 +488,8 @@ private fun LiveSpeedLineChart(
         }
 
         // ---- Pointer: pinned at right edge moving only vertically while live, fades out when done ----
-        if (liveMix > 0.01f && pts.isNotEmpty()) {
+        if (pointerVisible && pts.isNotEmpty()) {
+            val pulse = pointerPulse?.value ?: 0f
             val tip = pts.last()
             drawCircle(
                 color = lineColor.copy(alpha = (0.20f + 0.12f * pulse) * liveMix),
@@ -485,8 +505,11 @@ private fun LiveSpeedLineChart(
     }
 }
 
-private fun chartNiceCeil(steps: FloatArray, value: Float): Float =
-    steps.firstOrNull { it >= value } ?: (ceil(value / steps.last()) * steps.last())
+private fun chartUpperBound(peak: Float): Float {
+    val value = max(0.5f, peak * 1.15f)
+    val steps = CHART_SPEED_STEPS
+    return steps.firstOrNull { it >= value } ?: (ceil(value / steps.last()) * steps.last())
+}
 
 private fun chartNiceStep(range: Float, targetTicks: Int): Float {
     val raw = (range / targetTicks).coerceAtLeast(0.001f)
@@ -500,6 +523,6 @@ private fun chartNiceStep(range: Float, targetTicks: Int): Float {
     }
 }
 
-private fun chartFormat(value: Float, suffix: String): String =
-    if (abs(value - value.roundToInt()) < 0.01f) "${value.roundToInt()}$suffix"
-    else String.format(Locale.US, "%.1f%s", value, suffix)
+private fun chartFormat(value: Float): String =
+    if (abs(value - value.roundToInt()) < 0.01f) value.roundToInt().toString()
+    else String.format(Locale.US, "%.1f", value)

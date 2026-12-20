@@ -1,11 +1,8 @@
 package com.godbeast.datamonitor.data.history
 
-import android.app.usage.NetworkStats
-import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -168,36 +165,6 @@ object AppUsageResolver {
         return ResolvedInfo(orderedPackages[0], orderedPackages[0], if (uid < 10000) systemIcon else null)
     }
 
-    private fun collectLiveDetailed(
-        manager: NetworkStatsManager,
-        startTime: Long,
-        endTime: Long
-    ): Map<Int, LongArray> {
-        val result = HashMap<Int, LongArray>()
-
-        fun collect(transportType: Int, slot: Int) {
-            var stats: NetworkStats? = null
-            try {
-                stats = manager.querySummary(transportType, null, startTime, endTime)
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    if (bucket.uid == -1) continue
-                    val entry = result.getOrPut(bucket.uid) { LongArray(4) }
-                    entry[slot * 2] += bucket.rxBytes
-                    entry[slot * 2 + 1] += bucket.txBytes
-                }
-            } catch (_: Exception) {
-            } finally {
-                try { stats?.close() } catch (_: Exception) {}
-            }
-        }
-
-        collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
-        collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
-        return result
-    }
-
     suspend fun resolveAppUsageList(
         context: Context,
         startTime: Long,
@@ -209,12 +176,11 @@ object AppUsageResolver {
             return@withContext AppUsageResult(emptyList(), 0L, 0L, 0L, 0L)
         }
 
-        val networkStatsManager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
         val packageManager = context.packageManager
 
         val slices = UsageArchive.appSlicesForWindow(
             context, startTime, endTime, resetHour, resetMinute
-        ) { liveStart, liveEnd -> collectLiveDetailed(networkStatsManager, liveStart, liveEnd) }
+        ) { liveStart, liveEnd -> AppUsageArchive.collectPerUid(context, liveStart, liveEnd).orEmpty() }
 
         if (slices.isEmpty()) return@withContext AppUsageResult(emptyList(), 0L, 0L, 0L, 0L)
 

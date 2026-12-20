@@ -9,6 +9,9 @@ import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.db.AppDayRow
 import com.godbeast.datamonitor.data.history.db.AppHourRow
 import com.godbeast.datamonitor.data.history.db.inTransaction
+import com.godbeast.datamonitor.data.network.HOURLY_BUCKET_LIMIT_MS
+import com.godbeast.datamonitor.data.network.bytesInWindow
+import com.godbeast.datamonitor.data.network.forEachSlot
 import com.godbeast.datamonitor.utils.PermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -45,7 +48,6 @@ object AppUsageArchive {
 
     private const val HOUR_MS = 60L * 60L * 1000L
     private const val HOUR_FLUSH_GRACE_MS = 2L * HOUR_MS
-    private const val MAX_HOURLY_BUCKET_SPAN_MS = 6L * HOUR_MS
     private const val UID_ALL = -1
     private const val FULL_DAY_MASK = 0xFFFFFFL
 
@@ -141,7 +143,6 @@ object AppUsageArchive {
                     UsageHistoryDb.META_LAST_DB_SYNC_MS,
                     System.currentTimeMillis(),
                 )
-                if (force) UsageArchive.invalidateClosedWindows()
             }
             succeeded && totalsOk
         }
@@ -213,14 +214,17 @@ object AppUsageArchive {
             for (h in targetHours) {
                 val split = newForUid?.get(h)
                 if (split != null && (split[0] > 0L || split[1] > 0L || split[2] > 0L || split[3] > 0L)) {
-                    hours[h] = split
+                    // A pruned UID or a missing transport in a later snapshot must
+                    // not erase the original capture (including an imported hour).
+                    val previous = hours.getOrPut(h) { LongArray(4) }
+                    for (k in 0..3) previous[k] = maxOf(previous[k], split[k])
                     hasNewUsage = true
-                } else {
-                    hours.remove(h)
                 }
             }
-            if (hasNewUsage) activeUids.add(uid)
-            rows.add(AppHourRow(uid, if (hours.isEmpty()) ByteArray(0) else HourBlob.encode(hours)))
+            if (hasNewUsage) {
+                activeUids.add(uid)
+                rows.add(AppHourRow(uid, HourBlob.encode(hours)))
+            }
         }
 
         // Only mark an hour covered once the 2-hour OS flush grace window has elapsed,
@@ -234,7 +238,11 @@ object AppUsageArchive {
         }
 
         ArchiveIdentityCache.rememberUids(context, db, activeUids)
+        if (dayHourlyMap.isEmpty() && (existing.isNotEmpty() || db.hasAppDaysFor(epochDay))) {
+            return true
+        }
         db.recordDayHours(epochDay, rows, maskToAdd)
+        if (rows.isNotEmpty() || maskToAdd != 0L) UsageArchive.invalidateClosedWindows()
         return true
     }
 
@@ -256,7 +264,7 @@ object AppUsageArchive {
         val d1 = minOf(UsageArchive.dayStart(day.plusDays(1), resetHour, resetMinute), nowMillis)
         if (d1 <= d0) return true to emptyMap()
 
-        val hourStarts = LongArray(25) { h -> UsageArchive.hourStart(day, h, resetHour, resetMinute) }
+        val hourStarts = List(24) { h -> UsageArchive.hourStart(day, h, resetHour, resetMinute) }
         val perUidHours = HashMap<Int, MutableMap<Int, LongArray>>()
         val transports = arrayOf(
             NetworkCapabilities.TRANSPORT_CELLULAR to 0,
@@ -267,33 +275,19 @@ object AppUsageArchive {
         for ((transport, slot) in transports) {
             var stats: NetworkStats? = null
             try {
-                // Pad query bounds by 2h so buckets starting slightly before/after day boundaries aren't skipped.
-                val qStart = maxOf(0L, d0 - 2L * HOUR_MS)
-                val qEnd = minOf(nowMillis, d1 + 2L * HOUR_MS)
+                // Android omits partial buckets. Include crossing buckets, then clip below.
+                val qStart = maxOf(0L, d0 - HOURLY_BUCKET_LIMIT_MS)
+                val qEnd = d1 + HOURLY_BUCKET_LIMIT_MS
                 stats = manager.queryDetails(transport, null, qStart, qEnd)
                 val bucket = NetworkStats.Bucket()
                 while (stats.hasNextBucket()) {
                     stats.getNextBucket(bucket)
                     if (bucket.uid == UID_ALL) continue
-                    val bStart = bucket.startTimeStamp
-                    val bEnd = bucket.endTimeStamp
-                    val span = bEnd - bStart
-                    if (span <= 0L || span > MAX_HOURLY_BUCKET_SPAN_MS) continue
-                    if (bucket.rxBytes <= 0L && bucket.txBytes <= 0L) continue
-                    if (bEnd <= d0 || bStart >= d1) continue
-
-                    for (h in 0..23) {
-                        val hStart = hourStarts[h]
-                        val hEnd = minOf(hourStarts[h + 1], nowMillis)
-                        if (hEnd <= hStart) continue
-                        val overlap = minOf(bEnd, hEnd) - maxOf(bStart, hStart)
-                        if (overlap > 0L) {
-                            val fraction = overlap.toDouble() / span.toDouble()
-                            val uidMap = perUidHours.getOrPut(bucket.uid) { HashMap() }
-                            val counters = uidMap.getOrPut(h) { LongArray(4) }
-                            counters[slot * 2] += (bucket.rxBytes * fraction).toLong()
-                            counters[slot * 2 + 1] += (bucket.txBytes * fraction).toLong()
-                        }
+                    bucket.forEachSlot(hourStarts, d0, d1) { hour, rx, tx ->
+                        val slots = perUidHours.getOrPut(bucket.uid) { HashMap() }
+                        val counters = slots.getOrPut(hour) { LongArray(4) }
+                        counters[slot * 2] += rx
+                        counters[slot * 2 + 1] += tx
                     }
                 }
             } catch (_: Exception) {
@@ -315,7 +309,7 @@ object AppUsageArchive {
             val end = UsageArchive.dayStart(day.plusDays(1), resetHour, resetMinute)
             if (end <= start) return
 
-            val perUid = collectPerUid(context, start, end) ?: return
+            val perUid = collectPerUid(context, start, end, requireBoth = true) ?: return
             val db = UsageHistoryDb.get(context)
             val epochDay = day.toEpochDay()
             db.upsertAppDays(perUid.map { (uid, v) -> AppDayRow(epochDay, uid, v[0], v[1], v[2], v[3]) })
@@ -358,12 +352,14 @@ object AppUsageArchive {
             for (transport in transports) {
                 var stats: NetworkStats? = null
                 try {
-                    stats = manager.queryDetails(transport, null, d0, d1)
+                    val pad = UsageArchive.MAX_BUCKET_SPAN_MS
+                    stats = manager.queryDetails(transport, null, maxOf(0L, d0 - pad), d1 + pad)
                     val bucket = NetworkStats.Bucket()
                     while (stats.hasNextBucket()) {
                         stats.getNextBucket(bucket)
                         val span = bucket.endTimeStamp - bucket.startTimeStamp
                         if (span <= 0L || span > UsageArchive.MAX_BUCKET_SPAN_MS) continue
+                        if (bucket.endTimeStamp <= d0 || bucket.startTimeStamp >= d1) continue
                         if (bucket.rxBytes > 0 || bucket.txBytes > 0) return true
                     }
                 } catch (_: Exception) {
@@ -448,12 +444,8 @@ object AppUsageArchive {
             val resetMinute = repository.resetTimeMinute.first()
             val now = System.currentTimeMillis()
             val today = UsageArchive.usageDayOf(now, resetHour, resetMinute)
-            val todayEpoch = today.toEpochDay()
             val manager = context.getSystemService(NetworkStatsManager::class.java)
                 ?: return@withContext false
-
-            // One-time repair drops bogus pre-2021 rows before re-backfilling
-            db.deleteAppDaysBefore(UsageArchive.minimumValidDay())
 
             val horizon = probeRetentionHorizon(context, resetHour, resetMinute, maxDaysBack = 180)
             val horizonEpoch = horizon.toEpochDay()
@@ -485,24 +477,22 @@ object AppUsageArchive {
                 for ((transport, slot) in transports) {
                     var stats: NetworkStats? = null
                     try {
-                        stats = manager.queryDetails(transport, null, d0, d1)
+                        val pad = UsageArchive.MAX_BUCKET_SPAN_MS
+                        stats = manager.queryDetails(transport, null, maxOf(0L, d0 - pad), d1 + pad)
                         val bucket = NetworkStats.Bucket()
                         while (stats.hasNextBucket()) {
                             stats.getNextBucket(bucket)
-                            if (bucket.uid == UID_ALL) continue
-                            if (bucket.endTimeStamp - bucket.startTimeStamp <= 0L) continue
-                            UsageArchive.walkOverlap(
-                                bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpoch
-                            ).forEach { (d, fraction) ->
-                                if (d == epochDay) {
-                                    val entry = dayPerUid.getOrPut(bucket.uid) { LongArray(4) }
-                                    val rx = (bucket.rxBytes * fraction).toLong()
-                                    val tx = (bucket.txBytes * fraction).toLong()
-                                    entry[slot * 2] += rx
-                                    entry[slot * 2 + 1] += tx
-                                    if (rx > 0 || tx > 0) dayHasData = true
-                                }
-                            }
+                            if (bucket.uid == UID_ALL || bucket.tag != NetworkStats.Bucket.TAG_NONE) continue
+                            val start = bucket.startTimeStamp
+                            val end = bucket.endTimeStamp
+                            if (end - start !in 1..pad || end <= d0 || start >= d1) continue
+                            val rx = bytesInWindow(bucket.rxBytes, start, end, d0, d1)
+                            val tx = bytesInWindow(bucket.txBytes, start, end, d0, d1)
+                            if (rx == 0L && tx == 0L) continue
+                            val entry = dayPerUid.getOrPut(bucket.uid) { LongArray(4) }
+                            entry[slot * 2] += rx
+                            entry[slot * 2 + 1] += tx
+                            dayHasData = true
                         }
                     } catch (_: Exception) {
                         daySucceeded = false
@@ -519,7 +509,6 @@ object AppUsageArchive {
                     db.upsertAppDays(dayRows)
                     seenUids.addAll(dayPerUid.keys)
                     backfilledDays.add(epochDay)
-                    foldDaysIntoTiers(db, listOf(epochDay))
                 }
 
                 yield()
@@ -528,6 +517,7 @@ object AppUsageArchive {
 
             if (backfilledDays.isNotEmpty()) {
                 foldDaysIntoTiers(db, backfilledDays)
+                UsageArchive.invalidateClosedWindows()
                 val earliest = db.earliestUsageDay() ?: backfilledDays.minOrNull() ?: horizonEpoch
                 db.updateArchiveMeta(firstDay = earliest)
             }
@@ -606,7 +596,12 @@ object AppUsageArchive {
 
                         if (rows.isNotEmpty()) {
                             ArchiveIdentityCache.rememberUids(context, db, rows.map { it.uid })
-                            db.recordDayHours(epochDay, rows, FULL_DAY_MASK)
+                            var settled = 0L
+                            for (hour in 0..23) {
+                                val end = UsageArchive.hourStart(currentDay, hour + 1, resetHour, resetMinute)
+                                if (now - end >= HOUR_FLUSH_GRACE_MS) settled = settled or (1L shl hour)
+                            }
+                            db.recordDayHours(epochDay, rows, settled)
                             if (epochDay !in recorded) {
                                 val dayRows = rows.mapNotNull { r ->
                                     var cRx = 0L; var cTx = 0L; var wRx = 0L; var wTx = 0L
@@ -644,34 +639,44 @@ object AppUsageArchive {
     fun foldDaysIntoTiers(db: UsageHistoryDb, days: Collection<Long>) =
         ArchiveTierMerger.foldDaysIntoTiers(db, days)
 
-    /** uid → [cellularRx, cellularTx, wifiRx, wifiTx], or null on a failed query. */
-    internal fun collectPerUid(context: Context, start: Long, end: Long): Map<Int, LongArray>? {
+    /** Persist only complete reads. Live views can still show a working transport
+     * when a device lacks a working mobile or Wi-Fi stats service. */
+    internal fun collectPerUid(
+        context: Context,
+        start: Long,
+        end: Long,
+        requireBoth: Boolean = false,
+    ): Map<Int, LongArray>? {
+        if (end <= start) return emptyMap()
         val manager = context.getSystemService(NetworkStatsManager::class.java) ?: return null
         val result = HashMap<Int, LongArray>()
-        var succeeded = true
-
-        fun collect(transportType: Int, slot: Int) {
-            var stats: NetworkStats? = null
-            try {
-                stats = manager.querySummary(transportType, null, start, end)
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    if (bucket.uid == UID_ALL) continue
-                    val entry = result.getOrPut(bucket.uid) { LongArray(4) }
-                    entry[slot * 2] += bucket.rxBytes
-                    entry[slot * 2 + 1] += bucket.txBytes
+        fun collect(transportType: Int, slot: Int): Boolean {
+            return try {
+                manager.querySummary(transportType, null, start, end).use { stats ->
+                    val bucket = NetworkStats.Bucket()
+                    while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
+                        if (bucket.uid == UID_ALL || bucket.tag != NetworkStats.Bucket.TAG_NONE) continue
+                        if (bucket.rxBytes == 0L && bucket.txBytes == 0L) continue
+                        val entry = result.getOrPut(bucket.uid) { LongArray(4) }
+                        entry[slot] += bucket.rxBytes
+                        entry[slot + 1] += bucket.txBytes
+                    }
                 }
+                true
             } catch (_: Exception) {
-                succeeded = false
-            } finally {
-                try { stats?.close() } catch (_: Exception) {}
+                // A failure half-way through iteration is not a complete transport.
+                for (values in result.values) {
+                    values[slot] = 0
+                    values[slot + 1] = 0
+                }
+                false
             }
         }
 
-        collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
-        collect(NetworkCapabilities.TRANSPORT_WIFI, 1)
-        return if (succeeded) result else null
+        val cell = collect(NetworkCapabilities.TRANSPORT_CELLULAR, 0)
+        val wifi = collect(NetworkCapabilities.TRANSPORT_WIFI, 2)
+        if (requireBoth && (!cell || !wifi)) return null
+        return if (cell || wifi) result else null
     }
 
     // --- rolling up (5-year retention pass) -----------------------------------

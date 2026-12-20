@@ -47,6 +47,7 @@ import com.godbeast.datamonitor.data.speedtest.SpeedTestChartTab
 import com.godbeast.datamonitor.data.speedtest.SpeedTestPhase
 import com.godbeast.datamonitor.data.speedtest.SpeedTestUiState
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
+import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -87,9 +88,6 @@ internal fun SpeedTestActiveView(
         SpeedTestPhase.ERROR -> uiState.errorMessage ?: stringResource(R.string.speed_test_error_generic)
         SpeedTestPhase.IDLE -> ""
     }
-
-    val isGraphLive = (uiState.phase == SpeedTestPhase.DOWNLOAD && uiState.selectedTab == SpeedTestChartTab.DOWNLOAD) ||
-        (uiState.phase == SpeedTestPhase.UPLOAD && uiState.selectedTab == SpeedTestChartTab.UPLOAD)
 
     LazyColumn(
         state = listState,
@@ -143,13 +141,11 @@ internal fun SpeedTestActiveView(
         item(key = "live_graph_card", contentType = "live_graph_card") {
             SpeedTestGraphCard(
                 selectedTab = uiState.selectedTab,
-                samples = uiState.activeSamples,
-                isLiveSampling = isGraphLive,
-                lineColor = if (uiState.selectedTab == SpeedTestChartTab.DOWNLOAD) {
-                    extendedColors.chartDownload
-                } else {
-                    extendedColors.chartUpload
-                },
+                downloadSamples = uiState.downloadSamples,
+                uploadSamples = uiState.uploadSamples,
+                phase = uiState.phase,
+                downloadColor = extendedColors.chartDownload,
+                uploadColor = extendedColors.chartUpload,
                 onSelectTab = onSelectTab,
             )
         }
@@ -304,7 +300,7 @@ internal fun formatSpeed(valueMBps: Double?): String {
     if (valueMBps == null || valueMBps.isNaN() || valueMBps.isInfinite()) return "-"
     val safe = valueMBps.coerceAtLeast(0.0)
     return when {
-        safe >= 1000.0 -> String.format(Locale.US, "%.2f GB/s", safe / 1000.0)
+        safe >= SizeFormatter.UNIT_STEP -> String.format(Locale.US, "%.2f GB/s", safe / SizeFormatter.UNIT_STEP)
         safe >= 10.0 -> String.format(Locale.US, "%.1f MB/s", safe)
         else -> String.format(Locale.US, "%.2f MB/s", safe)
     }

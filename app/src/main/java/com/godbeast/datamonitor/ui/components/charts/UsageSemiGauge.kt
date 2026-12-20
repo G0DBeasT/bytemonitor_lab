@@ -69,11 +69,11 @@ fun UsageSemiGauge(
     downFraction: Float,
     totalValue: String,
     totalUnit: String,
+    modifier: Modifier = Modifier,
     width: Dp = 86.dp,
     height: Dp = 48.dp,
     animationEpoch: Int = 0,
     isLoading: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val extendedColors = LocalAppExtendedColors.current
     val downColor = extendedColors.gaugeDownload

@@ -294,6 +294,28 @@ class UsageHistoryDb private constructor(context: Context) :
         writableDatabase.upsertBatch(TABLE_TOTALS, rows, ::totalsValues)
     }
 
+    /** Late OS snapshots may omit one transport or an entire day. Keep the
+     * original counters in that case, including rows restored during a refresh.
+     */
+    internal fun mergeCapturedTotals(rows: List<DayUsage>) {
+        if (rows.isEmpty()) return
+        writableDatabase.inTransaction {
+            val previous = read(rows.minOf { it.day }, rows.maxOf { it.day }).associateBy { it.day }
+            for (row in rows) {
+                val old = previous[row.day]
+                if (old == null) {
+                    upsert(row)
+                } else {
+                    val merged = DayUsage(
+                        row.day, maxOf(row.cellularRx, old.cellularRx), maxOf(row.cellularTx, old.cellularTx),
+                        maxOf(row.wifiRx, old.wifiRx), maxOf(row.wifiTx, old.wifiTx),
+                    )
+                    if (merged != old) upsert(merged)
+                }
+            }
+        }
+    }
+
     fun read(fromDay: Long, toDay: Long): List<DayUsage> {
         if (toDay < fromDay) return emptyList()
         return readableDatabase.queryList(
@@ -845,7 +867,11 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun checkpoint() {
-        runCatching { checkpointForBackup() }
+        try {
+            checkpointForBackup()
+        } catch (_: RuntimeException) {
+            // Periodic checkpoints can be retried. Exports check the result directly.
+        }
     }
 
     internal fun checkpointForBackup(): Boolean =

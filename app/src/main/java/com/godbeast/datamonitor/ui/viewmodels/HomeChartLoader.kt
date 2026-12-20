@@ -3,7 +3,7 @@ package com.godbeast.datamonitor.ui.viewmodels
 import android.content.Context
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.history.AppUsageArchive
-import com.godbeast.datamonitor.data.history.HourBlob
+import com.godbeast.datamonitor.data.history.ArchivedAppUsage
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.data.history.db.DayUsage
@@ -103,33 +103,17 @@ internal class HomeChartLoader(
         val wifiDownBytes = LongArray(bucketCount)
         val wifiUpBytes = LongArray(bucketCount)
 
-        val db = UsageHistoryDb.get(applicationContext)
         val hourlyMap = if (unit == BucketUnit.HOURLY && starts.isNotEmpty()) {
             val epochDay = UsageArchive.usageDayOf(starts[0], resetHour, resetMinute).toEpochDay()
-            val mask = db.hourMask(epochDay)
-            HashMap<Int, LongArray>().apply {
-                if (mask != 0L) {
-                    db.readAppHours(epochDay).forEach { row ->
-                        HourBlob.decode(row.hours).forEach { (h, v) ->
-                            val acc = getOrPut(h) { LongArray(4) }
-                            for (k in 0..3) acc[k] += v[k]
-                        }
-                    }
-                    for (h in 0..23) {
-                        if ((mask and (1L shl h)) != 0L) getOrPut(h) { LongArray(4) }
-                    }
-                }
-            }
-        } else {
-            null
-        }
+            ArchivedAppUsage(applicationContext).hourlyTotals(epochDay)
+        } else null
 
         // Single-pass queryDetails fallback when any hourly slot is unarchived or live (2 Binder calls vs 48)
         val osHourlyBuckets = if (unit == BucketUnit.HOURLY && starts.isNotEmpty()) {
             val needsOsLookup = (0 until bucketCount).any { i ->
-                val start = starts[i]
+                val start = maxOf(windowStart, starts[i])
                 val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
-                val endExclusive = minOf(nextStart, currentTime)
+                val endExclusive = minOf(nextStart, windowEnd + 1L, currentTime)
                 endExclusive > start && (hourlyMap == null || i !in hourlyMap || endExclusive >= currentTime)
             }
             if (needsOsLookup) {
@@ -146,9 +130,9 @@ internal class HomeChartLoader(
         }
 
         for (i in 0 until bucketCount) {
-            val start = starts[i]
+            val start = maxOf(windowStart, starts[i])
             val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
-            val endExclusive = minOf(nextStart, currentTime)
+            val endExclusive = minOf(nextStart, windowEnd + 1L, currentTime)
             if (endExclusive <= start) continue
 
             val split = if (hourlyMap != null && i in hourlyMap && endExclusive < currentTime) {
@@ -175,38 +159,18 @@ internal class HomeChartLoader(
 
         var periodTotalsOverride: UsageSplit? = null
         var hourlyUnavailable = false
-        if (unit == BucketUnit.HOURLY && starts.isNotEmpty() && windowEnd < todayStart) {
+        if (unit == BucketUnit.HOURLY && starts.isNotEmpty()) {
             val hourlySum = (0 until bucketCount).sumOf { mobileBytes[it] + wifiBytes[it] }
-            val closedDay = UsageArchive.readClosedWindow(
-                applicationContext, windowStart, windowEnd, resetHour, resetMinute
-            )
-            val authoritative = if (closedDay != null) {
-                UsageSplit(
-                    mobileDown = closedDay.cellularRx,
-                    mobileUp = closedDay.cellularTx,
-                    wifiDown = closedDay.wifiRx,
-                    wifiUp = closedDay.wifiTx,
-                )
+            // A device summary can legitimately be smaller than the sum of UID rows.
+            val authoritative = if (windowEnd < todayStart) {
+                archiveBucketSplit(windowStart, windowEnd, BucketUnit.DAILY, resetHour, resetMinute)
+                    ?.let { UsageSplit(it[0], it[1], it[2], it[3]) }
             } else {
-                val epochDay = UsageArchive.usageDayOf(starts[0], resetHour, resetMinute).toEpochDay()
-                val appDays = db.readAppDays(epochDay, epochDay)
-                if (appDays.isNotEmpty()) {
-                    UsageSplit(
-                        mobileDown = appDays.sumOf { it.cellularRx },
-                        mobileUp = appDays.sumOf { it.cellularTx },
-                        wifiDown = appDays.sumOf { it.wifiRx },
-                        wifiUp = appDays.sumOf { it.wifiTx },
-                    )
-                } else {
-                    null
-                }
+                networkStatsDataSource.queryDeviceSplit(windowStart, currentTime)
+                    .takeIf { it.grandTotal > 0L }
             }
-            if (authoritative != null && authoritative.grandTotal > hourlySum) {
-                periodTotalsOverride = authoritative
-            }
-            if (hourlySum == 0L && (authoritative?.grandTotal ?: 0L) > 0L) {
-                hourlyUnavailable = true
-            }
+            periodTotalsOverride = authoritative
+            hourlyUnavailable = hourlySum == 0L && (authoritative?.grandTotal ?: 0L) > 0L
         }
 
         val maxValue = (0 until bucketCount).maxOfOrNull { mobileBytes[it] + wifiBytes[it] } ?: 0L
@@ -245,7 +209,21 @@ internal class HomeChartLoader(
         generation: Long,
     ): LongArray {
         if (endExclusive >= now) {
-            return networkStatsDataSource.queryDeviceSplitArray(start, endExclusive)
+            val today = UsageArchive.dayStart(UsageArchive.usageDayOf(now, resetHour, resetMinute), resetHour, resetMinute)
+            val live = networkStatsDataSource.queryDeviceSplitArray(maxOf(today, start), endExclusive)
+            if (live.all { it == 0L } && start <= today) {
+                // A reboot can temporarily leave Android with no readable live counters.
+                val saved = ArchivedAppUsage(applicationContext).hourlyTotals(
+                    UsageArchive.usageDayOf(today, resetHour, resetMinute).toEpochDay(),
+                )
+                for (hour in saved.values) for (k in 0..3) live[k] += hour[k]
+            }
+            if (start < today) {
+                val closed = archiveBucketSplit(start, today - 1, unit, resetHour, resetMinute)
+                    ?: networkStatsDataSource.queryDeviceSplitArray(start, today)
+                for (k in 0..3) live[k] += closed[k]
+            }
+            return live
         }
 
         val key = "$unit:$start:$endExclusive"
@@ -258,12 +236,11 @@ internal class HomeChartLoader(
         val value = archived ?: networkStatsDataSource.queryDeviceSplitArray(
             startTime = start,
             endTime = endExclusive,
-            maxBucketSpanMs = UsageArchive.MAX_BUCKET_SPAN_MS,
         ).also { split ->
             if (split[0] + split[1] + split[2] + split[3] > 0L && unit == BucketUnit.DAILY) {
                 val epochDay = UsageArchive.usageDayOf(start, resetHour, resetMinute).toEpochDay()
                 UsageHistoryDb.get(applicationContext)
-                    .upsert(DayUsage(epochDay, split[0], split[1], split[2], split[3]))
+                    .mergeCapturedTotals(listOf(DayUsage(epochDay, split[0], split[1], split[2], split[3])))
             }
         }
         synchronized(bucketCache) {

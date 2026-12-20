@@ -49,6 +49,14 @@ object ApkInstaller {
         return info
     }
 
+    private fun PackageInstaller.abandonIfPresent(sessionId: Int) {
+        try {
+            abandonSession(sessionId)
+        } catch (_: RuntimeException) {
+            // The installer may have discarded the session already. Preserve any commit error.
+        }
+    }
+
     suspend fun commitInstallSession(
         context: Context,
         apkFile: File,
@@ -65,7 +73,7 @@ object ApkInstaller {
         // Abandon any stale incomplete sessions owned by ByteMonitor to avoid conflicts
         packageInstaller.mySessions.forEach { session ->
             if (!session.isActive) {
-                runCatching { packageInstaller.abandonSession(session.sessionId) }
+                packageInstaller.abandonIfPresent(session.sessionId)
             }
         }
 
@@ -101,7 +109,7 @@ object ApkInstaller {
             }
         } finally {
             if (!committed) {
-                runCatching { packageInstaller.abandonSession(sessionId) }
+                packageInstaller.abandonIfPresent(sessionId)
             }
         }
     }

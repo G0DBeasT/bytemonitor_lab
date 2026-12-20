@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.SizeF
+import androidx.core.content.edit
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
 import com.godbeast.datamonitor.utils.WidgetBitmaps
@@ -52,7 +53,7 @@ class CircularUsageWidget : BaseUsageWidgetProvider<UsageSplit>() {
         if (!force && prefs.getString(key, null) == fingerprint) {
             return true
         }
-        prefs.edit().putString(key, fingerprint).apply()
+        prefs.edit { putString(key, fingerprint) }
         return false
     }
 
@@ -73,9 +74,7 @@ class CircularUsageWidget : BaseUsageWidgetProvider<UsageSplit>() {
 
     override fun onWidgetDeleted(context: Context, appWidgetId: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .remove("fp_$appWidgetId")
-            .apply()
+            .edit { remove("fp_$appWidgetId") }
     }
 
     companion object {

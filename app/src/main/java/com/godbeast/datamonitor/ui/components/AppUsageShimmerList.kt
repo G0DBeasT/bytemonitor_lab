@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun AppUsageSkeletonShimmer(rowCount: Int = 6, modifier: Modifier = Modifier) {
+fun AppUsageSkeletonShimmer(modifier: Modifier = Modifier, rowCount: Int = 6) {
     val transition = rememberInfiniteTransition(label = "glasswireShimmer")
     val translateAnim by transition.animateFloat(
         initialValue = 0f,

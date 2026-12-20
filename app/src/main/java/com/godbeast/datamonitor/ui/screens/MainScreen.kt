@@ -14,12 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -131,13 +125,22 @@ fun MainScreen(
         }
     }
 
-    val activeTabDestination = when (pagerState.currentPage) {
-        0 -> Destination.Home
-        1 -> Destination.SpeedTest
-        else -> Destination.Settings
+    val activeTabDestination by remember(pagerState) {
+        derivedStateOf {
+            when (pagerState.currentPage) {
+                0 -> Destination.Home
+                1 -> Destination.SpeedTest
+                else -> Destination.Settings
+            }
+        }
+    }
+    val isSpeedPageActive by remember(pagerState, hasOpenOverlay) {
+        derivedStateOf {
+            !hasOpenOverlay && (pagerState.currentPage == 1 || pagerState.targetPage == 1)
+        }
     }
 
-    BackHandler(enabled = !hasOpenOverlay && pagerState.currentPage != 0) {
+    BackHandler(enabled = !hasOpenOverlay && activeTabDestination != Destination.Home) {
         coroutineScope.launch {
             pagerState.animateScrollToPage(0)
         }
@@ -156,7 +159,9 @@ fun MainScreen(
     }
 
     // Silently refresh Home whenever it becomes visible again (returning from Settings, AppDetail, Widgets, or UpdateScreen)
-    val isHomeVisible = pagerState.currentPage == 0 && !hasOpenOverlay
+    val isHomeVisible by remember(pagerState, hasOpenOverlay) {
+        derivedStateOf { pagerState.settledPage == 0 && !hasOpenOverlay }
+    }
     var wasHomeVisible by remember { mutableStateOf(isHomeVisible) }
     LaunchedEffect(isHomeVisible) {
         if (isHomeVisible && !wasHomeVisible) {
@@ -183,6 +188,7 @@ fun MainScreen(
                     // Swipeable Page Container between Home, Speed Test, and Settings
                     HorizontalPager(
                         state = pagerState,
+                        beyondViewportPageCount = 2,
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
@@ -216,6 +222,7 @@ fun MainScreen(
                                 )
                                 1 -> SpeedTestScreen(
                                     viewModel = speedTestViewModel,
+                                    isPageActive = isSpeedPageActive,
                                     scrollToTopEvents = speedTestScrollToTop,
                                     modifier = Modifier.fillMaxSize()
                                 )

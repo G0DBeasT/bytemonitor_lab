@@ -42,8 +42,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun BackupSettingsScreen(
     onBack: () -> Unit,
-    onHistoryUpdated: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onHistoryUpdated: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()

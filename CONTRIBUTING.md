@@ -8,7 +8,7 @@ This project is governed by the [Contributor Covenant Code of Conduct](CODE_OF_C
 
 ## Prerequisites
 - Android Studio (latest stable) or CLI with JDK 17+ (JDK 21 used in CI)
-- Android SDK Platform 37 (`compileSdk = 37`, `minSdk = 29`)
+- Android SDK Platform 37.1 (`targetSdk = 37`, `minSdk = 29`)
 
 ## Local Setup
 1. Fork the repo and create your branch from `master`:

@@ -169,6 +169,5 @@ class SpeedTestViewModel(
 
     override fun onCleared() {
         activeTestJob?.cancel()
-        super.onCleared()
     }
 }

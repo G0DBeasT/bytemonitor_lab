@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import java.io.InputStream
 
@@ -133,7 +134,7 @@ fun Drawable.toDownsampledBitmap(width: Int = 96, height: Int = 96): Bitmap {
  */
 fun Drawable.toSquareAppIconBitmap(size: Int = 96): Bitmap {
     if (this is AdaptiveIconDrawable) {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         // Adaptive icons have a 108dp canvas with a 72dp visible viewport (18dp inset per side = 25% of visible size).
         val inset = (size * 0.25f).toInt()

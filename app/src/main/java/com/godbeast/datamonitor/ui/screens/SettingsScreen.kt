@@ -1,7 +1,7 @@
 // System settings screen: appearance, widgets, network, history/backup, feedback, and app information.
 package com.godbeast.datamonitor.ui.screens
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,7 @@ import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.ui.components.SettingsGroup
 import com.godbeast.datamonitor.ui.components.SettingsItem
 import com.godbeast.datamonitor.ui.dialogs.*
+import com.godbeast.datamonitor.ui.theme.LocalIsDarkTheme
 import com.godbeast.datamonitor.ui.theme.LocalThemeTransition
 import com.godbeast.datamonitor.ui.theme.ThemeMode
 import com.godbeast.datamonitor.ui.viewmodels.SettingsViewModel
@@ -44,9 +46,9 @@ fun SettingsScreen(
     onOpenCellInfo: () -> Unit,
     onOpenBackupSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
+    modifier: Modifier = Modifier,
     historyRefreshToken: Int = 0,
     scrollToTopEvents: Flow<Unit> = emptyFlow(),
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
 
@@ -54,12 +56,7 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val useAmoled by viewModel.useAmoled.collectAsStateWithLifecycle()
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
-    val isSystemInDark = isSystemInDarkTheme()
-    val isDark = when {
-        themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> true
-        themeMode.equals(ThemeMode.LIGHT, ignoreCase = true) -> false
-        else -> isSystemInDark
-    }
+    val isDark = LocalIsDarkTheme.current
 
     val activeAppTheme = com.godbeast.datamonitor.ui.theme.AppTheme.fromKey(appTheme)
     val themeModeLabel = when {
@@ -106,14 +103,15 @@ fun SettingsScreen(
     }
 
     val isScrolled by remember { derivedStateOf { scrollState.value > 0 } }
-    val headerContainerColor by animateColorAsState(
-        targetValue = if (isScrolled) {
-            MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+    val scrollTintFraction by animateFloatAsState(
+        targetValue = if (isScrolled) 1f else 0f,
         animationSpec = tween(durationMillis = 250),
-        label = "SettingsTopBarColorAnimation",
+        label = "SettingsScrollTint",
+    )
+    val headerContainerColor = lerp(
+        MaterialTheme.colorScheme.surface,
+        MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+        scrollTintFraction,
     )
 
     Column(
@@ -123,6 +121,7 @@ fun SettingsScreen(
     ) {
         Surface(
             color = headerContainerColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {

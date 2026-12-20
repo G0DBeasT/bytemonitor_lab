@@ -305,7 +305,6 @@ class AppDetailViewModel(
 
         val (_, yLabels) = ChartPeriodPolicy.computeScale(
             maxValueBytes = appUsage.totalUsage,
-            minCeilingBytes = 100L * 1000L,
             possibleCeilings = ChartPeriodPolicy.appDetailCeilings,
         )
         chartMaxLabel = yLabels.first()

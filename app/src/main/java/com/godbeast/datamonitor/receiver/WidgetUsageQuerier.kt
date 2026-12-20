@@ -1,6 +1,5 @@
 package com.godbeast.datamonitor.receiver
 
-import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -9,8 +8,10 @@ import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import androidx.core.os.BundleCompat
+import com.godbeast.datamonitor.data.history.AppUsageArchive
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
+import com.godbeast.datamonitor.data.network.deviceSummary
 import java.time.LocalDate
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -24,29 +25,7 @@ object WidgetUsageQuerier {
     fun getUsageBetween(context: Context, transportType: Int, startTime: Long, endTime: Long): Long {
         if (endTime <= startTime) return 0L
         val manager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager ?: return 0L
-        var total = 0L
-        var allTotal = 0L
-        var hasUidAll = false
-        runCatching {
-            manager.querySummary(transportType, null, startTime, endTime).use { stats ->
-                val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-                    val span = (bucket.endTimeStamp - bucket.startTimeStamp).coerceAtLeast(1L)
-                    val overlap = (minOf(endTime, bucket.endTimeStamp) - maxOf(startTime, bucket.startTimeStamp)).coerceAtLeast(0L)
-                    if (overlap <= 0L) continue
-                    val fraction = overlap.toDouble() / span.toDouble()
-                    val bytes = ((bucket.rxBytes + bucket.txBytes) * fraction).toLong()
-                    if (bucket.uid == UsageArchive.UID_ALL_TOTALS) {
-                        hasUidAll = true
-                        allTotal += bytes
-                    } else {
-                        total += bytes
-                    }
-                }
-            }
-        }
-        return if (hasUidAll && allTotal > 0L) allTotal else total
+        return manager.deviceSummary(transportType, startTime, endTime)?.sum() ?: 0L
     }
 
     fun getUsageBytes(
@@ -92,8 +71,7 @@ internal fun todayDownloadUploadTotals(context: Context): UsageSplit = readToday
 
 /**
  * Per-day combined totals for the current calendar month, plus elapsed day count.
- * Reads archived days from UsageHistoryDb and falls back to overlap-pro-rated NetworkStatsManager
- * buckets for any missing day in the month.
+ * Uses the same device totals and per-app fallback order as Home.
  */
 internal fun currentMonthDailyTotals(context: Context, today: TodayUsage? = null): Pair<LongArray, Int> {
     val now = Calendar.getInstance().apply { if (today != null) timeInMillis = today.nowMs }
@@ -107,48 +85,34 @@ internal fun currentMonthDailyTotals(context: Context, today: TodayUsage? = null
     val startEpoch = LocalDate.of(year, month, 1).toEpochDay()
     val endEpoch = LocalDate.of(year, month, elapsedDay).toEpochDay()
 
-    runCatching {
+    try {
         val db = UsageHistoryDb.get(context)
         for (dayUsage in db.read(startEpoch, endEpoch)) {
             val dom = LocalDate.ofEpochDay(dayUsage.day).dayOfMonth
             if (dom in 1..daysInMonth) {
-                values[dom - 1] = maxOf(values[dom - 1], dayUsage.total)
+                values[dom - 1] = dayUsage.total
                 archivedDays[dom - 1] = true
             }
         }
-        val appDays = db.readAppDays(startEpoch, endEpoch).groupBy { it.day }
-        for ((epochDay, rows) in appDays) {
-            val dom = LocalDate.ofEpochDay(epochDay).dayOfMonth
-            if (dom in 1..daysInMonth) {
-                val sum = rows.sumOf { it.total }
-                if (sum > values[dom - 1]) values[dom - 1] = sum
-                archivedDays[dom - 1] = true
-            }
-        }
+    } catch (_: Exception) {
+        // Days missing from the archive are queried individually below.
     }
 
-    val nowMs = today?.nowMs ?: System.currentTimeMillis()
-    for (dayIndex in 0 until elapsedDay) {
-        if (dayIndex == elapsedDay - 1 || !archivedDays[dayIndex]) {
-            val dayCal = Calendar.getInstance().apply {
-                set(Calendar.YEAR, year)
-                set(Calendar.MONTH, month - 1)
-                set(Calendar.DAY_OF_MONTH, dayIndex + 1)
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            val dStart = dayCal.timeInMillis
-            dayCal.add(Calendar.DAY_OF_MONTH, 1)
-            val dEnd = minOf(dayCal.timeInMillis, nowMs)
-            if (dEnd > dStart) {
-                // Only share an identical query. A partial hourly tail cannot stand in for a whole day.
-                val shared = today?.takeIf { it.queryStart == dStart && it.nowMs == dEnd }
-                val live = shared?.liveTotal ?: WidgetUsageQuerier.combinedUsageBetween(context, dStart, dEnd)
-                if (live > values[dayIndex]) values[dayIndex] = live
-            }
-        }
+    val nowMs = now.timeInMillis
+    for (index in 0 until elapsedDay) {
+        val isToday = index == elapsedDay - 1
+        if (!isToday && archivedDays[index]) continue
+        val date = LocalDate.ofEpochDay(startEpoch + index)
+        val start = UsageArchive.dayStart(date, 0, 0)
+        val end = minOf(UsageArchive.dayStart(date.plusDays(1), 0, 0), nowMs)
+        if (end <= start) continue
+        // Match Home: never replace an independent device count with a larger sum of UIDs.
+        val archived = if (isToday) null else AppUsageArchive.appsForWindow(
+            context, start, end - 1, 0, 0, Int.MAX_VALUE,
+        )?.sumOf { it.total }
+        val usage = archived ?: today?.takeIf { isToday }?.split?.totalBytes
+            ?: WidgetUsageQuerier.combinedUsageBetween(context, start, end)
+        if (usage > 0 || !archivedDays[index]) values[index] = usage
     }
 
     return values to elapsedDay

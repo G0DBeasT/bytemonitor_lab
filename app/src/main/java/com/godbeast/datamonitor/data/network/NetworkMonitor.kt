@@ -34,7 +34,11 @@ internal fun networkSnapshots(
             return@callbackFlow
         }
         awaitClose {
-            runCatching { manager.unregisterNetworkCallback(callback) }
+            try {
+                manager.unregisterNetworkCallback(callback)
+            } catch (_: RuntimeException) {
+                // The callback may already be gone or access may have been revoked.
+            }
         }
     }
     return combine(updates.conflate(), refresh) { (caps, link), _ ->

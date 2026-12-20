@@ -22,7 +22,9 @@ base {
 
 android {
     namespace = "com.godbeast.datamonitor"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.godbeast.datamonitor"

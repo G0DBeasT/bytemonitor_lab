@@ -41,10 +41,10 @@ import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 fun AppDetailScreen(
     appUsage: AppUsageInfo,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     initialRange: ChartRange = ChartRange.TODAY,
     initialChartType: ChartType = ChartType.COMBINED,
     initialPeriodOffset: Int = 0,
-    modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
 

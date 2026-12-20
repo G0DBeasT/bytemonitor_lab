@@ -78,10 +78,11 @@ internal fun MainNavigationCapsule(
     activeTabDestination: Destination,
     onTabSelected: (Destination) -> Unit,
 ) {
-    val currentFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
     FloatingCapsuleNavigationBar(
         activeDestination = activeTabDestination,
         onNavigate = { destination, _ -> onTabSelected(destination) },
-        pagerOffsetFraction = currentFraction
+        pagerOffsetFraction = {
+            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+        },
     )
 }

@@ -1,14 +1,16 @@
 package com.godbeast.datamonitor.data.history
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
-import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,7 +45,7 @@ object ArchiveBackup {
     fun getLinkedFolderUri(context: Context): Uri? {
         val raw = context.getSharedPreferences(PREFS_BACKUP, Context.MODE_PRIVATE)
             .getString(KEY_BACKUP_TREE_URI, null) ?: return null
-        val uri = Uri.parse(raw)
+        val uri = raw.toUri()
         val hasPerm = context.contentResolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission && it.isWritePermission
         }
@@ -52,11 +54,13 @@ object ArchiveBackup {
 
     fun linkBackupFolder(context: Context, treeUri: Uri) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        runCatching { context.contentResolver.takePersistableUriPermission(treeUri, flags) }
+        try {
+            context.contentResolver.takePersistableUriPermission(treeUri, flags)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "The document provider did not grant persistent backup access", e)
+        }
         context.getSharedPreferences(PREFS_BACKUP, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_BACKUP_TREE_URI, treeUri.toString())
-            .apply()
+            .edit { putString(KEY_BACKUP_TREE_URI, treeUri.toString()) }
     }
 
     /**
@@ -368,36 +372,28 @@ object ArchiveBackup {
             .sortedByDescending { isCanonicalBackupName(it.first) }
 
         selectBackupFilesToDelete(safEntries, MAX_MONTHLY_SNAPSHOTS).forEach { uri ->
-            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            try {
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not remove an expired document backup", e)
+            }
         }
     }
 
     // --- MediaStore Documents/ByteMonitor fallback (when SAF folder not yet linked) ---
 
     internal fun documentsCollection(): Uri =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Files.getContentUri("external")
-        }
+        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
     internal fun findDocumentsMediaStoreUrisByPrefix(context: Context, basePrefix: String): List<Pair<String, Uri>> {
         val resolver = context.contentResolver
         val collection = documentsCollection()
         val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
-        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND " +
-                "(${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
-        } else {
-            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
-        }
-        val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            arrayOf("$basePrefix%", RELATIVE_DOCUMENTS_DIR, RELATIVE_DOCUMENTS_DIR.trimEnd('/'))
-        } else {
-            arrayOf("$basePrefix%")
-        }
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND " +
+            "(${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
+        val args = arrayOf("$basePrefix%", RELATIVE_DOCUMENTS_DIR, RELATIVE_DOCUMENTS_DIR.trimEnd('/'))
         val results = ArrayList<Pair<String, Uri>>()
-        runCatching {
+        try {
             resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
                 ?.use { c ->
                     val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
@@ -409,6 +405,8 @@ object ArchiveBackup {
                         }
                     }
                 }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not finish listing backups in Documents", e)
         }
         return results
     }
@@ -422,11 +420,19 @@ object ArchiveBackup {
         )
     }
 
+    internal fun deleteMediaStoreBackup(resolver: ContentResolver, uri: Uri) {
+        try {
+            resolver.delete(uri, null, null)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not remove a MediaStore backup", e)
+        }
+    }
+
     private fun pruneOldDocumentsSnapshots(context: Context) {
         val resolver = context.contentResolver
         val allMatches = findDocumentsMediaStoreUrisByPrefix(context, "bytemonitor-")
         selectBackupFilesToDelete(allMatches, MAX_MONTHLY_SNAPSHOTS).forEach { uri ->
-            runCatching { resolver.delete(uri, null, null) }
+            deleteMediaStoreBackup(resolver, uri)
         }
     }
 

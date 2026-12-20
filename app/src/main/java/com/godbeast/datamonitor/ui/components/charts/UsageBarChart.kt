@@ -69,12 +69,12 @@ fun UsageBarChart(
     mobileData: List<Float>,
     wifiData: List<Float>,
     selectedType: ChartType,
+    onBarClick: (Int, Offset?) -> Unit,
+    modifier: Modifier = Modifier,
     highlightIndex: Int = -1,
     selectedIndex: Int = -1,
     animationEpoch: Int = 0,
-    onBarClick: (Int, Offset?) -> Unit,
     onSwipe: (Int) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val animationProgress = remember { Animatable(0f) }
     val bucketCount = axisLabels.size.coerceAtLeast(1)

@@ -5,6 +5,8 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.net.NetworkCapabilities
 import com.godbeast.datamonitor.data.history.db.DayUsage
+import com.godbeast.datamonitor.data.network.bytesInWindow
+import com.godbeast.datamonitor.data.network.deviceSummary
 import com.godbeast.datamonitor.utils.PermissionHelper
 import java.time.Instant
 import java.time.LocalDate
@@ -181,56 +183,87 @@ object UsageArchive {
         if (Math.abs(startMillis - expectedStart) > 1000L) return null
         if (endMillis < expectedEnd - 1000L) return null
 
-        return UsageHistoryDb.get(context).totals(first.toEpochDay(), last.toEpochDay())
+        val db = UsageHistoryDb.get(context)
+        val from = first.toEpochDay()
+        val to = last.toEpochDay()
+        if (from == to) return db.totals(from, to)
+        val days = db.read(from, to)
+        if (days.isEmpty()) return null
+        val split = longArrayOf(
+            days.sumOf { it.cellularRx }, days.sumOf { it.cellularTx },
+            days.sumOf { it.wifiRx }, days.sumOf { it.wifiTx },
+        )
+        // A SUM over a sparse restored month silently skips days that have only
+        // app history. Fill just those gaps, never a day with an explicit zero.
+        if (days.size.toLong() < to - from + 1) {
+            val missing = ArchiveWindowQuery.appsForWindow(
+                context, startMillis, endMillis, resetHour, resetMinute, Int.MAX_VALUE, missingDeviceDaysOnly = true,
+            )
+            for (slice in missing.orEmpty()) {
+                split[0] += slice.cellularRx
+                split[1] += slice.cellularTx
+                split[2] += slice.wifiRx
+                split[3] += slice.wifiTx
+            }
+        }
+        return DayUsage(from, split[0], split[1], split[2], split[3])
     }
 
-    /**
-     * Archive-first per-app window read. Closed time comes only from the archive;
-     * [liveCollector] is invoked only for the still-open current hour. A missing
-     * historical capture stays empty rather than being replaced by a misleading
-     * OS aggregate.
-     */
+    /** Closed days use the archive. Read today in a single Android summary, including
+     * the open hour. A partial snapshot must never be added to the same live window.
+     * The chart callback receives the same contributions as the app list. */
     fun appSlicesForWindow(
         context: Context,
         startMillis: Long,
         endMillis: Long,
         resetHour: Int,
         resetMinute: Int,
+        onSlice: ((Long, Int, LongArray) -> Unit)? = null,
         liveCollector: (Long, Long) -> Map<Int, LongArray>
     ): List<AppUsageSlice> {
         if (endMillis <= startMillis) return emptyList()
-        val liveStart = currentHourStart(resetHour, resetMinute)
+        val now = System.currentTimeMillis()
+        val liveStart = dayStart(usageDayOf(now, resetHour, resetMinute), resetHour, resetMinute)
         val acc = HashMap<Int, LongArray>()
 
         fun merge(uid: Int, values: LongArray) {
             val entry = acc.getOrPut(uid) { LongArray(4) }
-            for (i in 0..3) entry[i] += values.getOrElse(i) { 0L }
+            for (i in 0..3) entry[i] += values[i]
+        }
+
+        fun archived(start: Long, end: Long): Boolean {
+            val slices = if (onSlice == null) {
+                closedAppSlices(context, start, end, resetHour, resetMinute)
+            } else {
+                ArchiveWindowQuery.appsForWindow(context, start, end, resetHour, resetMinute, Int.MAX_VALUE, onSlice)
+            } ?: return false
+            slices.forEach { merge(it.uid, longArrayOf(it.cellularRx, it.cellularTx, it.wifiRx, it.wifiTx)) }
+            return true
+        }
+
+        fun live(start: Long, end: Long): Boolean {
+            val values = liveCollector(start, minOf(now, end + 1))
+            for ((uid, split) in values) {
+                merge(uid, split)
+                onSlice?.invoke(start, uid, split)
+            }
+            return values.values.any { split -> split.any { it > 0L } }
         }
 
         if (startMillis < liveStart) {
-            val closedEnd = minOf(endMillis, liveStart - 1)
-            if (closedEnd >= startMillis) {
-                val slices = closedAppSlices(
-                    context, startMillis, closedEnd, resetHour, resetMinute
-                )
-                if (slices != null) {
-                    slices.forEach { slice ->
-                        merge(slice.uid, longArrayOf(slice.cellularRx, slice.cellularTx, slice.wifiRx, slice.wifiTx))
-                    }
-                } else {
-                    liveCollector(startMillis, closedEnd).forEach { (uid, values) -> merge(uid, values) }
-                }
-            }
+            val end = minOf(endMillis, liveStart - 1)
+            if (!archived(startMillis, end)) live(startMillis, end)
         }
-
         if (endMillis >= liveStart) {
-            val liveBegin = maxOf(startMillis, liveStart)
-            if (endMillis >= liveBegin) {
-                liveCollector(liveBegin, endMillis).forEach { (uid, values) -> merge(uid, values) }
+            val start = maxOf(startMillis, liveStart)
+            if (!live(start, endMillis)) {
+                val closedEnd = minOf(endMillis, currentHourStart(resetHour, resetMinute, now) - 1)
+                if (closedEnd > start) archived(start, closedEnd)
             }
         }
 
         return acc.entries
+            .filter { (_, bytes) -> bytes.any { it > 0L } }
             .map { (uid, v) -> AppUsageSlice(uid, v[0], v[1], v[2], v[3]) }
             .sortedByDescending { it.total }
     }
@@ -259,24 +292,28 @@ object UsageArchive {
 
         val transports = arrayOf(NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_WIFI)
         val fromEpoch = usageDayOf(from, resetHour, resetMinute).toEpochDay()
-        val queryStart = maxOf(0L, from - 2L * 3_600_000L)
+        val queryStart = maxOf(0L, from - MAX_BUCKET_SPAN_MS)
 
         for (slot in transports.indices) {
             val allDays = HashMap<Long, LongArray>()   // device-wide buckets
             val uidDays = HashMap<Long, LongArray>()   // per-UID buckets, summed
             var stats: NetworkStats? = null
             try {
-                stats = manager.queryDetails(transports[slot], null, queryStart, to)
+                stats = manager.queryDetails(transports[slot], null, queryStart, to + MAX_BUCKET_SPAN_MS)
                 val bucket = NetworkStats.Bucket()
                 while (stats.hasNextBucket()) {
                     stats.getNextBucket(bucket)
+                    if (bucket.tag != NetworkStats.Bucket.TAG_NONE) continue
                     val target = if (bucket.uid == UID_ALL_TOTALS) allDays else uidDays
                     walkOverlap(bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpochDay)
-                        .forEach { (day, fraction) ->
+                        .forEach { (day, _) ->
                             if (day >= fromEpoch) {
                                 val entry = target.getOrPut(day) { LongArray(2) }
-                                entry[0] += (bucket.rxBytes * fraction).toLong()
-                                entry[1] += (bucket.txBytes * fraction).toLong()
+                                val date = LocalDate.ofEpochDay(day)
+                                val begin = dayStart(date, resetHour, resetMinute)
+                                val end = dayStart(date.plusDays(1), resetHour, resetMinute)
+                                entry[0] += bytesInWindow(bucket.rxBytes, bucket.startTimeStamp, bucket.endTimeStamp, begin, end)
+                                entry[1] += bytesInWindow(bucket.txBytes, bucket.startTimeStamp, bucket.endTimeStamp, begin, end)
                             }
                         }
                 }
@@ -285,8 +322,8 @@ object UsageArchive {
             } finally {
                 try { stats?.close() } catch (_: Exception) {}
             }
-            val source = if (allDays.isNotEmpty()) allDays else uidDays
-            source.forEach { (day, v) ->
+            uidDays.putAll(allDays)
+            uidDays.forEach { (day, v) ->
                 val entry = acc.getOrPut(day) { LongArray(4) }
                 entry[slot * 2] += v[0]
                 entry[slot * 2 + 1] += v[1]
@@ -320,15 +357,11 @@ object UsageArchive {
         var succeeded = true
 
         if (fullBackfill && (db.meta(META_TOTALS_BACKFILL_V3) != 1L || db.bounds() == null)) {
-            // One-time repair: drop rows that only the broken attribution could
-            // have produced (all-time aggregates filed as pre-2021 days), then
-            // re-backfill from the OS's own remaining buckets.
-            db.deleteTotalsBefore(minimumValidDay())
             val acc = HashMap<Long, LongArray>()
             val from = dayStart(today.minusDays(150), resetHour, resetMinute)
             if (collectTotals(context, acc, from, now, resetHour, resetMinute, todayEpoch)) {
                 if (acc.isNotEmpty()) {
-                    db.upsertAll(acc.entries.map { (day, v) -> DayUsage(day, v[0], v[1], v[2], v[3]) })
+                    db.mergeCapturedTotals(acc.entries.map { (day, v) -> DayUsage(day, v[0], v[1], v[2], v[3]) })
                 }
                 db.setMeta(META_TOTALS_BACKFILL_V3, 1L)
                 db.setMeta(META_TOTALS_BACKFILL_V2, 1L)
@@ -338,17 +371,24 @@ object UsageArchive {
             }
         }
 
-        // Ongoing path: exact local usage-day windows, overlap-attributed.
-        val recent = HashMap<Long, LongArray>()
-        val from = dayStart(today.minusDays(RECENT_TOTAL_DAYS), resetHour, resetMinute)
+        // A device summary clips at the actual local boundaries and is independent
+        // of per-UID attribution (notably tethering and removed applications).
+        val manager = context.getSystemService(NetworkStatsManager::class.java) ?: return@withContext false
+        val recent = ArrayList<DayUsage>()
         for (back in 1L..RECENT_TOTAL_DAYS) {
-            recent[today.minusDays(back).toEpochDay()] = LongArray(4)
+            val day = today.minusDays(back)
+            val start = dayStart(day, resetHour, resetMinute)
+            val end = dayStart(day.plusDays(1), resetHour, resetMinute)
+            val cell = manager.deviceSummary(NetworkCapabilities.TRANSPORT_CELLULAR, start, end)
+            val wifi = manager.deviceSummary(NetworkCapabilities.TRANSPORT_WIFI, start, end)
+            if (cell == null || wifi == null) {
+                succeeded = false
+                continue
+            }
+            recent += DayUsage(day.toEpochDay(), cell[0], cell[1], wifi[0], wifi[1])
         }
-        if (collectTotals(context, recent, from, now, resetHour, resetMinute, todayEpoch)) {
-            db.upsertAll(recent.entries.map { (day, v) -> DayUsage(day, v[0], v[1], v[2], v[3]) })
-        } else {
-            succeeded = false
-        }
+        db.mergeCapturedTotals(recent)
+        invalidateClosedWindows()
         succeeded
     }
 }

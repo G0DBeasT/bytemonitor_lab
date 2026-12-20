@@ -259,11 +259,13 @@ private fun WidgetOpacitySliderCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             // Smooth continuous slider with zero tick dots; snaps to nearest 5% on release
+            val opacity = rawOpacity.coerceIn(0f, 100f)
+            val sliderState = remember { SliderState(value = opacity, trackRange = 0f..100f) }
+            sliderState.value = opacity
             Slider(
-                value = rawOpacity.coerceIn(0f, 100f),
+                state = sliderState,
                 onValueChange = onOpacityChange,
                 onValueChangeFinished = onOpacityChangeFinished,
-                valueRange = 0f..100f,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -365,29 +367,25 @@ fun WidgetPreviewCard(
 }
 
 private fun pinWidget(context: Context, providerClass: Class<out AppWidgetProvider>) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
-        val myProvider = ComponentName(context, providerClass)
-        if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
-            val successIntent = Intent(context, providerClass).apply {
-                action = BaseUsageWidgetProvider.ACTION_UPDATE_WIDGET
-            }
-            val successCallback = PendingIntent.getBroadcast(
-                context,
-                providerClass.name.hashCode(),
-                successIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val requested = appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
-            if (requested) {
-                Toast.makeText(context, context.getString(R.string.msg_widget_pin_requested), Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(context, context.getString(R.string.msg_widget_pin_launcher_blocked), Toast.LENGTH_LONG).show()
-            }
+    val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
+    val myProvider = ComponentName(context, providerClass)
+    if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
+        val successIntent = Intent(context, providerClass).apply {
+            action = BaseUsageWidgetProvider.ACTION_UPDATE_WIDGET
+        }
+        val successCallback = PendingIntent.getBroadcast(
+            context,
+            providerClass.name.hashCode(),
+            successIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val requested = appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
+        if (requested) {
+            Toast.makeText(context, context.getString(R.string.msg_widget_pin_requested), Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, context.getString(R.string.msg_widget_pin_failed), Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.msg_widget_pin_launcher_blocked), Toast.LENGTH_LONG).show()
         }
     } else {
-        Toast.makeText(context, context.getString(R.string.msg_widget_pin_api_error), Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.msg_widget_pin_failed), Toast.LENGTH_LONG).show()
     }
 }

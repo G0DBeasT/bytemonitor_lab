@@ -72,7 +72,7 @@
 
 ### Prerequisites
 - **JDK 21** (configured via Gradle toolchain)
-- **Android SDK Platform 37** (`compileSdk = 37`, `minSdk = 29`)
+- **Android SDK Platform 37.1** (`targetSdk = 37`, `minSdk = 29`)
 
 ### Build & Verify
 ```bash

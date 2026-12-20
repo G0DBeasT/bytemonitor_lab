@@ -359,7 +359,8 @@ object NetworkInfoReader {
         }
 
         if (snapshot.mtu > 0) {
-            appendLine("${context.getString(R.string.network_info_mtu)}: ${context.getString(R.string.network_info_mtu_bytes, snapshot.mtu)}")
+            val mtu = context.resources.getQuantityString(R.plurals.network_info_mtu_bytes, snapshot.mtu, snapshot.mtu)
+            appendLine("${context.getString(R.string.network_info_mtu)}: $mtu")
         }
 
         if (snapshot.ipv4Addresses.isNotEmpty()) {

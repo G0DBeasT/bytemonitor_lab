@@ -5,33 +5,30 @@ import java.util.Locale
 import kotlin.math.roundToLong
 
 object SizeFormatter {
-    private const val KB = 1000.0
-    private const val MB = KB * 1000.0
-    private const val GB = MB * 1000.0
-    private const val TB = GB * 1000.0
-    private const val HUNDREDTHS_SWITCH_THRESHOLD = 100_000L
+    // Usage is stored as bytes. Keep the familiar labels with binary steps on every surface.
+    const val UNIT_STEP = 1024L
+    const val KB = UNIT_STEP
+    const val MB = KB * UNIT_STEP
+    const val GB = MB * UNIT_STEP
+    const val TB = GB * UNIT_STEP
 
-    /**
-     * English-only byte formatting: B / KB / MB / GB / TB, 2 decimals unless whole.
-     * Uses SI decimal (1000-based) data-usage units (1 TB = 1000 GB, matching Android
-     * network data usage and carrier billing) and promotes cleanly before rounding to 1000.
-     */
-    fun format(bytes: Long): String {
-        val safe = bytes.coerceAtLeast(0L)
-        val safeDouble = safe.toDouble()
-        val (value, unit) = when {
-            safe >= 1_000_000_000_000L || (safeDouble / GB * 100.0).roundToLong() >= HUNDREDTHS_SWITCH_THRESHOLD ->
-                (safeDouble / TB) to "TB"
-            safe >= 1_000_000_000L || (safeDouble / MB * 100.0).roundToLong() >= HUNDREDTHS_SWITCH_THRESHOLD ->
-                (safeDouble / GB) to "GB"
-            safe >= 1_000_000L || (safeDouble / KB * 100.0).roundToLong() >= HUNDREDTHS_SWITCH_THRESHOLD ->
-                (safeDouble / MB) to "MB"
-            safe >= 1_000L ->
-                (safeDouble / KB) to "KB"
-            else ->
-                return String.format(Locale.ENGLISH, "%d B", safe)
+    fun megabytes(bytes: Long): Double = bytes.toDouble() / MB
+
+    internal fun parts(bytes: Long, compact: Boolean = false): Pair<Double, String> {
+        val value = bytes.coerceAtLeast(0L).toDouble()
+        // Promote before rounding would display 1024 of the smaller unit.
+        val threshold = UNIT_STEP - if (compact) 0.5 else 0.005
+        return when {
+            value >= GB * threshold -> value / TB to "TB"
+            value >= MB * threshold -> value / GB to "GB"
+            value >= KB * threshold -> value / MB to "MB"
+            value >= KB -> value / KB to "KB"
+            else -> value to "B"
         }
+    }
 
+    fun format(bytes: Long): String {
+        val (value, unit) = parts(bytes)
         val roundedHundredths = (value * 100.0).roundToLong()
         return if (roundedHundredths % 100L == 0L) {
             String.format(Locale.ENGLISH, "%d %s", roundedHundredths / 100L, unit)

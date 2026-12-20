@@ -1,17 +1,16 @@
 // Main theme definition supporting MD3 dynamic color schemes, custom accent themes, and Amoled black modes.
 package com.godbeast.datamonitor.ui.theme
 
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.os.Build
-import androidx.activity.ComponentActivity
-import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,25 +21,28 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.godbeast.datamonitor.MainActivity
-
-private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
-    is ComponentActivity -> this
-    is ContextWrapper -> baseContext.findComponentActivity()
-    else -> null
-}
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 val PrimaryLight = Color(0xFF0061A4)
 val OnPrimaryLight = Color(0xFFFFFFFF)
@@ -282,10 +284,10 @@ fun ByteMonitorTheme(
     themeMode: String = ThemeMode.SYSTEM,
     appThemeKey: String = AppTheme.DEFAULT.key,
     useAmoled: Boolean = false,
+    systemInDark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val systemInDark = isSystemInDarkTheme()
 
     val isDark = when {
         themeMode.equals(ThemeMode.DARK, ignoreCase = true) -> true
@@ -308,15 +310,6 @@ fun ByteMonitorTheme(
 
     val extendedColors = remember(activeTheme, isDark, useAmoled) {
         activeTheme.toExtendedColors(isDark = isDark, isAmoled = isDark && useAmoled)
-    }
-
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        DisposableEffect(isDark, view) {
-            val activity = view.context.findComponentActivity()
-            (activity as? MainActivity)?.applySystemBarAppearance(isDark)
-            onDispose { }
-        }
     }
 
     CompositionLocalProvider(
@@ -357,28 +350,103 @@ fun Modifier.bounceClick(
     scaleDown: Float = 0.94f,
     interactionSource: MutableInteractionSource? = null,
     onClick: (() -> Unit)? = null,
-): Modifier = if (enabled) composed {
-    val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed by actualInteractionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) scaleDown else 1f,
-        animationSpec = premiumSpring(),
-        label = "bounceScale"
+): Modifier {
+    if (!enabled) return this
+    val scaled = then(BounceScaleElement(scaleDown, interactionSource))
+    // Material buttons already own their click and accessibility action.
+    return if (onClick == null) scaled else scaled.clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = onClick,
     )
+}
 
-    this.then(
-        Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+private data class BounceScaleElement(
+    val scaleDown: Float,
+    val interactionSource: MutableInteractionSource?,
+) : ModifierNodeElement<BounceScaleNode>() {
+    override fun create() = BounceScaleNode(scaleDown, interactionSource)
+
+    override fun update(node: BounceScaleNode) = node.update(scaleDown, interactionSource)
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "bounceClick"
+        properties["scaleDown"] = scaleDown
+        properties["interactionSource"] = interactionSource
+    }
+}
+
+private class BounceScaleNode(
+    private var scaleDown: Float,
+    private var source: MutableInteractionSource?,
+) : DelegatingNode(), LayoutModifierNode {
+    private val scale = Animatable(1f)
+    private var collector: Job? = null
+    private val pointer = delegate(
+        SuspendingPointerInputModifierNode {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (source == null) {
+                    animateScale(scaleDown)
+                    try {
+                        waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                    } finally {
+                        animateScale(1f)
+                    }
+                }
             }
-            .clickable(
-                interactionSource = actualInteractionSource,
-                indication = null,
-            ) { onClick?.invoke() }
+        }
     )
-} else this
+
+    fun update(newScaleDown: Float, newSource: MutableInteractionSource?) {
+        scaleDown = newScaleDown
+        if (source === newSource) return
+        source = newSource
+        if (isAttached) {
+            pointer.resetPointerInputHandler()
+            observePresses()
+        }
+    }
+
+    override fun onAttach() = observePresses()
+
+    override fun onDetach() {
+        collector?.cancel()
+        collector = null
+    }
+
+    private fun observePresses() {
+        collector?.cancel()
+        if (scale.value != 1f || scale.isRunning) animateScale(1f)
+        val interactions = source?.interactions ?: return
+        collector = coroutineScope.launch {
+            val presses = mutableSetOf<PressInteraction.Press>()
+            interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> presses.add(interaction)
+                    is PressInteraction.Release -> presses.remove(interaction.press)
+                    is PressInteraction.Cancel -> presses.remove(interaction.press)
+                    else -> return@collect
+                }
+                animateScale(if (presses.isEmpty()) 1f else scaleDown)
+            }
+        }
+    }
+
+    private fun animateScale(target: Float) {
+        if (isAttached) coroutineScope.launch { scale.animateTo(target, premiumSpring()) }
+    }
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+        }
+    }
+}
 
 val LocalStaggerIndex = compositionLocalOf { 0 }
 

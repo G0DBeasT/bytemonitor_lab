@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.godbeast.datamonitor.data.dataStore
+import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -17,7 +18,9 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 
 /**
- * Persists recent speed-test runs and per-network best records in ByteMonitor's DataStore.
+ * Persisted speed JSON has always used decimal MB/s. Convert at the boundary
+ * so existing records stay readable and bests are compared in the same units.
+ * The engine and the public flows use binary MB/s.
  */
 class SpeedTestHistoryStore(private val context: Context) {
 
@@ -40,6 +43,7 @@ class SpeedTestHistoryStore(private val context: Context) {
         .map { value ->
             val raw = value ?: return@map emptyList()
             runCatching { json.decodeFromString<List<SpeedTestRun>>(raw) }.getOrDefault(emptyList())
+                .map { it.scaleRates(STORED_TO_BINARY) }
         }.flowOn(Dispatchers.Default)
 
     val bestByNetwork: Flow<Map<String, NetworkBestMetrics>> = prefsFlow.map { it[Keys.BEST_BY_NETWORK_JSON] }
@@ -48,6 +52,12 @@ class SpeedTestHistoryStore(private val context: Context) {
             val raw = value ?: return@map emptyMap()
             runCatching { json.decodeFromString<Map<String, NetworkBestMetrics>>(raw) }
                 .getOrDefault(emptyMap())
+                .mapValues { (_, best) ->
+                    best.copy(
+                        bestDownloadMBps = best.bestDownloadMBps * STORED_TO_BINARY,
+                        bestUploadMBps = best.bestUploadMBps * STORED_TO_BINARY,
+                    )
+                }
         }.flowOn(Dispatchers.Default)
 
     fun resolveCurrentNetworkKey(): String {
@@ -64,13 +74,19 @@ class SpeedTestHistoryStore(private val context: Context) {
         }
     }
 
+    private fun SpeedTestRun.scaleRates(factor: Double) = copy(
+        downloadMBps = downloadMBps * factor,
+        uploadMBps = uploadMBps * factor,
+    )
+
     suspend fun recordRun(run: SpeedTestRun) {
+        val stored = run.scaleRates(1.0 / STORED_TO_BINARY)
         context.dataStore.edit { prefs ->
             val currentRuns = prefs[Keys.RECENT_RUNS_JSON]?.let {
                 runCatching { json.decodeFromString<List<SpeedTestRun>>(it) }.getOrDefault(emptyList())
             } ?: emptyList()
 
-            val updatedRuns = (listOf(run) + currentRuns).take(MAX_RECENT_RUNS)
+            val updatedRuns = (listOf(stored) + currentRuns).take(MAX_RECENT_RUNS)
             prefs[Keys.RECENT_RUNS_JSON] = json.encodeToString(updatedRuns)
 
             val currentBestMap = prefs[Keys.BEST_BY_NETWORK_JSON]?.let {
@@ -82,16 +98,16 @@ class SpeedTestHistoryStore(private val context: Context) {
             val merged = if (existing == null) {
                 NetworkBestMetrics(
                     networkKey = run.networkKey,
-                    bestDownloadMBps = run.downloadMBps,
-                    bestUploadMBps = run.uploadMBps,
+                    bestDownloadMBps = stored.downloadMBps,
+                    bestUploadMBps = stored.uploadMBps,
                     bestLatencyMs = run.latencyMs,
                     bestJitterMs = run.jitterMs,
                 )
             } else {
                 NetworkBestMetrics(
                     networkKey = run.networkKey,
-                    bestDownloadMBps = maxOf(existing.bestDownloadMBps, run.downloadMBps),
-                    bestUploadMBps = maxOf(existing.bestUploadMBps, run.uploadMBps),
+                    bestDownloadMBps = maxOf(existing.bestDownloadMBps, stored.downloadMBps),
+                    bestUploadMBps = maxOf(existing.bestUploadMBps, stored.uploadMBps),
                     bestLatencyMs = if (run.latencyMs > 0.0 && (existing.bestLatencyMs <= 0.0 || run.latencyMs < existing.bestLatencyMs)) {
                         run.latencyMs
                     } else {
@@ -118,5 +134,6 @@ class SpeedTestHistoryStore(private val context: Context) {
 
     companion object {
         private const val MAX_RECENT_RUNS = 20
+        private const val STORED_TO_BINARY = 1_000_000.0 / SizeFormatter.MB
     }
 }

@@ -10,10 +10,10 @@ import java.util.concurrent.TimeUnit
 object ChartPeriodPolicy {
     private val FIVE_YEARS_MS = TimeUnit.DAYS.toMillis(5L * 365L)
 
-    private const val KILOBYTE = 1000L
-    private const val MEGABYTE = 1000L * KILOBYTE
-    private const val GIGABYTE = 1000L * MEGABYTE
-    private const val TERABYTE = 1000L * GIGABYTE
+    private const val KILOBYTE = SizeFormatter.KB
+    private const val MEGABYTE = SizeFormatter.MB
+    private const val GIGABYTE = SizeFormatter.GB
+    private const val TERABYTE = SizeFormatter.TB
 
     /** How many periods back navigation arrows/swipes can walk, per [ChartRange]. */
     val maxBackByRange: Map<ChartRange, Int> = mapOf(
@@ -27,12 +27,12 @@ object ChartPeriodPolicy {
     val homeCeilings: List<Long> = listOf(
         MEGABYTE, 2 * MEGABYTE, 5 * MEGABYTE, 10 * MEGABYTE, 25 * MEGABYTE, 50 * MEGABYTE,
         100 * MEGABYTE, 250 * MEGABYTE, 500 * MEGABYTE, 750 * MEGABYTE,
-        1 * GIGABYTE, 1500 * MEGABYTE, 2 * GIGABYTE, 3 * GIGABYTE, 4 * GIGABYTE, 5 * GIGABYTE,
+        1 * GIGABYTE, 1536 * MEGABYTE, 2 * GIGABYTE, 3 * GIGABYTE, 4 * GIGABYTE, 5 * GIGABYTE,
         6 * GIGABYTE, 8 * GIGABYTE, 10 * GIGABYTE, 12 * GIGABYTE, 15 * GIGABYTE, 20 * GIGABYTE,
         25 * GIGABYTE, 30 * GIGABYTE, 40 * GIGABYTE, 50 * GIGABYTE, 75 * GIGABYTE, 100 * GIGABYTE,
         150 * GIGABYTE, 200 * GIGABYTE, 250 * GIGABYTE, 300 * GIGABYTE, 400 * GIGABYTE,
         500 * GIGABYTE, 750 * GIGABYTE,
-        1 * TERABYTE, 1500 * GIGABYTE, 2 * TERABYTE, 3 * TERABYTE, 5 * TERABYTE, 10 * TERABYTE,
+        1 * TERABYTE, 1536 * GIGABYTE, 2 * TERABYTE, 3 * TERABYTE, 5 * TERABYTE, 10 * TERABYTE,
     )
 
     val appDetailCeilings: List<Long> = listOf(

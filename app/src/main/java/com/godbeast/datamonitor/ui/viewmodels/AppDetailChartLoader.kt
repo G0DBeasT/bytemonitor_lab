@@ -2,9 +2,9 @@ package com.godbeast.datamonitor.ui.viewmodels
 
 import android.content.Context
 import com.godbeast.datamonitor.R
-import com.godbeast.datamonitor.data.history.HourBlob
+import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.ArchivedAppUsage
 import com.godbeast.datamonitor.data.history.UsageArchive
-import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.data.network.NetworkStatsDataSource
 import com.godbeast.datamonitor.data.network.UsageSplit
 import com.godbeast.datamonitor.domain.chart.BucketUnit
@@ -55,187 +55,73 @@ internal class AppDetailChartLoader(
         val mobileUpBytes = LongArray(bucketCount)
         val wifiDownBytes = LongArray(bucketCount)
         val wifiUpBytes = LongArray(bucketCount)
-        val db = UsageHistoryDb.get(applicationContext)
 
-        fun applySplit(index: Int, cRx: Long, cTx: Long, wRx: Long, wTx: Long) {
-            mobileDownBytes[index] = cRx
-            mobileUpBytes[index] = cTx
-            wifiDownBytes[index] = wRx
-            wifiUpBytes[index] = wTx
-            mobileBytes[index] = cRx + cTx
-            wifiBytes[index] = wRx + wTx
-            downBytes[index] = cRx + wRx
-            upBytes[index] = cTx + wTx
+        val splits = Array(bucketCount) { LongArray(4) }
+        var unarchivedEnd: Long? = null
+        fun addToBucket(time: Long, uid: Int, bytes: LongArray) {
+            if (uid !in uids || (unarchivedEnd != null && time == windowStart)) return
+            val index = starts.binarySearch(time).let { if (it >= 0) it else -it - 2 }
+            if (index in splits.indices) for (k in 0..3) splits[index][k] += bytes[k]
         }
 
-        fun applyWinner(index: Int, candidate: LongArray) {
-            val candTotal = candidate[0] + candidate[1] + candidate[2] + candidate[3]
-            val curTotal = mobileBytes[index] + wifiBytes[index]
-            if (candTotal > curTotal) {
-                applySplit(index, candidate[0], candidate[1], candidate[2], candidate[3])
+        // The list and detail screen must use the same day/hour precedence, UID
+        // reconciliation and live window. Read the whole period in one paged pass.
+        val hourly = unit == BucketUnit.HOURLY
+        val slices = UsageArchive.appSlicesForWindow(
+            applicationContext, windowStart, windowEnd, resetHour, resetMinute,
+            onSlice = if (hourly) null else ::addToBucket,
+        ) { start, end ->
+            val result = AppUsageArchive.collectPerUid(applicationContext, start, end).orEmpty()
+            // Before the initial backfill, the OS may return one summary spanning
+            // several bars. Use it for the headline and fetch details for the bars.
+            if (!hourly && start == windowStart && starts.size > 1 && end > starts[1] && result.isNotEmpty()) {
+                unarchivedEnd = end
             }
+            result
         }
-
-        var archiveComplete = false
-        var periodTotalsOverride: UsageSplit? = null
-        var hourlyUnavailable = false
-
-        when (unit) {
-            BucketUnit.HOURLY -> {
-                val epochDay = UsageArchive.usageDayOf(starts[0], resetHour, resetMinute).toEpochDay()
-                val mask = db.hourMask(epochDay)
-                val hourlyMap = HashMap<Int, LongArray>()
-                db.readAppHoursForUids(epochDay, uids).forEach { row ->
-                    HourBlob.decode(row.hours).forEach { (h, v) ->
-                        val acc = hourlyMap.getOrPut(h) { LongArray(4) }
-                        for (k in 0..3) acc[k] += v[k]
-                    }
-                }
-                for (h in 0 until bucketCount) {
-                    hourlyMap[h]?.let { v -> applySplit(h, v[0], v[1], v[2], v[3]) }
-                    val start = starts[h]
-                    val nextStart = if (h + 1 < bucketCount) starts[h + 1] else windowEnd + 1
-                    val endExclusive = minOf(nextStart, currentTime)
-                    if (endExclusive > start && currentTime in start..endExclusive) {
-                        val live = networkStatsDataSource.queryAppLiveSplit(start, endExclusive, uids)
-                        applyWinner(h, live)
-                    }
-                }
-                archiveComplete = windowEnd < todayStart && mask == 0xFFFFFFL
-            }
-
-            BucketUnit.DAILY -> {
-                val todayEpoch = UsageArchive.usageDayOf(currentTime, resetHour, resetMinute).toEpochDay()
-                val startDay = UsageArchive.usageDayOf(starts.first(), resetHour, resetMinute).toEpochDay()
-                val endDay = minOf(
-                    UsageArchive.usageDayOf(starts.last(), resetHour, resetMinute).toEpochDay(),
-                    todayEpoch,
-                )
-                val dayMap = HashMap<Long, LongArray>()
-                if (startDay <= endDay) {
-                    db.readAppDaysForUids(startDay, endDay, uids).forEach { row ->
-                        val acc = dayMap.getOrPut(row.day) { LongArray(4) }
-                        acc[0] += row.cellularRx
-                        acc[1] += row.cellularTx
-                        acc[2] += row.wifiRx
-                        acc[3] += row.wifiTx
-                    }
-                    if (dayMap.size.toLong() < endDay - startDay + 1) {
-                        val dailyKeys = dayMap.keys.toSet()
-                        db.forEachAppHour(startDay, endDay, uids) { day, _, blob ->
-                            if (day !in dailyKeys) {
-                                val acc = dayMap.getOrPut(day) { LongArray(4) }
-                                HourBlob.decode(blob).values.forEach { values ->
-                                    for (k in 0..3) acc[k] += values[k]
-                                }
-                            }
-                        }
-                    }
-                }
-                val recorded = db.appDays(startDay, endDay)
-                var allClosedDaysPresent = windowEnd < todayStart
-                for (i in 0 until bucketCount) {
-                    val bDay = UsageArchive.usageDayOf(starts[i], resetHour, resetMinute).toEpochDay()
-                    val v = dayMap[bDay]
-                    if (v != null) {
-                        applySplit(i, v[0], v[1], v[2], v[3])
-                    } else if (bDay < todayEpoch && bDay !in recorded) {
-                        allClosedDaysPresent = false
-                    }
-                    if (bDay == todayEpoch) {
-                        allClosedDaysPresent = false
-                        val start = starts[i]
-                        val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
-                        val endExclusive = minOf(nextStart, currentTime)
-                        if (endExclusive > start) {
-                            val live = networkStatsDataSource.queryAppLiveSplit(start, endExclusive, uids)
-                            applyWinner(i, live)
-                        }
-                    }
-                }
-                archiveComplete = allClosedDaysPresent
-            }
-
-            BucketUnit.WEEKLY, BucketUnit.MONTHLY -> {
-                val firstDay = UsageArchive.usageDayOf(starts.first(), resetHour, resetMinute).toEpochDay()
-                val lastDay = UsageArchive.usageDayOf(windowEnd, resetHour, resetMinute).toEpochDay()
-                val daily = db.readAppDaysForUids(firstDay, lastDay, uids).groupBy { it.day }
-                var allBucketsClosedAndArchived = windowEnd < todayStart
-                for (i in 0 until bucketCount) {
-                    val start = starts[i]
-                    val nextStart = if (i + 1 < bucketCount) starts[i + 1] else windowEnd + 1
-                    val endExclusive = minOf(nextStart, currentTime)
-                    if (endExclusive <= start) continue
-
-                    val startDay = UsageArchive.usageDayOf(start, resetHour, resetMinute).toEpochDay()
-                    val endDay = UsageArchive.usageDayOf(endExclusive - 1L, resetHour, resetMinute).toEpochDay()
-                    var cRx = 0L
-                    var cTx = 0L
-                    var wRx = 0L
-                    var wTx = 0L
-                    var hasRows = false
-                    for (day in startDay..endDay) daily[day]?.forEach { row ->
-                        hasRows = true
-                        cRx += row.cellularRx
-                        cTx += row.cellularTx
-                        wRx += row.wifiRx
-                        wTx += row.wifiTx
-                    }
-                    if (endExclusive >= currentTime) {
-                        allBucketsClosedAndArchived = false
-                        val live = networkStatsDataSource.queryAppLiveSplit(start, endExclusive, uids)
-                        if (live[0] + live[1] + live[2] + live[3] > cRx + cTx + wRx + wTx) {
-                            cRx = live[0]; cTx = live[1]; wRx = live[2]; wTx = live[3]
-                        }
-                    } else if (!hasRows) {
-                        allBucketsClosedAndArchived = false
-                    }
-                    applySplit(i, cRx, cTx, wRx, wTx)
-                }
-                archiveComplete = allBucketsClosedAndArchived
-            }
-        }
-
-        // Fill unarchived gaps from single-pass OS stats (skipping complete archived windows).
-        if (uids.isNotEmpty() && !archiveComplete) {
-            val endExclusive = minOf(windowEnd + 1L, currentTime)
-            val maxSpan = if (unit == BucketUnit.HOURLY) 6L * 3_600_000L else UsageArchive.MAX_BUCKET_SPAN_MS
-            val windowBuckets = networkStatsDataSource.queryAppWindowBuckets(
-                starts = starts,
-                windowStart = windowStart,
-                windowEnd = endExclusive,
-                uids = uids,
-                maxBucketSpanMs = maxSpan,
+        unarchivedEnd?.let { end ->
+            val details = networkStatsDataSource.queryAppWindowBuckets(
+                starts, windowStart, end, uids, UsageArchive.MAX_BUCKET_SPAN_MS,
             )
-            for (i in 0 until bucketCount) {
-                applyWinner(i, windowBuckets[i])
+            for (i in splits.indices) for (k in 0..3) splits[i][k] += details[i][k]
+        }
+        val periodTotalsOverride = if ((hourly || unarchivedEnd != null) && slices.isNotEmpty()) {
+            val selected = slices.filter { it.uid in uids }
+            UsageSplit(
+                selected.sumOf { it.cellularRx }, selected.sumOf { it.cellularTx },
+                selected.sumOf { it.wifiRx }, selected.sumOf { it.wifiTx },
+            )
+        } else null
+        var hourlyUnavailable = false
+        if (hourly && starts.isNotEmpty()) {
+            val day = UsageArchive.usageDayOf(windowStart, resetHour, resetMinute).toEpochDay()
+            val hours = ArchivedAppUsage(applicationContext).hourlyTotals(day, uids)
+            val end = minOf(windowEnd + 1, currentTime)
+            val live = if (starts.indices.any { starts[it] < end && it !in hours }) {
+                networkStatsDataSource.queryAppWindowBuckets(starts, windowStart, end, uids)
+            } else null
+            for (i in starts.indices) {
+                if (starts[i] >= end) break
+                splits[i] = hours[i] ?: live?.get(i) ?: continue
             }
+            hourlyUnavailable = (periodTotalsOverride?.grandTotal ?: 0L) > 0L && splits.all { it.sum() == 0L }
         }
 
-        if (unit == BucketUnit.HOURLY && starts.isNotEmpty() && windowEnd < todayStart) {
-            val epochDay = UsageArchive.usageDayOf(starts[0], resetHour, resetMinute).toEpochDay()
-            val hourlySum = (0 until bucketCount).sumOf { mobileBytes[it] + wifiBytes[it] }
-            val dayRows = db.readAppDaysForUids(epochDay, epochDay, uids)
-            if (dayRows.isNotEmpty()) {
-                val authoritative = UsageSplit(
-                    mobileDown = dayRows.sumOf { it.cellularRx },
-                    mobileUp = dayRows.sumOf { it.cellularTx },
-                    wifiDown = dayRows.sumOf { it.wifiRx },
-                    wifiUp = dayRows.sumOf { it.wifiTx },
-                )
-                if (authoritative.grandTotal > hourlySum) {
-                    periodTotalsOverride = authoritative
-                }
-                if (hourlySum == 0L && authoritative.grandTotal > 0L) {
-                    hourlyUnavailable = true
-                }
-            }
+        for (i in starts.indices) {
+            val (cRx, cTx, wRx, wTx) = splits[i]
+            mobileDownBytes[i] = cRx
+            mobileUpBytes[i] = cTx
+            wifiDownBytes[i] = wRx
+            wifiUpBytes[i] = wTx
+            mobileBytes[i] = cRx + cTx
+            wifiBytes[i] = wRx + wTx
+            downBytes[i] = cRx + wRx
+            upBytes[i] = cTx + wTx
         }
 
         val maxValue = (0 until bucketCount).maxOfOrNull { mobileBytes[it] + wifiBytes[it] } ?: 0L
         val (chartCeilingBytes, yLabels) = ChartPeriodPolicy.computeScale(
             maxValueBytes = maxValue,
-            minCeilingBytes = 100L * 1000L,
             possibleCeilings = ChartPeriodPolicy.appDetailCeilings,
         )
 

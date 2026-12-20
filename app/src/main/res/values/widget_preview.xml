@@ -1,0 +1,37 @@
+<resources>
+    <!-- Launcher samples, independent of the current time and locale. -->
+    <string name="widget_preview_hour_00" translatable="false">00:00</string>
+    <string name="widget_preview_hour_06" translatable="false">06:00</string>
+    <string name="widget_preview_hour_12" translatable="false">12:00</string>
+    <string name="widget_preview_hour_18" translatable="false">18:00</string>
+    <string name="widget_preview_hour_23" translatable="false">23:00</string>
+
+    <style name="WidgetPreviewHour">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textColor">#8CFFFFFF</item>
+        <item name="android:textSize">8sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!-- Non-text rows disable baseline alignment so their children can be
+         measured once, after the row has its final size. -->
+    <style name="WidgetPreviewBar">
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">1dp</item>
+        <item name="android:background">@drawable/widget_preview_bar</item>
+    </style>
+
+    <style name="WidgetPreviewCell">
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_margin">1.5dp</item>
+    </style>
+</resources>

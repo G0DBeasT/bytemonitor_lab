@@ -37,6 +37,7 @@ fun SpeedTestScreen(
     viewModel: SpeedTestViewModel,
     modifier: Modifier = Modifier,
     scrollToTopEvents: Flow<Unit> = emptyFlow(),
+    isPageActive: Boolean = true,
 ) {
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
     val hasStarted by remember(uiState) { derivedStateOf { uiState.value.hasStartedSession } }
@@ -75,7 +76,7 @@ fun SpeedTestScreen(
             modifier = Modifier.weight(1f),
         ) { started ->
             if (!started) {
-                SpeedTestReadyView(onStartTest = viewModel::startTest)
+                SpeedTestReadyView(onStartTest = viewModel::startTest, isPageActive = isPageActive)
             } else {
                 SpeedTestActiveView(
                     uiState = uiState.value,

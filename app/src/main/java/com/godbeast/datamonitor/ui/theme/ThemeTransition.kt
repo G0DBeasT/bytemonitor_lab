@@ -1,11 +1,5 @@
-// GPU-accelerated theme transition engine for Jetpack Compose.
-// Provides 12 distinct native reveal transitions (Circular Reveal, Iris, Wipe, Blinds, Split, etc.)
-// inspired by react-native-nitro-theme-transition.
 package com.godbeast.datamonitor.ui.theme
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -14,17 +8,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -78,6 +78,8 @@ enum class ThemeTransitionKind(val key: String) {
  * Controller interface exposed via [LocalThemeTransition].
  */
 interface ThemeTransitionController {
+    val isTransitioning: Boolean get() = false
+
     fun startTransition(
         origin: Offset? = null,
         kind: ThemeTransitionKind? = null,
@@ -99,199 +101,211 @@ val LocalThemeTransition = staticCompositionLocalOf<ThemeTransitionController> {
     }
 }
 
-/**
- * Captures the current content of a View into a software [Bitmap].
- */
-fun captureViewToBitmap(view: View): Bitmap? {
-    if (view.width <= 0 || view.height <= 0) return null
-    return try {
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        view.draw(canvas)
-        bitmap
-    } catch (_: Exception) {
-        null
-    }
-}
+private data class ThemeSnapshot(
+    val image: ImageBitmap,
+    val origin: Offset,
+    val kind: ThemeTransitionKind,
+)
 
-/**
- * Root container providing theme transition interception and GPU overlay animation.
- */
 @Composable
 fun ThemeTransitionContainer(
     defaultKind: ThemeTransitionKind = ThemeTransitionKind.CIRCULAR_REVEAL,
-    content: @Composable () -> Unit
+    onTransitionStateChanged: (Boolean) -> Unit = {},
+    content: @Composable () -> Unit,
 ) {
-    val view = LocalView.current
-    val coroutineScope = rememberCoroutineScope()
-    var transitionSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
-    var transitionOrigin by remember { mutableStateOf<Offset?>(null) }
-    var activeKind by remember { mutableStateOf(defaultKind) }
-    val animatable = remember { Animatable(0f) }
-    var rawBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val contentGraphicsLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
+    val currentKind by rememberUpdatedState(defaultKind)
+    val notifyState by rememberUpdatedState(onTransitionStateChanged)
+    val progress = remember { Animatable(0f) }
+    var snapshot by remember { mutableStateOf<ThemeSnapshot?>(null) }
 
-    val controller = remember(defaultKind, view) {
+    val controller = remember(contentGraphicsLayer, scope) {
         object : ThemeTransitionController {
+            private var activeJob: Job? = null
+
+            override val isTransitioning: Boolean
+                get() = snapshot != null
+
+            private fun clearOverlay() {
+                activeJob = null
+                if (snapshot != null) {
+                    snapshot = null
+                    notifyState(false)
+                }
+            }
+
             override fun startTransition(
                 origin: Offset?,
                 kind: ThemeTransitionKind?,
                 durationMs: Int,
-                onChange: () -> Unit
+                onChange: () -> Unit,
             ) {
-                val chosenKind = kind ?: defaultKind
-                if (chosenKind == ThemeTransitionKind.NONE) {
+                val requestedKind = kind ?: currentKind
+                val previous = activeJob
+                if (requestedKind == ThemeTransitionKind.NONE || contentGraphicsLayer.size == IntSize.Zero) {
+                    previous?.cancel()
+                    clearOverlay()
                     onChange()
                     return
                 }
 
-                if (animatable.isRunning) {
-                    onChange()
-                    return
+                // Transfer ownership before cancellation, even if capture completes synchronously.
+                val next = scope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        val image = try {
+                            contentGraphicsLayer.toImageBitmap()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // The layer can become unavailable during a window resize.
+                            ensureActive()
+                            onChange()
+                            return@launch
+                        }
+                        ensureActive()
+                        progress.snapTo(0f)
+                        val wasTransitioning = isTransitioning
+                        snapshot = ThemeSnapshot(
+                            image,
+                            origin ?: Offset(image.width / 2f, image.height / 2f),
+                            if (requestedKind == ThemeTransitionKind.RANDOM) {
+                                ThemeTransitionKind.concreteKinds.random()
+                            } else requestedKind,
+                        )
+                        if (!wasTransitioning) notifyState(true)
+                        onChange()
+
+                        // Keep the old frame opaque until the new palette and layout have settled.
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        progress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+                        )
+                    } finally {
+                        if (activeJob === coroutineContext[Job]) clearOverlay()
+                    }
                 }
-
-                val captured = captureViewToBitmap(view)
-                if (captured == null) {
-                    onChange()
-                    return
-                }
-
-                rawBitmap?.recycle()
-                rawBitmap = captured
-                transitionSnapshot = captured.asImageBitmap()
-                transitionOrigin = origin ?: Offset(view.width / 2f, view.height / 2f)
-
-                activeKind = if (chosenKind == ThemeTransitionKind.RANDOM) {
-                    ThemeTransitionKind.concreteKinds.random()
-                } else {
-                    chosenKind
-                }
-
-                onChange()
-
-                coroutineScope.launch {
-                    animatable.snapTo(0f)
-                    animatable.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
-                    )
-                    transitionSnapshot = null
-                    rawBitmap?.recycle()
-                    rawBitmap = null
-                }
+                activeJob = next
+                previous?.cancel()
+                next.start()
             }
         }
     }
 
     CompositionLocalProvider(LocalThemeTransition provides controller) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            content()
-
-            val snapshot = transitionSnapshot
-            val origin = transitionOrigin
-            if (snapshot != null && origin != null && animatable.value < 1f) {
+        Box(Modifier.fillMaxSize()) {
+            // Record only live content, so a second tap never captures the previous overlay.
+            Box(
+                Modifier.fillMaxSize().drawWithContent {
+                    contentGraphicsLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(contentGraphicsLayer)
+                },
+            ) {
+                content()
+            }
+            snapshot?.let { frame ->
                 ThemeTransitionOverlay(
-                    snapshot = snapshot,
-                    origin = origin,
-                    kind = activeKind,
-                    progress = animatable.value,
-                    modifier = Modifier.fillMaxSize()
+                    snapshot = frame.image,
+                    origin = frame.origin,
+                    kind = frame.kind,
+                    progress = { progress.value },
+                    // Isolate overlay invalidations from the layer recording live content.
+                    modifier = Modifier.fillMaxSize().graphicsLayer(),
                 )
             }
         }
     }
 }
 
-/**
- * Overlay Canvas that renders the previous theme state snapshot animated away
- * with GPU-accelerated clipping and transform algorithms.
- */
 @Composable
 fun ThemeTransitionOverlay(
     snapshot: ImageBitmap,
     origin: Offset,
     kind: ThemeTransitionKind,
-    progress: Float,
-    modifier: Modifier = Modifier
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
 ) {
+    val reusablePath = remember { Path() }
+
     Canvas(modifier = modifier) {
+        val p = progress().coerceIn(0f, 1f)
+        if (p >= 1f) return@Canvas
+
         val w = size.width
         val h = size.height
         val dstSize = IntSize(w.toInt(), h.toInt())
 
         when (kind) {
-            ThemeTransitionKind.NONE -> {
-                // No-op
-            }
+            ThemeTransitionKind.NONE -> Unit
 
-            ThemeTransitionKind.CIRCULAR_REVEAL -> {
+            ThemeTransitionKind.CIRCULAR_REVEAL, ThemeTransitionKind.RANDOM -> {
                 val maxRadius = hypot(maxOf(origin.x, w - origin.x), maxOf(origin.y, h - origin.y))
-                val currentRadius = progress * maxRadius
-                val path = Path().apply {
-                    fillType = PathFillType.EvenOdd
-                    addRect(Rect(0f, 0f, w, h))
-                    addOval(Rect(center = origin, radius = currentRadius))
-                }
-                clipPath(path) {
+                val currentRadius = p * maxRadius
+                reusablePath.reset()
+                reusablePath.fillType = PathFillType.EvenOdd
+                reusablePath.addRect(Rect(0f, 0f, w, h))
+                reusablePath.addOval(Rect(center = origin, radius = currentRadius))
+                clipPath(reusablePath) {
                     drawImage(snapshot, dstSize = dstSize)
                 }
             }
 
             ThemeTransitionKind.CIRCULAR_REVEAL_INVERSE -> {
                 val maxRadius = hypot(maxOf(origin.x, w - origin.x), maxOf(origin.y, h - origin.y))
-                val currentRadius = (1f - progress) * maxRadius
-                val path = Path().apply {
-                    addOval(Rect(center = origin, radius = currentRadius))
-                }
-                clipPath(path) {
+                val currentRadius = (1f - p) * maxRadius
+                reusablePath.reset()
+                reusablePath.fillType = PathFillType.NonZero
+                reusablePath.addOval(Rect(center = origin, radius = currentRadius))
+                clipPath(reusablePath) {
                     drawImage(snapshot, dstSize = dstSize)
                 }
             }
 
             ThemeTransitionKind.IRIS_HEXAGON -> {
                 val maxRadius = hypot(maxOf(origin.x, w - origin.x), maxOf(origin.y, h - origin.y)) * 1.15f
-                val radius = progress * maxRadius
-                val path = Path().apply {
-                    fillType = PathFillType.EvenOdd
-                    addRect(Rect(0f, 0f, w, h))
-                    for (i in 0 until 6) {
-                        val angle = (i * 60f) * (PI / 180f)
-                        val px = origin.x + radius * cos(angle).toFloat()
-                        val py = origin.y + radius * sin(angle).toFloat()
-                        if (i == 0) moveTo(px, py) else lineTo(px, py)
-                    }
-                    close()
+                val radius = p * maxRadius
+                reusablePath.reset()
+                reusablePath.fillType = PathFillType.EvenOdd
+                reusablePath.addRect(Rect(0f, 0f, w, h))
+                for (i in 0 until 6) {
+                    val angle = (i * 60f) * (PI / 180f)
+                    val px = origin.x + radius * cos(angle).toFloat()
+                    val py = origin.y + radius * sin(angle).toFloat()
+                    if (i == 0) reusablePath.moveTo(px, py) else reusablePath.lineTo(px, py)
                 }
-                clipPath(path) {
+                reusablePath.close()
+                clipPath(reusablePath) {
                     drawImage(snapshot, dstSize = dstSize)
                 }
             }
 
             ThemeTransitionKind.IRIS_DIAMOND -> {
                 val maxRadius = hypot(maxOf(origin.x, w - origin.x), maxOf(origin.y, h - origin.y)) * 1.4f
-                val radius = progress * maxRadius
-                val path = Path().apply {
-                    fillType = PathFillType.EvenOdd
-                    addRect(Rect(0f, 0f, w, h))
-                    moveTo(origin.x, origin.y - radius)
-                    lineTo(origin.x + radius, origin.y)
-                    lineTo(origin.x, origin.y + radius)
-                    lineTo(origin.x - radius, origin.y)
-                    close()
-                }
-                clipPath(path) {
+                val radius = p * maxRadius
+                reusablePath.reset()
+                reusablePath.fillType = PathFillType.EvenOdd
+                reusablePath.addRect(Rect(0f, 0f, w, h))
+                reusablePath.moveTo(origin.x, origin.y - radius)
+                reusablePath.lineTo(origin.x + radius, origin.y)
+                reusablePath.lineTo(origin.x, origin.y + radius)
+                reusablePath.lineTo(origin.x - radius, origin.y)
+                reusablePath.close()
+                clipPath(reusablePath) {
                     drawImage(snapshot, dstSize = dstSize)
                 }
             }
 
             ThemeTransitionKind.WIPE_RIGHT -> {
-                val currentX = progress * w
+                val currentX = p * w
                 clipRect(left = currentX, top = 0f, right = w, bottom = h) {
                     drawImage(snapshot, dstSize = dstSize)
                 }
             }
 
             ThemeTransitionKind.WIPE_DOWN -> {
-                val currentY = progress * h
+                val currentY = p * h
                 clipRect(left = 0f, top = currentY, right = w, bottom = h) {
                     drawImage(snapshot, dstSize = dstSize)
                 }
@@ -299,15 +313,13 @@ fun ThemeTransitionOverlay(
 
             ThemeTransitionKind.SPLIT -> {
                 val halfH = h / 2f
-                val offset = progress * halfH
-                val alpha = 1f - (progress * 0.4f)
-                // Top half
+                val offset = p * halfH
+                val alpha = 1f - (p * 0.4f)
                 clipRect(left = 0f, top = 0f, right = w, bottom = halfH - offset) {
                     withTransform({ translate(0f, -offset) }) {
                         drawImage(snapshot, dstSize = dstSize, alpha = alpha)
                     }
                 }
-                // Bottom half
                 clipRect(left = 0f, top = halfH + offset, right = w, bottom = h) {
                     withTransform({ translate(0f, offset) }) {
                         drawImage(snapshot, dstSize = dstSize, alpha = alpha)
@@ -317,15 +329,13 @@ fun ThemeTransitionOverlay(
 
             ThemeTransitionKind.BARN_DOOR -> {
                 val halfW = w / 2f
-                val offset = progress * halfW
-                val alpha = 1f - (progress * 0.4f)
-                // Left door
+                val offset = p * halfW
+                val alpha = 1f - (p * 0.4f)
                 clipRect(left = 0f, top = 0f, right = halfW - offset, bottom = h) {
                     withTransform({ translate(-offset, 0f) }) {
                         drawImage(snapshot, dstSize = dstSize, alpha = alpha)
                     }
                 }
-                // Right door
                 clipRect(left = halfW + offset, top = 0f, right = w, bottom = h) {
                     withTransform({ translate(offset, 0f) }) {
                         drawImage(snapshot, dstSize = dstSize, alpha = alpha)
@@ -336,7 +346,7 @@ fun ThemeTransitionOverlay(
             ThemeTransitionKind.BLINDS -> {
                 val bandCount = 8
                 val bandHeight = h / bandCount
-                val currentBandHeight = bandHeight * (1f - progress)
+                val currentBandHeight = bandHeight * (1f - p)
                 for (i in 0 until bandCount) {
                     val top = i * bandHeight + (bandHeight - currentBandHeight) / 2f
                     val bottom = top + currentBandHeight
@@ -353,10 +363,10 @@ fun ThemeTransitionOverlay(
                     val top = i * bandHeight
                     val bottom = top + bandHeight
                     val direction = if (i % 2 == 0) -1f else 1f
-                    val shiftX = direction * progress * w
+                    val shiftX = direction * p * w
                     clipRect(left = 0f, top = top, right = w, bottom = bottom) {
                         withTransform({ translate(shiftX, 0f) }) {
-                            drawImage(snapshot, dstSize = dstSize, alpha = 1f - progress * 0.3f)
+                            drawImage(snapshot, dstSize = dstSize, alpha = 1f - p * 0.3f)
                         }
                     }
                 }
@@ -364,14 +374,13 @@ fun ThemeTransitionOverlay(
 
             ThemeTransitionKind.RIPPLE -> {
                 val maxRadius = hypot(maxOf(origin.x, w - origin.x), maxOf(origin.y, h - origin.y))
-                val ringRadius = progress * maxRadius
-                val path = Path().apply {
-                    fillType = PathFillType.EvenOdd
-                    addRect(Rect(0f, 0f, w, h))
-                    addOval(Rect(center = origin, radius = ringRadius))
-                }
-                clipPath(path) {
-                    drawImage(snapshot, dstSize = dstSize, alpha = 1f - (progress * 0.3f))
+                val ringRadius = p * maxRadius
+                reusablePath.reset()
+                reusablePath.fillType = PathFillType.EvenOdd
+                reusablePath.addRect(Rect(0f, 0f, w, h))
+                reusablePath.addOval(Rect(center = origin, radius = ringRadius))
+                clipPath(reusablePath) {
+                    drawImage(snapshot, dstSize = dstSize, alpha = 1f - (p * 0.3f))
                 }
             }
 
@@ -379,35 +388,21 @@ fun ThemeTransitionOverlay(
                 drawImage(
                     image = snapshot,
                     dstSize = dstSize,
-                    alpha = 1f - progress
+                    alpha = 1f - p,
                 )
             }
 
             ThemeTransitionKind.ZOOM -> {
-                val scale = 1f + (progress * 0.18f)
-                val alpha = (1f - progress).coerceIn(0f, 1f)
+                val scale = 1f + (p * 0.18f)
+                val alpha = (1f - p).coerceIn(0f, 1f)
                 withTransform({
                     scale(scale, scale, origin)
                 }) {
                     drawImage(
                         image = snapshot,
                         dstSize = dstSize,
-                        alpha = alpha
+                        alpha = alpha,
                     )
-                }
-            }
-
-            ThemeTransitionKind.RANDOM -> {
-                // Resolved in container, fallback to CIRCULAR_REVEAL
-                val maxRadius = hypot(maxOf(origin.x, w - origin.x), maxOf(origin.y, h - origin.y))
-                val currentRadius = progress * maxRadius
-                val path = Path().apply {
-                    fillType = PathFillType.EvenOdd
-                    addRect(Rect(0f, 0f, w, h))
-                    addOval(Rect(center = origin, radius = currentRadius))
-                }
-                clipPath(path) {
-                    drawImage(snapshot, dstSize = dstSize)
                 }
             }
         }

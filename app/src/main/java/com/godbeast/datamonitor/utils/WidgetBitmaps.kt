@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.createBitmap
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
 import java.util.Locale
 import kotlin.math.ceil
@@ -162,7 +163,7 @@ object WidgetBitmaps {
     ): Bitmap {
         val width = max(1, widthPx)
         val height = max(1, heightPx)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val w = width.toFloat()
         val h = height.toFloat()
@@ -256,7 +257,7 @@ object WidgetBitmaps {
     ): Bitmap {
         val width = max(1, widthPx)
         val height = max(1, heightPx)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val w = width.toFloat()
         val h = height.toFloat()
@@ -381,27 +382,13 @@ object WidgetBitmaps {
      * Examples: ("50.2", "GB"), ("248", "MB"), ("0", "B").
      */
     fun formatCompactParts(bytes: Long): Pair<String, String> {
-        val safe = max(0L, bytes)
-        val safeDouble = safe.toDouble()
-        val locale = Locale.ENGLISH
-        val kb = 1000.0
-        val mb = kb * 1000.0
-        val gb = mb * 1000.0
-        val tb = gb * 1000.0
-
-        fun fmt(value: Double): String = when {
-            value >= 100.0 || value % 1.0 == 0.0 -> String.format(locale, "%.0f", value)
-            value >= 10.0 -> String.format(locale, "%.1f", value)
-            else -> String.format(locale, "%.2f", value)
+        val (value, unit) = SizeFormatter.parts(bytes, compact = true)
+        val format = when {
+            value >= 100.0 || value % 1.0 == 0.0 -> "%.0f"
+            value >= 10.0 -> "%.1f"
+            else -> "%.2f"
         }
-
-        return when {
-            safeDouble / gb >= 999.5 -> fmt(safeDouble / tb) to "TB"
-            safeDouble / mb >= 999.5 -> fmt(safeDouble / gb) to "GB"
-            safeDouble / kb >= 999.5 -> fmt(safeDouble / mb) to "MB"
-            safe >= kb -> fmt(safeDouble / kb) to "KB"
-            else -> safe.toString() to "B"
-        }
+        return String.format(Locale.ENGLISH, format, value) to unit
     }
 
     /**
@@ -426,7 +413,7 @@ object WidgetBitmaps {
         theme: WidgetThemeColors,
     ): Bitmap {
         val sizePx = min(widthPx, heightPx).coerceIn(140, 640)
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
         val s = sizePx.toFloat()

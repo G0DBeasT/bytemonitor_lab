@@ -2,8 +2,17 @@ package com.godbeast.datamonitor
 
 import android.app.Activity
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
+import androidx.core.content.ContextCompat
+import com.godbeast.datamonitor.data.history.AppUsageResolver
+import com.godbeast.datamonitor.data.history.ArchiveIdentityCache
+import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.di.AppContainer
+import com.godbeast.datamonitor.ui.viewmodels.AppDetailViewModel
 import com.godbeast.datamonitor.utils.NotificationCleanup
 
 /**
@@ -21,6 +30,20 @@ class ByteMonitorApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         NotificationCleanup.removeLegacyNotifications(this)
+
+        // Android can reattribute historical traffic on uninstall and reuse the UID later.
+        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                ArchiveIdentityCache.clear()
+                AppUsageResolver.clearCache()
+                AppDetailViewModel.clearUidsCache()
+                UsageArchive.invalidateClosedWindows()
+            }
+        }, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
@@ -44,9 +67,11 @@ class ByteMonitorApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // Older Android releases still send this level. Keep the original eviction threshold.
+        @Suppress("DEPRECATION")
         if (level >= TRIM_MEMORY_MODERATE) {
-            com.godbeast.datamonitor.data.history.AppUsageResolver.clearCache()
-            com.godbeast.datamonitor.ui.viewmodels.AppDetailViewModel.clearUidsCache()
+            AppUsageResolver.clearCache()
+            AppDetailViewModel.clearUidsCache()
         }
     }
 

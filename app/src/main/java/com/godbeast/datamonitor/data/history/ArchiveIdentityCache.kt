@@ -8,6 +8,8 @@ import com.godbeast.datamonitor.data.history.db.inTransaction
 internal object ArchiveIdentityCache {
     private val identities = LruCache<Int, AppIdentity>(512)
 
+    fun clear() = identities.evictAll()
+
     fun rememberUids(context: Context, db: UsageHistoryDb, uids: Collection<Int>) {
         if (uids.isEmpty()) return
         // Resolve labels before starting a write transaction. Binder calls can block.

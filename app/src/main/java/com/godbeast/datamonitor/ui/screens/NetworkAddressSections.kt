@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.network.NetworkInfoReader
@@ -89,7 +90,7 @@ internal fun NetworkLinkSection(snapshot: NetworkSnapshot) {
                 SettingsItem(
                     icon = Icons.Rounded.Tune,
                     title = stringResource(R.string.network_info_mtu),
-                    subtitle = stringResource(R.string.network_info_mtu_bytes, snapshot.mtu),
+                    subtitle = pluralStringResource(R.plurals.network_info_mtu_bytes, snapshot.mtu, snapshot.mtu),
                     position = position,
                 )
             }

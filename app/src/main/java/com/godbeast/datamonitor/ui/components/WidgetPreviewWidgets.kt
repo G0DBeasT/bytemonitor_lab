@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -230,7 +231,7 @@ fun MonthHeatmapWidgetPreview(
     val defaultElapsed = today.dayOfMonth
 
     var dailyBytes by remember { mutableStateOf(LongArray(defaultDays)) }
-    var elapsedDays by remember { mutableStateOf(defaultElapsed) }
+    var elapsedDays by remember { mutableIntStateOf(defaultElapsed) }
 
     LaunchedEffect(context) {
         withContext(Dispatchers.IO) {

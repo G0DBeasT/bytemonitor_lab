@@ -14,7 +14,9 @@ internal object ArchiveWindowQuery {
         endMillis: Long,
         resetHour: Int,
         resetMinute: Int,
-        limit: Int = 10
+        limit: Int = 10,
+        onSlice: ((Long, Int, LongArray) -> Unit)? = null,
+        missingDeviceDaysOnly: Boolean = false,
     ): List<AppUsageSlice>? {
         if (endMillis <= startMillis || endMillis >= System.currentTimeMillis()) return null
 
@@ -28,7 +30,14 @@ internal object ArchiveWindowQuery {
         val firstDay = maxOf(first.toEpochDay(), cutoffDay)
         val lastDay = last.toEpochDay()
         val masks = db.hourMasks(firstDay, lastDay)
-        val recordedTotals = db.totalDays(firstDay, lastDay)
+        val recordedTotals = db.read(firstDay, lastDay).associateBy { it.day }
+        val archive = ArchivedAppUsage(context)
+
+        fun add(time: Long, uid: Int, bytes: LongArray) {
+            val entry = acc.getOrPut(uid) { LongArray(4) }
+            for (k in 0..3) entry[k] += bytes[k]
+            onSlice?.invoke(time, uid, bytes)
+        }
         // Page through long windows. Keep at most a fortnight of blobs in memory.
         var pageEnd = Long.MIN_VALUE
         var hourly = emptyMap<Long, List<AppHourRow>>()
@@ -43,6 +52,10 @@ internal object ArchiveWindowQuery {
         var day = first
         while (!day.isAfter(last)) {
             val epochDay = day.toEpochDay()
+            if (missingDeviceDaysOnly && (epochDay in recordedTotals || epochDay < cutoffDay)) {
+                day = day.plusDays(1)
+                continue
+            }
             val dayBegin = UsageArchive.dayStart(day, resetHour, resetMinute)
             val dayEnd = UsageArchive.dayStart(day.plusDays(1), resetHour, resetMinute) - 1
             val windowStart = maxOf(startMillis, dayBegin)
@@ -56,11 +69,7 @@ internal object ArchiveWindowQuery {
                 if (weekRows.isNotEmpty()) {
                     anyDayArchived = true
                     weekRows.forEach { row ->
-                        val entry = acc.getOrPut(row.uid) { LongArray(4) }
-                        entry[0] += row.cellularRx
-                        entry[1] += row.cellularTx
-                        entry[2] += row.wifiRx
-                        entry[3] += row.wifiTx
+                        add(dayBegin, row.uid, longArrayOf(row.cellularRx, row.cellularTx, row.wifiRx, row.wifiTx))
                     }
                     // Advance to end of week
                     val daysUntilEndOfWeek = (7 - day.dayOfWeek.value).coerceAtLeast(0)
@@ -72,11 +81,7 @@ internal object ArchiveWindowQuery {
                     if (monthRows.isNotEmpty()) {
                         anyDayArchived = true
                         monthRows.forEach { row ->
-                            val entry = acc.getOrPut(row.uid) { LongArray(4) }
-                            entry[0] += row.cellularRx
-                            entry[1] += row.cellularTx
-                            entry[2] += row.wifiRx
-                            entry[3] += row.wifiTx
+                            add(dayBegin, row.uid, longArrayOf(row.cellularRx, row.cellularTx, row.wifiRx, row.wifiTx))
                         }
                         day = day.with(TemporalAdjusters.lastDayOfMonth())
                     }
@@ -92,106 +97,57 @@ internal object ArchiveWindowQuery {
                         }
                     }
                     hourly = blobs
-                    daily = if ((epochDay..pageEnd).all { masks[it] == 0xFFFFFFL }) emptyMap()
+                    daily = if ((epochDay..pageEnd).all { masks[it] == 0xFFFFFFL && it in hourly }) emptyMap()
                         else db.readAppDays(epochDay, pageEnd).groupBy { it.day }
                 }
                 val mask = masks[epochDay] ?: 0L
-                val hours = ArrayList<Int>(24)
-                var hourlyComplete = true
-
-                for (hour in 0..23) {
-                    val slotStart = UsageArchive.hourStart(day, hour, resetHour, resetMinute)
-                    val slotEnd = UsageArchive.hourStart(day, hour + 1, resetHour, resetMinute) - 1
-                    if (slotEnd < windowStart || slotStart > windowEnd) continue
-                    if (slotStart < windowStart || slotEnd > windowEnd) {
-                        hourlyComplete = false
-                        break
-                    }
-                    hours.add(hour)
-                    if ((mask and (1L shl hour)) == 0L) hourlyComplete = false
-                }
-
-                if (hourlyComplete && hours.isNotEmpty()) {
+                val total = recordedTotals[epochDay]
+                val blobs = hourly[epochDay].orEmpty()
+                val dayRows = daily[epochDay].orEmpty()
+                if (wholeDay && mask == 0xFFFFFFL && blobs.isNotEmpty()) {
                     anyDayArchived = true
-                    hourly[epochDay].orEmpty().forEach { row ->
-                        val entry = acc.getOrPut(row.uid) { LongArray(4) }
-                        for ((hour, v) in HourBlob.decode(row.hours)) {
-                            if (hour !in hours) continue
-                            entry[0] += v[0]
-                            entry[1] += v[1]
-                            entry[2] += v[2]
-                            entry[3] += v[3]
-                        }
+                    for ((uid, slots) in archive.hours(blobs, total)) {
+                        val sum = LongArray(4)
+                        for (bytes in slots.values) for (k in 0..3) sum[k] += bytes[k]
+                        add(dayBegin, uid, sum)
                     }
-                } else if (wholeDay && epochDay in daily) {
+                } else if (wholeDay && dayRows.isNotEmpty()) {
                     anyDayArchived = true
-                    daily[epochDay].orEmpty().forEach { row ->
-                        val entry = acc.getOrPut(row.uid) { LongArray(4) }
-                        entry[0] += row.cellularRx
-                        entry[1] += row.cellularTx
-                        entry[2] += row.wifiRx
-                        entry[3] += row.wifiTx
+                    archive.days(dayRows, total).forEach { (uid, bytes) -> add(dayBegin, uid, bytes) }
+                } else if (wholeDay && blobs.isEmpty() && (total?.total == 0L || (total == null && mask == 0xFFFFFFL))) {
+                    anyDayArchived = true
+                } else if (mask != 0L && blobs.isNotEmpty()) {
+                    // Keep each covered hour once. Query only the contiguous gaps.
+                    val decoded = archive.hours(blobs, total)
+                    var gapStart: Long? = null
+                    fun fillGap(end: Long) {
+                        val start = gapStart ?: return
+                        gapStart = null
+                        val live = AppUsageArchive.collectPerUid(context, start, end)
+                        live?.forEach { (uid, bytes) -> add(start, uid, bytes) }
+                        if (!live.isNullOrEmpty()) anyDayArchived = true
                     }
-                } else if (wholeDay && epochDay in recordedTotals) {
-                    // Explicit 0-byte archived day: do not smear weekly totals or fall back to OS.
-                    anyDayArchived = true
-                } else if (first == last) {
-                    // Single-day or sub-day window with no archive coverage: let caller fall back to live OS query.
-                    return null
-                } else if (!wholeDay) {
-                    // Partial day inside a multi-day window (e.g., today's closed hours before the current hour):
-                    // splice covered hours from tier_hour and fetch any missing closed hours from OS.
-                    val coveredHours = HashSet<Int>()
-                    val missingRanges = ArrayList<Pair<Long, Long>>()
                     for (hour in 0..23) {
-                        val slotStart = UsageArchive.hourStart(day, hour, resetHour, resetMinute)
-                        val slotEndExclusive = UsageArchive.hourStart(day, hour + 1, resetHour, resetMinute)
-                        if (slotEndExclusive - 1L < windowStart || slotStart > windowEnd) continue
-                        val clippedStart = maxOf(slotStart, windowStart)
-                        val clippedEndExclusive = minOf(slotEndExclusive, windowEnd + 1L)
-                        if (clippedEndExclusive <= clippedStart) continue
-                        val fullHourCovered = clippedStart == slotStart &&
-                            clippedEndExclusive == slotEndExclusive &&
-                            (mask and (1L shl hour)) != 0L
-                        if (fullHourCovered) {
-                            coveredHours.add(hour)
-                        } else {
-                            missingRanges.add(clippedStart to clippedEndExclusive)
+                        val begin = UsageArchive.hourStart(day, hour, resetHour, resetMinute)
+                        val end = UsageArchive.hourStart(day, hour + 1, resetHour, resetMinute)
+                        if (end <= windowStart || begin > windowEnd || begin == end) continue
+                        if (begin < windowStart || end > windowEnd + 1 || mask and (1L shl hour) == 0L) {
+                            if (gapStart == null) gapStart = maxOf(begin, windowStart)
+                            continue
                         }
-                    }
-                    if (coveredHours.isNotEmpty()) {
+                        fillGap(begin)
                         anyDayArchived = true
-                        hourly[epochDay].orEmpty().forEach { row ->
-                            val entry = acc.getOrPut(row.uid) { LongArray(4) }
-                            for ((hour, v) in HourBlob.decode(row.hours)) {
-                                if (hour !in coveredHours) continue
-                                entry[0] += v[0]
-                                entry[1] += v[1]
-                                entry[2] += v[2]
-                                entry[3] += v[3]
-                            }
-                        }
+                        for ((uid, slots) in decoded) slots[hour]?.let { add(begin, uid, it) }
                     }
-                    if (missingRanges.isNotEmpty()) {
-                        val mergedMissing = ArrayList<Pair<Long, Long>>(missingRanges.size)
-                        for (r in missingRanges) {
-                            val prev = mergedMissing.lastOrNull()
-                            if (prev != null && prev.second == r.first) {
-                                mergedMissing[mergedMissing.lastIndex] = prev.first to r.second
-                            } else {
-                                mergedMissing.add(r)
-                            }
-                        }
-                        for ((mStart, mEnd) in mergedMissing) {
-                            AppUsageArchive.collectPerUid(context, mStart, mEnd)?.forEach { (uid, v) ->
-                                val entry = acc.getOrPut(uid) { LongArray(4) }
-                                for (k in 0..3) entry[k] += v[k]
-                            }
-                        }
-                    }
+                    fillGap(windowEnd + 1)
+                } else if (first == last) {
+                    return null
+                } else if (total != null || !wholeDay) {
+                    // A device total alone does not prove there was no app traffic.
+                    val live = AppUsageArchive.collectPerUid(context, windowStart, windowEnd + 1)
+                    live?.forEach { (uid, bytes) -> add(windowStart, uid, bytes) }
+                    if (!live.isNullOrEmpty()) anyDayArchived = true
                 }
-                // Missing wholeDay inside a multi-day window (e.g. pre-horizon days in Monthly/Yearly):
-                // skip without discarding already-accumulated days.
             }
             day = day.plusDays(1)
         }
@@ -199,6 +155,7 @@ internal object ArchiveWindowQuery {
         if (!anyDayArchived) return null
 
         return acc.entries
+            .filter { (_, bytes) -> bytes.any { it > 0L } }
             .map { (uid, v) -> AppUsageSlice(uid, v[0], v[1], v[2], v[3]) }
             .sortedByDescending { it.total }
             .take(limit)

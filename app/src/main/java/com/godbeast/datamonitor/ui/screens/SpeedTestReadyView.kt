@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,46 +45,27 @@ import com.godbeast.datamonitor.ui.theme.bounceClick
 @Composable
 internal fun SpeedTestReadyView(
     onStartTest: () -> Unit,
+    isPageActive: Boolean = true,
 ) {
     val navBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val infiniteTransition = rememberInfiniteTransition(label = "StartCirclePulse")
-
-    val pulseScale1 by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.32f,
+    val pulse = if (isPageActive) rememberInfiniteTransition(label = "StartCirclePulse") else null
+    val outer = pulse?.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(2000, easing = EaseInOutCubic),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "PulseScale1",
+        label = "OuterPulse",
     )
-    val pulseAlpha1 by infiniteTransition.animateFloat(
-        initialValue = 0.32f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = EaseInOutCubic),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "PulseAlpha1",
-    )
-
-    val pulseScale2 by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.18f,
+    val inner = pulse?.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(2000, delayMillis = 500, easing = EaseInOutCubic),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "PulseScale2",
-    )
-    val pulseAlpha2 by infiniteTransition.animateFloat(
-        initialValue = 0.24f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, delayMillis = 500, easing = EaseInOutCubic),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "PulseAlpha2",
+        label = "InnerPulse",
     )
 
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -126,9 +106,10 @@ internal fun SpeedTestReadyView(
                 modifier = Modifier
                     .size(196.dp)
                     .graphicsLayer {
-                        scaleX = pulseScale1
-                        scaleY = pulseScale1
-                        alpha = pulseAlpha1
+                        val progress = outer?.value ?: 0f
+                        scaleX = 1f + 0.32f * progress
+                        scaleY = scaleX
+                        alpha = if (outer == null) 0f else 0.32f * (1f - progress)
                     }
                     .clip(CircleShape)
                     .border(2.dp, primaryColor, CircleShape)
@@ -137,9 +118,10 @@ internal fun SpeedTestReadyView(
                 modifier = Modifier
                     .size(196.dp)
                     .graphicsLayer {
-                        scaleX = pulseScale2
-                        scaleY = pulseScale2
-                        alpha = pulseAlpha2
+                        val progress = inner?.value ?: 0f
+                        scaleX = 1f + 0.18f * progress
+                        scaleY = scaleX
+                        alpha = if (inner == null) 0f else 0.24f * (1f - progress)
                     }
                     .clip(CircleShape)
                     .background(primaryColor.copy(alpha = 0.18f))

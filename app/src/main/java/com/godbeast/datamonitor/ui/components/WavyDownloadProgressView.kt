@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.update.DownloadEvent
+import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -57,7 +58,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val RingSize = 280.dp
-private const val BytesPerMb = 1024.0 * 1024.0
 private const val FullTurn = 2.0 * PI
 
 @Composable
@@ -143,9 +143,9 @@ private fun DownloadRing(progress: DownloadEvent.Progress?, diameter: Dp) {
             }
             val detail = when {
                 progress == null -> stringResource(R.string.update_status_downloaded)
-                animated == null -> stringResource(R.string.update_mb_downloaded, progress.bytesDownloaded / BytesPerMb)
+                animated == null -> stringResource(R.string.update_mb_downloaded, SizeFormatter.megabytes(progress.bytesDownloaded))
                 else -> {
-                    val totalMb = progress.totalBytes / BytesPerMb
+                    val totalMb = SizeFormatter.megabytes(progress.totalBytes)
                     val tenths by remember(animated, totalMb) {
                         derivedStateOf { (animated.value * totalMb * 10).roundToInt() }
                     }
