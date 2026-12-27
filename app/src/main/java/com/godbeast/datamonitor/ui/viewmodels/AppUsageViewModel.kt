@@ -207,21 +207,7 @@ class AppUsageViewModel(
             val resetMinute = repository.resetTimeMinute.first()
             val now = System.currentTimeMillis()
 
-            val cal = Calendar.getInstance()
-            val clampedDay = monthlyResetDay.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH))
-            cal.set(Calendar.DAY_OF_MONTH, clampedDay)
-            cal.set(Calendar.HOUR_OF_DAY, resetHour)
-            cal.set(Calendar.MINUTE, resetMinute)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            
-            if (now < cal.timeInMillis) {
-                cal.add(Calendar.MONTH, -1)
-                val prevMaxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                cal.set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(prevMaxDay))
-            }
-            
-            currentViewDate = cal
+            currentViewDate = currentUsageMonth(now, monthlyResetDay, resetHour, resetMinute)
             selectedDateString = ""
             
             repository.saveUsageTimeFilter("month")
@@ -235,29 +221,11 @@ class AppUsageViewModel(
             val resetMinute = repository.resetTimeMinute.first()
             val now = System.currentTimeMillis()
 
-            val cal = Calendar.getInstance()
-            cal.set(year, month, 1)
-            val clampedDay = monthlyResetDay.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH))
-            cal.set(Calendar.DAY_OF_MONTH, clampedDay)
-            cal.set(Calendar.HOUR_OF_DAY, resetHour)
-            cal.set(Calendar.MINUTE, resetMinute)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            currentViewDate = (cal.clone() as Calendar)
+            val cal = Calendar.getInstance().apply { set(year, month, 1) }
+            cal.setUsageMonthStart(monthlyResetDay, resetHour, resetMinute)
+            currentViewDate = cal
 
-            val thisMonthStart = Calendar.getInstance()
-            val clampedDayThis = monthlyResetDay.coerceAtMost(thisMonthStart.getActualMaximum(Calendar.DAY_OF_MONTH))
-            thisMonthStart.set(Calendar.DAY_OF_MONTH, clampedDayThis)
-            thisMonthStart.set(Calendar.HOUR_OF_DAY, resetHour)
-            thisMonthStart.set(Calendar.MINUTE, resetMinute)
-            thisMonthStart.set(Calendar.SECOND, 0)
-            thisMonthStart.set(Calendar.MILLISECOND, 0)
-            if (now < thisMonthStart.timeInMillis) {
-                thisMonthStart.add(Calendar.MONTH, -1)
-                val prevMaxDay = thisMonthStart.getActualMaximum(Calendar.DAY_OF_MONTH)
-                thisMonthStart.set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(prevMaxDay))
-            }
-
+            val thisMonthStart = currentUsageMonth(now, monthlyResetDay, resetHour, resetMinute)
             selectedDateString = if (
                 cal[Calendar.YEAR] == thisMonthStart[Calendar.YEAR] && 
                 cal[Calendar.MONTH] == thisMonthStart[Calendar.MONTH]

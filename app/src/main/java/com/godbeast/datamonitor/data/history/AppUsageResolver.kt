@@ -11,8 +11,8 @@ import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.utils.toSquareAppIconBitmap
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
@@ -35,7 +35,8 @@ data class AppUsageResult(
 
 object AppUsageResolver {
     // Coalesce duplicate cache misses without serializing unrelated packages.
-    private val lookupDispatcher = Dispatchers.IO.limitedParallelism(4)
+    private const val LOOKUP_WORKERS = 4
+    private val lookupDispatcher = Dispatchers.IO.limitedParallelism(LOOKUP_WORKERS)
     private val uidLocks = Array(32) { Any() }
     private val iconLocks = Array(32) { Any() }
     private val iconCache = LruCache<String, ImageBitmap>(100)
@@ -203,22 +204,27 @@ object AppUsageResolver {
         }
 
         val knownApps by lazy { UsageHistoryDb.get(context).knownApps() }
-        val resolvedInfos = coroutineScope {
-            slices.map { slice ->
-                async(lookupDispatcher) {
-                    val uid = slice.uid
-                    val current = resolveUidToInfo(context, uid, packageManager, systemIcon)
-                    val remembered = if (current.packageName.startsWith("sys_") &&
-                        current.packageName != "sys_processes"
-                    ) knownApps[uid] else null
-                    if (remembered != null) {
-                        current.copy(
-                            packageName = remembered.packageName,
-                            appName = remembered.label ?: remembered.packageName,
-                        )
-                    } else current
+        // One writer per index, joined before grouping. Large histories need at most four jobs.
+        val resolvedInfos = arrayOfNulls<ResolvedInfo>(slices.size)
+        coroutineScope {
+            repeat(minOf(LOOKUP_WORKERS, slices.size)) { worker ->
+                launch(lookupDispatcher) {
+                    for (index in worker until slices.size step LOOKUP_WORKERS) {
+                        ensureActive()
+                        val uid = slices[index].uid
+                        val current = resolveUidToInfo(context, uid, packageManager, systemIcon)
+                        val remembered = if (current.packageName.startsWith("sys_") &&
+                            current.packageName != "sys_processes"
+                        ) knownApps[uid] else null
+                        resolvedInfos[index] = if (remembered != null) {
+                            current.copy(
+                                packageName = remembered.packageName,
+                                appName = remembered.label ?: remembered.packageName,
+                            )
+                        } else current
+                    }
                 }
-            }.awaitAll()
+            }
         }
         val allAppsMap = mutableMapOf<String, AppUsageInfo>()
 
@@ -244,7 +250,7 @@ object AppUsageResolver {
             val absoluteTotal = totalWifi + totalCell
 
             if (absoluteTotal > 0) {
-                val info = resolvedInfos[index]
+                val info = checkNotNull(resolvedInfos[index])
                 val existing = allAppsMap[info.packageName]
                 allAppsMap[info.packageName] = if (existing == null) {
                     AppUsageInfo(

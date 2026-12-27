@@ -1,8 +1,6 @@
 package com.godbeast.datamonitor.ui.viewmodels
 
-import android.app.usage.NetworkStats
 import android.content.Context
-import android.util.LruCache
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
+import com.godbeast.datamonitor.data.history.AppUidResolver
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.data.network.NetworkStatsDataSource
@@ -312,53 +311,9 @@ class AppDetailViewModel(
     }
 
     companion object {
-        private val appUidsCache = LruCache<String, Set<Int>>(256)
+        fun clearUidsCache() = AppUidResolver.clear()
 
-        fun clearUidsCache() {
-            appUidsCache.evictAll()
-        }
-
-        fun resolveUidsForApp(context: Context, appUsage: AppUsageInfo): Set<Int> {
-            if (appUsage.uids.isNotEmpty()) return appUsage.uids
-            val pkg = appUsage.packageName
-            appUidsCache.get(pkg)?.let { return it }
-
-            val uids = mutableSetOf<Int>()
-
-            when (pkg) {
-                "tethering" -> uids.add(NetworkStats.Bucket.UID_TETHERING)
-                "removed_apps" -> uids.add(NetworkStats.Bucket.UID_REMOVED)
-                "root_0" -> uids.add(0)
-                "android.system" -> uids.add(1000)
-                "android.dns" -> { uids.add(1051); uids.add(1052) }
-                "android.mdns" -> uids.add(1020)
-                "android.gps" -> uids.add(1021)
-                "android.media" -> uids.add(1013)
-                "android.ota" -> { uids.add(1061); uids.add(2904) }
-            }
-            if (pkg.startsWith("tethering")) {
-                uids.add(NetworkStats.Bucket.UID_TETHERING)
-            }
-            if (pkg.startsWith("removed")) {
-                uids.add(NetworkStats.Bucket.UID_REMOVED)
-            }
-            if (pkg.startsWith("sys_")) {
-                pkg.removePrefix("sys_").toIntOrNull()?.let { uids.add(it) }
-            }
-
-            try {
-                val uid = context.packageManager.getPackageUid(pkg, 0)
-                uids.add(uid)
-            } catch (_: Exception) {
-            }
-
-            try {
-                uids.addAll(UsageHistoryDb.get(context).uidsForPackage(pkg))
-            } catch (_: Exception) {
-            }
-
-            appUidsCache.put(pkg, uids)
-            return uids
-        }
+        fun resolveUidsForApp(context: Context, appUsage: AppUsageInfo): Set<Int> =
+            appUsage.uids.ifEmpty { AppUidResolver.resolve(context, appUsage.packageName) }
     }
 }

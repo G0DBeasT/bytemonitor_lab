@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 /** Compute rankings once per resolved list so switching network tabs stays synchronous. */
-internal class UsageRanking(private val apps: List<AppUsageInfo>) {
+internal class UsageRanking(val apps: List<AppUsageInfo>) {
     private val wifi = filterAndSort(apps, "wifi")
     private val mobile = filterAndSort(apps, "mobile")
 
@@ -55,18 +55,8 @@ internal class AppUsageLoader(
             when (filter) {
                 "month" -> {
                     val cal = (currentViewDate.clone() as Calendar)
-                    val clampedDay = monthlyResetDay.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH))
-                    cal.set(Calendar.DAY_OF_MONTH, clampedDay)
-                    cal.set(Calendar.HOUR_OF_DAY, resetHour)
-                    cal.set(Calendar.MINUTE, resetMinute)
-                    cal.set(Calendar.SECOND, 0)
-                    cal.set(Calendar.MILLISECOND, 0)
-
-                    if (now < cal.timeInMillis) {
-                        cal.add(Calendar.MONTH, -1)
-                        val prevMaxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                        cal.set(Calendar.DAY_OF_MONTH, monthlyResetDay.coerceAtMost(prevMaxDay))
-                    }
+                    cal.setUsageMonthStart(monthlyResetDay, resetHour, resetMinute)
+                    cal.adjustToCurrentMonth(now, monthlyResetDay)
                     start = cal.timeInMillis
 
                     cal.add(Calendar.MONTH, 1)
@@ -112,3 +102,25 @@ internal class AppUsageLoader(
         resetMinute = repository.resetTimeMinute.first(),
     )
 }
+
+internal fun Calendar.setUsageMonthStart(resetDay: Int, hour: Int, minute: Int) {
+    set(Calendar.DAY_OF_MONTH, resetDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+    set(Calendar.HOUR_OF_DAY, hour)
+    set(Calendar.MINUTE, minute)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}
+
+private fun Calendar.adjustToCurrentMonth(now: Long, resetDay: Int) {
+    if (now < timeInMillis) {
+        add(Calendar.MONTH, -1)
+        set(Calendar.DAY_OF_MONTH, resetDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+    }
+}
+
+internal fun currentUsageMonth(now: Long, resetDay: Int, hour: Int, minute: Int): Calendar =
+    Calendar.getInstance().apply {
+        timeInMillis = now
+        setUsageMonthStart(resetDay, hour, minute)
+        adjustToCurrentMonth(now, resetDay)
+    }

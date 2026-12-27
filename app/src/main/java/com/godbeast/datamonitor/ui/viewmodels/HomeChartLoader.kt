@@ -3,6 +3,7 @@ package com.godbeast.datamonitor.ui.viewmodels
 import android.content.Context
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.history.AppUsageArchive
+import com.godbeast.datamonitor.data.history.AppUsageResolver
 import com.godbeast.datamonitor.data.history.ArchivedAppUsage
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
@@ -28,6 +29,19 @@ internal class HomeChartLoader(
     fun clear() = synchronized(bucketCache) {
         cacheGeneration++
         bucketCache.clear()
+    }
+
+    suspend fun loadRanking(
+        data: ChartSeriesData, index: Int, now: Long, resetHour: Int, resetMinute: Int,
+    ): UsageRanking {
+        val result = AppUsageResolver.resolveAppUsageList(
+            context = applicationContext,
+            startTime = if (index >= 0) data.bucketStart(index) else data.windowStart,
+            endTime = if (index >= 0) data.bucketEnd(index, now) else data.windowEnd,
+            resetHour = resetHour,
+            resetMinute = resetMinute,
+        )
+        return UsageRanking(result.apps)
     }
 
     fun resolveDayAndMonthStarts(currentTime: Long, resetHour: Int, resetMinute: Int): Pair<Long, Long> {

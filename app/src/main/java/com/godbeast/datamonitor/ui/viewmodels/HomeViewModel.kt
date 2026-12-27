@@ -12,7 +12,6 @@ import androidx.lifecycle.viewModelScope
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.AppUsageArchive
-import com.godbeast.datamonitor.data.history.AppUsageResolver
 import com.godbeast.datamonitor.data.history.UsageArchive
 import com.godbeast.datamonitor.data.history.UsageHistoryDb
 import com.godbeast.datamonitor.data.network.NetworkStatsDataSource
@@ -246,24 +245,13 @@ class HomeViewModel(
         appResolveJob = viewModelScope.launch(Dispatchers.IO) {
             delay(150.milliseconds)
             val currentTime = System.currentTimeMillis()
-            val appStart = if (selectedIndex >= 0) chartData.bucketStart(selectedIndex) else chartData.windowStart
-            val appEnd = if (selectedIndex >= 0) chartData.bucketEnd(selectedIndex, currentTime) else chartData.windowEnd
-            val resetHour = repository.resetTimeHour.first()
-            val resetMinute = repository.resetTimeMinute.first()
-
-            val result = AppUsageResolver.resolveAppUsageList(
-                context = applicationContext,
-                startTime = appStart,
-                endTime = appEnd,
-                resetHour = resetHour,
-                resetMinute = resetMinute,
+            val ranked = chartLoader.loadRanking(
+                chartData, selectedIndex, currentTime, repository.resetTimeHour.first(), repository.resetTimeMinute.first(),
             )
-
-            val ranked = UsageRanking(result.apps)
             withContext(Dispatchers.Main) {
                 if (chartSelectedIndex != selectedIndex || chartData !== lastChartData) return@withContext
                 rankings = ranked
-                homeApps = result.apps
+                homeApps = ranked.apps
                 isHomeAppsLoading = false
             }
         }
@@ -492,21 +480,11 @@ class HomeViewModel(
                 index
             }
 
-            val appStart = if (index >= 0) chartData.bucketStart(index) else chartData.windowStart
-            val appEnd = if (index >= 0) chartData.bucketEnd(index, currentTime) else chartData.windowEnd
-            val apps = AppUsageResolver.resolveAppUsageList(
-                context = applicationContext,
-                startTime = appStart,
-                endTime = appEnd,
-                resetHour = resetHour,
-                resetMinute = resetMinute,
-            ).apps
-
-            val ranked = UsageRanking(apps)
+            val ranked = chartLoader.loadRanking(chartData, index, currentTime, resetHour, resetMinute)
             withContext(Dispatchers.Main) {
                 if (chartSelectedIndex != index || chartData !== lastChartData) return@withContext
                 rankings = ranked
-                homeApps = apps
+                homeApps = ranked.apps
                 homeAppsScope = formatAppScopeLabel(chartData, range, index)
                 if (!isSilent) isHomeAppsLoading = false
             }
