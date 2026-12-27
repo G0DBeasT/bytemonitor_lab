@@ -37,8 +37,9 @@
 
 - **Notification-Free Tracking:** Uses battery-friendly `WorkManager` jobs (`UsageHistoryWorker` and `WidgetUpdateWorker`) with no permanent/ongoing foreground-service notification.
 - **Interactive Activity Charts:** Inspect **Today, Week, Month, Year, or Custom** periods with automatic bucketing (hourly, daily, weekly, monthly), sideways period swiping, and a single-row summary (**Download · Upload · Semi Gauge · Mobile · Wi-Fi**).
-- **Per-App Breakdown:** Tap any bar on the chart to scope the app list to that exact hour, day, week, or month, and tap an app to view its individual timeline.
+- **Per-App Breakdown** — Tap a chart bar to narrow the list to that period. Use the search icon to the left of the date above the app list to type the beginning of an app name or a package prefix like `com.google`. Results keep their usage order for the selected network. Tap an app for its timeline.
 - **Network, Cellular & Speed Test Tools:** Inspect active Wi-Fi/network details, nearby cellular tower info, and run multi-stream internet speed tests (powered by Cloudflare's `speed.cloudflare.com` edge).
+- **Speed test history** — Open the history icon in Speed Test to see the last 20 completed tests across all networks on this device. Filter by Mobile or Wi-Fi, tap a result to see latency, jitter and data used in MB, or swipe right to delete that test. Data used counts the test payload, including warm-up traffic. Carrier totals may include extra network overhead.
 - **Multi-Tier Local History & Backups:** Stores packed per-app hourly usage in local SQLite for 5 years and long-term totals indefinitely, with manual `.bmarchive` export/import and automatic local backups.
 - **Home Screen Widgets:** Pin theme-aware **Daily Usage**, **Monthly Usage**, and **Usage Ring** widgets from **Settings → Home Widget**.
 - **Material 3 Expressive UI:** Curated Light & Dark color palettes with optional **AMOLED** pitch-black dark mode.
