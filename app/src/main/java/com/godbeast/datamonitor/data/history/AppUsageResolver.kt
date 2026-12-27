@@ -16,6 +16,15 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
+// A standalone NAT service can share a UID name with a numeric suffix.
+// Arbitrary package names such as "native" and "international" are not NAT.
+private val natServiceName = Regex("""(?:android\.uid\.)?nat(?::[0-9]+)?""", RegexOption.IGNORE_CASE)
+
+internal fun isTetheringUidName(name: String): Boolean =
+    name.contains("tethering", ignoreCase = true) ||
+        name.contains("hotspot", ignoreCase = true) ||
+        natServiceName.matches(name.trim())
+
 data class AppUsageResult(
     val apps: List<AppUsageInfo>,
     val wifiDown: Long,
@@ -117,10 +126,10 @@ object AppUsageResolver {
                 null
             }
 
-            val lower = nameForUid?.lowercase() ?: ""
-            if (lower.contains("tethering") || lower.contains("hotspot") || lower.contains("nat")) {
+            if (isTetheringUidName(nameForUid.orEmpty())) {
                 return ResolvedInfo("tethering", context.getString(R.string.label_tethering), null)
             }
+            val lower = nameForUid?.lowercase() ?: ""
             if (lower.contains("removed") || lower.contains("deleted")) {
                 return ResolvedInfo("removed_apps", context.getString(R.string.label_removed_apps), null)
             }
