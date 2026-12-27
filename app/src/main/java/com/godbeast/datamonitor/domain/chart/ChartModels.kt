@@ -86,10 +86,12 @@ data class ChartSkeleton(
     /** Formats an hourly bucket's start–end window (e.g. "14:00–15:00", "23:00–00:00"). */
     fun hourRangeLabel(index: Int): String {
         val startCal = dates.getOrNull(index) ?: return ""
-        val endCal = dates.getOrNull(index + 1) ?: (startCal.clone() as Calendar).apply {
-            add(Calendar.HOUR_OF_DAY, 1)
-        }
-        return "${DateFormats.format(DateFormats.HOUR_24, startCal)}–${DateFormats.format(DateFormats.HOUR_24, endCal)}"
+        fun hourLabel(i: Int, cal: Calendar): String =
+            if (unit == BucketUnit.HOURLY && i in labels.indices) labels[i]
+            else DateFormats.format(DateFormats.HOUR_24, cal)
+        val end = dates.getOrNull(index + 1)?.let { hourLabel(index + 1, it) }
+            ?: DateFormats.HOUR_24.format(startCal.toInstant().atZone(startCal.timeZone.toZoneId()).plusHours(1))
+        return "${hourLabel(index, startCal)}–$end"
     }
 
     /**

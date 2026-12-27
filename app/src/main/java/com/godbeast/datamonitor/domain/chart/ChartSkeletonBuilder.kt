@@ -28,12 +28,14 @@ object ChartSkeletonBuilder {
         timeZone: TimeZone = TimeZone.getDefault(),
     ): ChartSkeleton {
         val zoneId = timeZone.toZoneId()
-        val starts = ArrayList<Long>(when (range) {
+        val capacity = when (range) {
             ChartRange.TODAY -> 24
             ChartRange.WEEK -> 7
             ChartRange.MONTH, ChartRange.CUSTOM -> 31
             ChartRange.YEAR -> 12
-        })
+        }
+        val starts = ArrayList<Long>(capacity)
+        val labels = ArrayList<String>(capacity)
 
         // Re-anchor each offset so a DST gap does not shift subsequent reset times.
         fun appendDays(calendar: Calendar, count: Int) {
@@ -62,6 +64,7 @@ object ChartSkeletonBuilder {
                 val baseDateTime = Instant.ofEpochMilli(dayStartForOffset).atZone(zoneId).toLocalDateTime()
                 for (hour in 0 until 24) {
                     val localHour = baseDateTime.plusHours(hour.toLong()).atZone(zoneId)
+                    labels.add(DateFormats.HOUR_24.format(localHour))
                     starts.add(localHour.toEpochSecond() * 1000L + localHour.nano / 1_000_000)
                 }
                 val nextDayStart = dayCal.apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
@@ -171,25 +174,20 @@ object ChartSkeletonBuilder {
 
         // Each exposed date remains independent. Clone one initialized prototype.
         val prototype = Calendar.getInstance(timeZone).apply { timeInMillis = currentTime }
-        val dates = starts.map { millis ->
+        val dates = starts.mapTo(ArrayList(starts.size)) { millis ->
             (prototype.clone() as Calendar).apply { timeInMillis = millis }
         }
 
-        val labels = dates.mapIndexed { index, cal ->
-            when (range) {
-                ChartRange.TODAY -> DateFormats.format(DateFormats.HOUR_24, cal)
-                ChartRange.WEEK -> DateFormats.format(DateFormats.DAY_NUMBER, cal)
-                ChartRange.MONTH -> if (index == 0) DateFormats.format(DateFormats.MONTH, cal)
-                else DateFormats.format(DateFormats.DAY_NUMBER, cal)
-
-                ChartRange.YEAR -> DateFormats.format(DateFormats.MONTH, cal)
-
-                ChartRange.CUSTOM -> when (unit) {
-                    BucketUnit.DAILY -> DateFormats.format(DateFormats.DAY_NUMBER, cal)
-                    BucketUnit.WEEKLY -> DateFormats.format(DateFormats.DAY_MONTH, cal)
-                    BucketUnit.MONTHLY -> DateFormats.format(DateFormats.MONTH, cal)
-                    BucketUnit.HOURLY -> DateFormats.format(DateFormats.HOUR_24, cal)
+        // Hour labels were formatted from the same local times used to compute their boundaries.
+        if (unit != BucketUnit.HOURLY) {
+            for ((index, cal) in dates.withIndex()) {
+                val label = when {
+                    unit == BucketUnit.MONTHLY || (range == ChartRange.MONTH && index == 0) ->
+                        DateFormats.MONTH.format(cal.toInstant().atZone(zoneId))
+                    unit == BucketUnit.WEEKLY -> DateFormats.DAY_MONTH.format(cal.toInstant().atZone(zoneId))
+                    else -> cal.get(Calendar.DAY_OF_MONTH).toString()
                 }
+                labels.add(label)
             }
         }
 
@@ -221,8 +219,8 @@ object ChartSkeletonBuilder {
 
         val firstDate = dates.first()
         val lastDate = dates.last()
-        val customEndCal = customRangeEndMillis?.let {
-            Calendar.getInstance(timeZone).apply { timeInMillis = it }
+        val customEndCal = customRangeEndMillis?.takeIf { it != lastDate.timeInMillis }?.let {
+            (prototype.clone() as Calendar).apply { timeInMillis = it }
         } ?: lastDate
         val currentYear = prototype.get(Calendar.YEAR)
 
@@ -244,7 +242,7 @@ object ChartSkeletonBuilder {
             ChartRange.TODAY -> DateFormats.format(DateFormats.FULL, firstDate)
             ChartRange.WEEK -> "${DateFormats.format(DateFormats.DAY_MONTH, firstDate)} – ${DateFormats.format(DateFormats.FULL, lastDate)}"
             ChartRange.MONTH -> DateFormats.format(DateFormats.MONTH_NAME_YEAR, firstDate)
-            ChartRange.YEAR -> DateFormats.format(DateFormats.YEAR, firstDate)
+            ChartRange.YEAR -> title
             ChartRange.CUSTOM -> "${DateFormats.format(DateFormats.FULL, firstDate)} – ${
                 DateFormats.format(DateFormats.FULL, customEndCal)
             }"

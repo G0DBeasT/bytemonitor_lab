@@ -82,6 +82,11 @@ object ChartPeriodPolicy {
         earliestDataEpochDay: Long?,
     ): Int {
         if (earliestDataEpochDay == null || earliestDataEpochDay > todayEpochDay) return 0
+        if (range == ChartRange.CUSTOM) return 0
+        if (range == ChartRange.TODAY) {
+            val cap = maxBackByRange.getValue(range)
+            return -(todayEpochDay - earliestDataEpochDay).coerceAtMost(cap.toLong()).toInt()
+        }
         val today = java.time.LocalDate.ofEpochDay(todayEpochDay)
         val earliest = java.time.LocalDate.ofEpochDay(earliestDataEpochDay)
         return -maxBackOffset(range, earliest, today)

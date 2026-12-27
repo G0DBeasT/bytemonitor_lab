@@ -138,13 +138,14 @@ fun InteractiveScrubBarChart(
     val labelBaseColor = MaterialTheme.colorScheme.onSurfaceVariant
     val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer(cacheSize = 64)
-    val baseLabelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 8.5.sp,
-        letterSpacing = 0.sp,
-    )
-
+    val baseLabelStyle = MaterialTheme.typography.labelSmall
     val normalLabel = remember(baseLabelStyle, labelBaseColor) {
-        baseLabelStyle.copy(fontWeight = FontWeight.Medium, color = labelBaseColor.copy(alpha = 0.8f))
+        baseLabelStyle.copy(
+            fontSize = 8.5.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.Medium,
+            color = labelBaseColor.copy(alpha = 0.8f),
+        )
     }
     val selectedLabel = remember(normalLabel) { normalLabel.copy(fontWeight = FontWeight.Black) }
     val dimLabel = remember(normalLabel, labelBaseColor) {
