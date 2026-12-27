@@ -8,13 +8,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -113,16 +116,27 @@ class CellInfoContentTest {
     @Test
     fun expandingServingCellSurvivesEmptyNeighbourPage() {
         showCells(0)
-        compose.onAllNodes(hasText("4G LTE"))[0].performClick()
+        // The pager also composes adjacent pages, including their serving cards.
+        val visible = SemanticsMatcher("visible on the current page") { !it.boundsInRoot.isEmpty }
+        val identity = compose.onNode(hasText("Identity") and visible)
+        val carrier = compose.onNode(hasText("Test carrier") and visible)
+        val initial = carrier.fetchSemanticsNode().boundsInRoot
+        compose.onNode(hasText("4G LTE") and visible).performClick()
         val serving = compose.onNode(hasText("Serving") and hasClickAction())
         serving.performClick()
         serving.assertIsSelected()
-        assertTrue(compose.onAllNodes(hasText("Identity")).fetchSemanticsNodes().any { !it.boundsInRoot.isEmpty })
+        identity.assertIsDisplayed()
+
         compose.onNodeWithText("Neighbours").performClick()
         compose.onNodeWithText("Neighbours").assertIsSelected()
-        compose.onNodeWithText("No neighbouring cells detected").assertIsDisplayed()
+        carrier.assertIsDisplayed()
+        assertEquals(initial, carrier.fetchSemanticsNode().boundsInRoot)
+        val cellList = hasScrollToIndexAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        compose.onNode(cellList and visible).onChildren().assertCountEquals(0)
+
         compose.onNodeWithText("All").performClick()
         compose.onNodeWithText("All").assertIsSelected()
-        compose.onAllNodes(hasText("Identity"))[0].assertExists()
+        identity.assertIsDisplayed()
     }
 }
