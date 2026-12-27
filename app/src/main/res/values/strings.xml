@@ -29,6 +29,10 @@
     <string name="cd_chart_previous">Previous period</string>
     <string name="cd_chart_next">Next period</string>
     <string name="chart_apps_title">Apps</string>
+    <string name="search_apps">Search apps</string>
+    <string name="app_search_hint">Search</string>
+    <string name="close_app_search">Close search</string>
+    <string name="no_matching_apps">No matching apps</string>
 
     <!-- App Usage Screen -->
     <string name="filter_both">Both</string>
