@@ -11,7 +11,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -23,35 +22,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.data.speedtest.SpeedTestChartTab
 import com.godbeast.datamonitor.data.speedtest.SpeedTestPhase
 import com.godbeast.datamonitor.data.speedtest.SpeedTestUiState
 import com.godbeast.datamonitor.ui.theme.LocalAppExtendedColors
-import com.godbeast.datamonitor.utils.SizeFormatter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
-import java.util.Locale
 
 @Composable
 internal fun SpeedTestActiveView(
@@ -79,7 +71,9 @@ internal fun SpeedTestActiveView(
         label = "SpeedTestProgress",
     )
 
-    val phaseText = when (uiState.phase) {
+    val running = uiState.isRunning
+    val phase = uiState.phase
+    val phaseText = when (phase) {
         SpeedTestPhase.CONNECTING -> stringResource(R.string.speed_test_phase_connecting)
         SpeedTestPhase.LATENCY -> stringResource(R.string.speed_test_phase_latency)
         SpeedTestPhase.DOWNLOAD -> stringResource(R.string.speed_test_phase_download)
@@ -103,7 +97,7 @@ internal fun SpeedTestActiveView(
         // Phase Status & Progress Bar
         item(key = "progress_banner", contentType = "progress_banner") {
             AnimatedVisibility(
-                visible = uiState.isRunning || uiState.phase == SpeedTestPhase.ERROR,
+                visible = running || phase == SpeedTestPhase.ERROR,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -116,13 +110,13 @@ internal fun SpeedTestActiveView(
                     Text(
                         text = phaseText,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = if (uiState.phase == SpeedTestPhase.ERROR) {
+                        color = if (phase == SpeedTestPhase.ERROR) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
-                    if (uiState.isRunning) {
+                    if (running) {
                         LinearProgressIndicator(
                             progress = { animatedProgress },
                             modifier = Modifier
@@ -143,7 +137,7 @@ internal fun SpeedTestActiveView(
                 selectedTab = uiState.selectedTab,
                 downloadSamples = uiState.downloadSamples,
                 uploadSamples = uiState.uploadSamples,
-                phase = uiState.phase,
+                phase = phase,
                 downloadColor = extendedColors.chartDownload,
                 uploadColor = extendedColors.chartUpload,
                 onSelectTab = onSelectTab,
@@ -152,43 +146,15 @@ internal fun SpeedTestActiveView(
 
         // Download & Upload Result Cards
         item(key = "primary_speed_cards", contentType = "primary_speed_cards") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                HighlightMetricCard(
-                    label = stringResource(R.string.label_download),
-                    value = formatSpeed(uiState.finalDownloadMBps),
-                    modifier = Modifier.weight(1f),
-                )
-                HighlightMetricCard(
-                    label = stringResource(R.string.label_upload),
-                    value = formatSpeed(uiState.finalUploadMBps),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            SpeedResultCards(uiState.finalDownloadMBps, uiState.finalUploadMBps)
         }
 
         // Latency & Jitter Cards
         item(key = "latency_jitter_cards", contentType = "latency_jitter_cards") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                InfoMetricCard(
-                    label = stringResource(R.string.speed_test_latency),
-                    value = formatMs(uiState.latencyMs),
-                    modifier = Modifier.weight(1f),
-                )
-                InfoMetricCard(
-                    label = stringResource(R.string.speed_test_jitter),
-                    value = formatMs(uiState.jitterMs),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            LatencyResultCards(uiState.latencyMs, uiState.jitterMs)
         }
 
-        if (uiState.phase == SpeedTestPhase.COMPLETE && uiState.transfer != null) {
+        if (phase == SpeedTestPhase.COMPLETE && uiState.transfer != null) {
             item(key = "data_used", contentType = "data_used") {
                 TestDataUsed(uiState.transfer)
                 if (uiState.historySaveFailed) {
@@ -204,7 +170,7 @@ internal fun SpeedTestActiveView(
         // Action Pill ("Stop" while running, "Test again" when finished)
         item(key = "action_button", contentType = "action_button") {
             Spacer(modifier = Modifier.height(6.dp))
-            if (uiState.isRunning) {
+            if (running) {
                 FilledTonalButton(
                     onClick = onStopTest,
                     shape = CircleShape,
@@ -237,89 +203,4 @@ internal fun SpeedTestActiveView(
             }
         }
     }
-}
-
-@Composable
-private fun HighlightMetricCard(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                ),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun InfoMetricCard(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-internal fun formatSpeed(valueMBps: Double?): String {
-    if (valueMBps == null || valueMBps.isNaN() || valueMBps.isInfinite()) return "-"
-    val safe = valueMBps.coerceAtLeast(0.0)
-    return when {
-        safe >= SizeFormatter.UNIT_STEP -> String.format(Locale.US, "%.2f GB/s", safe / SizeFormatter.UNIT_STEP)
-        safe >= 10.0 -> String.format(Locale.US, "%.1f MB/s", safe)
-        else -> String.format(Locale.US, "%.2f MB/s", safe)
-    }
-}
-
-internal fun formatMs(value: Double?): String {
-    if (value == null || value.isNaN() || value.isInfinite()) return "-"
-    return String.format(Locale.US, "%.1f ms", value.coerceAtLeast(0.0))
 }

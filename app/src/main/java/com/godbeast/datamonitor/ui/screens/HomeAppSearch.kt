@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.viewmodels.AppUsageInfo
 import com.godbeast.datamonitor.utils.DateFormats
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -55,13 +57,18 @@ internal fun matchingUsageApps(apps: List<AppUsageInfo>, query: String): List<Ap
     if (term.isEmpty()) return apps
     // Match the visible name as the user types. Only search packages for a dotted
     // prefix, otherwise typing "c" would match virtually every com.* package.
-    return remember(apps, term) {
-        val packagePrefix = '.' in term
-        apps.filter {
-            it.appName.startsWith(term, ignoreCase = true) ||
-                (packagePrefix && it.packageName.startsWith(term, ignoreCase = true))
+    var matches by remember(apps) { mutableStateOf(apps) }
+    // Cancel obsolete searches when the query or the selected period changes.
+    LaunchedEffect(apps, term) {
+        matches = withContext(Dispatchers.Default) {
+            val packagePrefix = '.' in term
+            apps.filter {
+                it.appName.startsWith(term, ignoreCase = true) ||
+                    (packagePrefix && it.packageName.startsWith(term, ignoreCase = true))
+            }
         }
     }
+    return matches
 }
 
 @Composable
