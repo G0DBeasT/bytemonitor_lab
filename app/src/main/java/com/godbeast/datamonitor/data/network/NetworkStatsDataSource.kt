@@ -4,12 +4,16 @@ import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.net.NetworkCapabilities
+import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
  * Aggregated rx/tx byte split across cellular and Wi-Fi transports.
  */
+@Immutable
 data class UsageSplit(
     val mobileDown: Long = 0L,
     val mobileUp: Long = 0L,
@@ -47,9 +51,9 @@ class NetworkStatsDataSource(context: Context) {
     }
 
     /** Suspend wrapper returning [UsageSplit] over `[startTime, endTime]`. */
-    suspend fun queryDeviceSplit(startTime: Long, endTime: Long): UsageSplit = withContext(Dispatchers.IO) {
+    suspend fun queryDeviceSplit(startTime: Long, endTime: Long): UsageSplit {
         val arr = queryDeviceSplitArray(startTime, endTime)
-        UsageSplit(mobileDown = arr[0], mobileUp = arr[1], wifiDown = arr[2], wifiUp = arr[3])
+        return UsageSplit(mobileDown = arr[0], mobileUp = arr[1], wifiDown = arr[2], wifiUp = arr[3])
     }
 
     /**
@@ -73,36 +77,44 @@ class NetworkStatsDataSource(context: Context) {
             return@withContext SplitBucketArrays(mobileDown, mobileUp, wifiDown, wifiUp)
         }
 
+        // The two transports run sequentially. Reuse scratch arrays, keeping their outputs independent.
+        val uidAllDown = LongArray(count)
+        val uidAllUp = LongArray(count)
+        val bucket = NetworkStats.Bucket()
         fun accumulateTransport(transport: Int, downOut: LongArray, upOut: LongArray) {
-            val uidAllDown = LongArray(count)
-            val uidAllUp = LongArray(count)
-            val sumUidDown = LongArray(count)
-            val sumUidUp = LongArray(count)
+            ensureActive()
+            uidAllDown.fill(0)
+            uidAllUp.fill(0)
             try {
                 manager.queryDetails(
                     transport, null, (windowStart - maxBucketSpanMs).coerceAtLeast(0), windowEndExclusive + maxBucketSpanMs,
                 ).use { stats ->
-                    val bucket = NetworkStats.Bucket()
                     while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
+                        ensureActive()
                         val all = bucket.uid == NetworkStats.Bucket.UID_ALL
                         bucket.forEachSlot(starts, windowStart, windowEndExclusive, maxBucketSpanMs) { i, rx, tx ->
                             if (all) {
                                 uidAllDown[i] += rx
                                 uidAllUp[i] += tx
                             } else {
-                                sumUidDown[i] += rx
-                                sumUidUp[i] += tx
+                                downOut[i] += rx
+                                upOut[i] += tx
                             }
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
+                downOut.fill(0)
+                upOut.fill(0)
                 return
             }
             for (i in 0 until count) {
-                val all = uidAllDown[i] + uidAllUp[i] > 0L
-                downOut[i] = if (all) uidAllDown[i] else sumUidDown[i]
-                upOut[i] = if (all) uidAllUp[i] else sumUidUp[i]
+                if (uidAllDown[i] + uidAllUp[i] > 0L) {
+                    downOut[i] = uidAllDown[i]
+                    upOut[i] = uidAllUp[i]
+                }
             }
         }
 
@@ -123,8 +135,9 @@ class NetworkStatsDataSource(context: Context) {
         if (windowEnd <= windowStart || uids.isEmpty() || starts.isEmpty()) return@withContext result
         val manager = statsManager ?: return@withContext result
         val pad = maxBucketSpanMs
+        val bucket = NetworkStats.Bucket()
         fun collectTransport(transport: Int, offset: Int) {
-            val bucket = NetworkStats.Bucket()
+            ensureActive()
             try {
                 val from = (windowStart - pad).coerceAtLeast(0)
                 val until = windowEnd + pad
@@ -135,6 +148,7 @@ class NetworkStatsDataSource(context: Context) {
                 }
                 query.use { stats ->
                     while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
+                        ensureActive()
                         if (bucket.uid !in uids) continue
                         bucket.forEachSlot(starts, windowStart, windowEnd, pad) { i, rx, tx ->
                             result[i][offset] += rx
@@ -142,6 +156,8 @@ class NetworkStatsDataSource(context: Context) {
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // Keep any buckets already received and query the other transport independently.
                 return

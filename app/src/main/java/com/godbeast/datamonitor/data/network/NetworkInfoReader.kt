@@ -8,6 +8,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
@@ -141,69 +142,43 @@ object NetworkInfoReader {
 
     fun createNetworkCallback(
         onUpdated: (NetworkCapabilities?, LinkProperties?) -> Unit,
-    ): ConnectivityManager.NetworkCallback {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
-                private var latestCaps: NetworkCapabilities? = null
-                private var latestLink: LinkProperties? = null
-
-                override fun onAvailable(network: Network) {
-                    onUpdated(latestCaps, latestLink)
-                }
-
-                override fun onLost(network: Network) {
-                    latestCaps = null
-                    latestLink = null
-                    onUpdated(null, null)
-                }
-
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    networkCapabilities: NetworkCapabilities,
-                ) {
-                    latestCaps = networkCapabilities
-                    onUpdated(latestCaps, latestLink)
-                }
-
-                override fun onLinkPropertiesChanged(
-                    network: Network,
-                    linkProperties: LinkProperties,
-                ) {
-                    latestLink = linkProperties
-                    onUpdated(latestCaps, latestLink)
-                }
-            }
+    ): ConnectivityManager.NetworkCallback =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            SnapshotCallback(onUpdated, ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO)
         } else {
-            object : ConnectivityManager.NetworkCallback() {
-                private var latestCaps: NetworkCapabilities? = null
-                private var latestLink: LinkProperties? = null
+            SnapshotCallback(onUpdated)
+        }
 
-                override fun onAvailable(network: Network) {
-                    onUpdated(latestCaps, latestLink)
-                }
+    private class SnapshotCallback : ConnectivityManager.NetworkCallback {
+        private val publish: (NetworkCapabilities?, LinkProperties?) -> Unit
+        private var caps: NetworkCapabilities? = null
+        private var link: LinkProperties? = null
 
-                override fun onLost(network: Network) {
-                    latestCaps = null
-                    latestLink = null
-                    onUpdated(null, null)
-                }
+        constructor(publish: (NetworkCapabilities?, LinkProperties?) -> Unit) : super() {
+            this.publish = publish
+        }
 
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    networkCapabilities: NetworkCapabilities,
-                ) {
-                    latestCaps = networkCapabilities
-                    onUpdated(latestCaps, latestLink)
-                }
+        @RequiresApi(Build.VERSION_CODES.S)
+        constructor(publish: (NetworkCapabilities?, LinkProperties?) -> Unit, flags: Int) : super(flags) {
+            this.publish = publish
+        }
 
-                override fun onLinkPropertiesChanged(
-                    network: Network,
-                    linkProperties: LinkProperties,
-                ) {
-                    latestLink = linkProperties
-                    onUpdated(latestCaps, latestLink)
-                }
-            }
+        override fun onAvailable(network: Network) = publish(caps, link)
+
+        override fun onLost(network: Network) {
+            caps = null
+            link = null
+            publish(null, null)
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            caps = networkCapabilities
+            publish(caps, link)
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            link = linkProperties
+            publish(caps, link)
         }
     }
 

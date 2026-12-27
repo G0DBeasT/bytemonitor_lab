@@ -90,6 +90,25 @@ class DeviceSummaryTest {
         }
     }
 
+    @Test fun deviceBucketsPreferAggregateWithoutLeakingItToTheOtherTransport() = runBlocking {
+        val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getApplicationContext(): Context = this
+            override fun getSystemService(name: String): Any? =
+                if (name == Context.NETWORK_STATS_SERVICE) manager else super.getSystemService(name)
+        }
+        service.details = listOf(
+            FakeStats.Row(NetworkStats.Bucket.UID_ALL, 10, 8, end = 100),
+            FakeStats.Row(10200, 13, 12, end = 100),
+        )
+        service.wifiDetails = listOf(FakeStats.Row(10200, 4, 3, end = 100))
+        val result = NetworkStatsDataSource(context).queryDeviceWindowBuckets(listOf(0L), 0L, 100L)
+        assertEquals(10L, result.mobileDown.single())
+        assertEquals(8L, result.mobileUp.single())
+        assertEquals(4L, result.wifiDown.single())
+        assertEquals(3L, result.wifiUp.single())
+        assertTrue(service.cursor.closed)
+    }
+
     @Test fun inaccessibleStatsAreDistinctFromZeroBytes() {
         service.denied = true
         assertNull(manager.deviceSummary(0, 0, 100))
@@ -103,6 +122,7 @@ class FakeStatsManager {
     var device: LongArray? = null
     var rows = emptyList<FakeStats.Row>()
     var details = emptyList<FakeStats.Row>()
+    var wifiDetails = emptyList<FakeStats.Row>()
     var queryEnd = 0L
     var usedFallback = false
     var denied = false
@@ -113,6 +133,15 @@ class FakeStatsManager {
         queryEnd = end
         val bytes = device ?: throw RemoteException()
         return NetworkStats.Bucket().also { FakeStats.Row(-1, bytes[0], bytes[1]).fill(it) }
+    }
+
+    @Implementation
+    fun queryDetails(type: Int, subscriber: String?, start: Long, end: Long): NetworkStats {
+        val stats = Shadow.newInstanceOf(NetworkStats::class.java)
+        cursor = Shadow.extract<FakeStats>(stats).apply {
+            entries = (if (type == android.net.NetworkCapabilities.TRANSPORT_WIFI) wifiDetails else details).iterator()
+        }
+        return stats
     }
 
     @Implementation
