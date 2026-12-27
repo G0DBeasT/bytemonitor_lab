@@ -69,16 +69,20 @@ class SpeedTestEngine internal constructor(
             listener.onPhaseChanged(SpeedTestPhase.LATENCY, 0.03f + frac * 0.14f)
         }
         listener.onLatencyResult(latencyMs, jitterMs)
+        ensureActive()
 
         // 2. Measure Download Speed (4 parallel streams, 10s)
         listener.onPhaseChanged(SpeedTestPhase.DOWNLOAD, 0.18f)
+        ensureActive()
         val (finalDownMBps, peakDownMBps) = measureDownload(downloaded) { current, peak, avg, frac ->
             listener.onDownloadSample(current, peak, avg, frac, 0.18f + frac * 0.42f)
         }
         listener.onDownloadComplete(finalDownMBps, peakDownMBps)
+        ensureActive()
 
         // 3. Measure Upload Speed (3 parallel streams, 10s)
         listener.onPhaseChanged(SpeedTestPhase.UPLOAD, 0.61f)
+        ensureActive()
         val (finalUpMBps, peakUpMBps) = measureUpload(uploaded) { current, peak, avg, frac ->
             listener.onUploadSample(current, peak, avg, frac, 0.61f + frac * 0.39f)
         }

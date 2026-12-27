@@ -203,18 +203,16 @@ object ReleaseChangelogParser {
         }
 
         val url = URL("https://api.github.com/repos/$repoOwner/$repoName/releases?per_page=10")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            useCaches = false
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "ByteMonitor-Android-App")
-            if (cached != null && etagFile.isFile) {
-                setRequestProperty("If-None-Match", etagFile.readText().trim())
-            }
-            connectTimeout = 12_000
-            readTimeout = 12_000
-        }
-
+        val conn = url.openConnection() as HttpURLConnection
         try {
+            conn.useCaches = false
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            conn.setRequestProperty("User-Agent", "ByteMonitor-Android-App")
+            if (cached != null && etagFile.isFile) {
+                conn.setRequestProperty("If-None-Match", etagFile.readText().trim())
+            }
+            conn.connectTimeout = 12_000
+            conn.readTimeout = 12_000
             val latest = when (val code = conn.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED if cached != null -> {
                     cacheFile.setLastModified(System.currentTimeMillis())

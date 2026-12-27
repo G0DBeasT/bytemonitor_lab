@@ -11,6 +11,8 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
 import java.net.InetAddress
 import java.net.ServerSocket
 
@@ -27,6 +29,27 @@ class SpeedTestEngineTest {
         job.join()
         assertTrue(job.isCancelled && job.isCompleted)
         assertEquals(listOf(SpeedTestPhase.LATENCY to 0.03f), phases)
+    }
+
+    @Test fun cancellingAfterOneProbeNeverPublishesLatencyOrStartsDownload() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/__down") { it.use { exchange -> exchange.sendResponseHeaders(200, -1) } }
+        server.start()
+        try {
+            val phases = mutableListOf<SpeedTestPhase>()
+            val job = launch {
+                val owner = coroutineContext[Job]!!
+                SpeedTestEngine("http://127.0.0.1:${server.address.port}").runFullTest(listener { phase, progress ->
+                    phases.add(phase)
+                    if (progress > 0.03f) owner.cancel()
+                })
+            }
+            withTimeout(5000) { job.join() }
+            assertTrue(job.isCancelled)
+            assertEquals(listOf(SpeedTestPhase.LATENCY, SpeedTestPhase.LATENCY), phases)
+        } finally {
+            server.stop(0)
+        }
     }
 
     @Test fun cancellationClosesBlockedProbeBeforeReadTimeout() = runBlocking {
