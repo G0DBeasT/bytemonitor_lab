@@ -5,6 +5,7 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.net.NetworkCapabilities
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import com.godbeast.datamonitor.data.UserPreferencesRepository
 import com.godbeast.datamonitor.data.history.db.AppDayRow
 import com.godbeast.datamonitor.data.history.db.AppHourRow
@@ -24,6 +25,7 @@ import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
 /** One app's share of a window, ready for the app list under the chart. */
+@Immutable
 data class AppUsageSlice(
     val uid: Int,
     val cellularRx: Long,
@@ -202,30 +204,8 @@ object AppUsageArchive {
 
         val epochDay = day.toEpochDay()
         val existing = db.readAppHours(epochDay).associateBy { it.uid }
-        val allUids = existing.keys + dayHourlyMap.keys
-        val rows = ArrayList<AppHourRow>(allUids.size)
-        val activeUids = ArrayList<Int>(dayHourlyMap.size)
         val targetHours = hoursToRecord.toSet()
-
-        allUids.forEach { uid ->
-            val hours = existing[uid]?.let { HourBlob.decode(it.hours) } ?: HashMap()
-            val newForUid = dayHourlyMap[uid]
-            var hasNewUsage = false
-            for (h in targetHours) {
-                val split = newForUid?.get(h)
-                if (split != null && (split[0] > 0L || split[1] > 0L || split[2] > 0L || split[3] > 0L)) {
-                    // A pruned UID or a missing transport in a later snapshot must
-                    // not erase the original capture (including an imported hour).
-                    val previous = hours.getOrPut(h) { LongArray(4) }
-                    for (k in 0..3) previous[k] = maxOf(previous[k], split[k])
-                    hasNewUsage = true
-                }
-            }
-            if (hasNewUsage) {
-                activeUids.add(uid)
-                rows.add(AppHourRow(uid, HourBlob.encode(hours)))
-            }
-        }
+        val rows = ArchiveHourMerger.capture(existing, dayHourlyMap, targetHours)
 
         // Only mark an hour covered once the 2-hour OS flush grace window has elapsed,
         // preventing premature lock-in while Android's 2-hour bucket is still flushing.
@@ -237,7 +217,7 @@ object AppUsageArchive {
             }
         }
 
-        ArchiveIdentityCache.rememberUids(context, db, activeUids)
+        ArchiveIdentityCache.rememberUids(context, db, rows.map { it.uid })
         if (dayHourlyMap.isEmpty() && (existing.isNotEmpty() || db.hasAppDaysFor(epochDay))) {
             return true
         }
@@ -280,8 +260,7 @@ object AppUsageArchive {
                 val qEnd = d1 + HOURLY_BUCKET_LIMIT_MS
                 stats = manager.queryDetails(transport, null, qStart, qEnd)
                 val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
+                while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
                     if (bucket.uid == UID_ALL) continue
                     bucket.forEachSlot(hourStarts, d0, d1) { hour, rx, tx ->
                         val slots = perUidHours.getOrPut(bucket.uid) { HashMap() }
@@ -355,8 +334,7 @@ object AppUsageArchive {
                     val pad = UsageArchive.MAX_BUCKET_SPAN_MS
                     stats = manager.queryDetails(transport, null, maxOf(0L, d0 - pad), d1 + pad)
                     val bucket = NetworkStats.Bucket()
-                    while (stats.hasNextBucket()) {
-                        stats.getNextBucket(bucket)
+                    while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
                         val span = bucket.endTimeStamp - bucket.startTimeStamp
                         if (span <= 0L || span > UsageArchive.MAX_BUCKET_SPAN_MS) continue
                         if (bucket.endTimeStamp <= d0 || bucket.startTimeStamp >= d1) continue
@@ -480,8 +458,7 @@ object AppUsageArchive {
                         val pad = UsageArchive.MAX_BUCKET_SPAN_MS
                         stats = manager.queryDetails(transport, null, maxOf(0L, d0 - pad), d1 + pad)
                         val bucket = NetworkStats.Bucket()
-                        while (stats.hasNextBucket()) {
-                            stats.getNextBucket(bucket)
+                        while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
                             if (bucket.uid == UID_ALL || bucket.tag != NetworkStats.Bucket.TAG_NONE) continue
                             val start = bucket.startTimeStamp
                             val end = bucket.endTimeStamp
@@ -556,12 +533,15 @@ object AppUsageArchive {
             val rescuedDays = ArrayList<Long>()
             var succeeded = true
             val recorded = db.appDays(horizon.toEpochDay(), today.toEpochDay())
+            val activeDays = if (force) emptySet() else {
+                db.daysWithHourlyTraffic(horizon.toEpochDay(), today.toEpochDay() - 1)
+            }
             var currentDay = today.minusDays(1)
             while (!currentDay.isBefore(horizon)) {
                 val epochDay = currentDay.toEpochDay()
                 val mask = masks[epochDay] ?: 0L
                 val isPoisonedZeroDay = !force && mask == FULL_DAY_MASK &&
-                    (epochDay in recorded || epochDay in totals) && db.dayHourlyTotalBytes(epochDay) == 0L
+                    (epochDay in recorded || epochDay in totals) && epochDay !in activeDays
                 val needsRescue = force || mask != FULL_DAY_MASK || isPoisonedZeroDay
 
                 if (needsRescue) {
@@ -576,24 +556,7 @@ object AppUsageArchive {
                         succeeded = false
                     } else if (perUidHours.isNotEmpty()) {
                         val existing = db.readAppHours(epochDay).associateBy { it.uid }
-                        val allUids = existing.keys + perUidHours.keys
-                        val rows = ArrayList<AppHourRow>(allUids.size)
-
-                        allUids.forEach { uid ->
-                            val mergedHours = existing[uid]?.let { HourBlob.decode(it.hours) } ?: HashMap()
-                            perUidHours[uid]?.forEach { (h, v) ->
-                                if (v[0] > 0L || v[1] > 0L || v[2] > 0L || v[3] > 0L) {
-                                    val cur = mergedHours[h]
-                                    if (cur == null || (cur[0] + cur[1] + cur[2] + cur[3]) == 0L) {
-                                        mergedHours[h] = v
-                                    }
-                                }
-                            }
-                            if (mergedHours.isNotEmpty()) {
-                                rows.add(AppHourRow(uid, HourBlob.encode(mergedHours)))
-                            }
-                        }
-
+                        val rows = ArchiveHourMerger.rescue(existing, perUidHours)
                         if (rows.isNotEmpty()) {
                             ArchiveIdentityCache.rememberUids(context, db, rows.map { it.uid })
                             var settled = 0L

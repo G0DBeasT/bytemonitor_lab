@@ -186,25 +186,19 @@ object UsageArchive {
         val db = UsageHistoryDb.get(context)
         val from = first.toEpochDay()
         val to = last.toEpochDay()
-        if (from == to) return db.totals(from, to)
-        val days = db.read(from, to)
-        if (days.isEmpty()) return null
-        val split = longArrayOf(
-            days.sumOf { it.cellularRx }, days.sumOf { it.cellularTx },
-            days.sumOf { it.wifiRx }, days.sumOf { it.wifiTx },
-        )
+        val (totals, count) = db.totalsWithCoverage(from, to) ?: return null
+        if (count == to - from + 1) return totals
+        val split = longArrayOf(totals.cellularRx, totals.cellularTx, totals.wifiRx, totals.wifiTx)
         // A SUM over a sparse restored month silently skips days that have only
         // app history. Fill just those gaps, never a day with an explicit zero.
-        if (days.size.toLong() < to - from + 1) {
-            val missing = ArchiveWindowQuery.appsForWindow(
-                context, startMillis, endMillis, resetHour, resetMinute, Int.MAX_VALUE, missingDeviceDaysOnly = true,
-            )
-            for (slice in missing.orEmpty()) {
-                split[0] += slice.cellularRx
-                split[1] += slice.cellularTx
-                split[2] += slice.wifiRx
-                split[3] += slice.wifiTx
-            }
+        val missing = ArchiveWindowQuery.appsForWindow(
+            context, startMillis, endMillis, resetHour, resetMinute, Int.MAX_VALUE, missingDeviceDaysOnly = true,
+        )
+        for (slice in missing.orEmpty()) {
+            split[0] += slice.cellularRx
+            split[1] += slice.cellularTx
+            split[2] += slice.wifiRx
+            split[3] += slice.wifiTx
         }
         return DayUsage(from, split[0], split[1], split[2], split[3])
     }
@@ -301,8 +295,7 @@ object UsageArchive {
             try {
                 stats = manager.queryDetails(transports[slot], null, queryStart, to + MAX_BUCKET_SPAN_MS)
                 val bucket = NetworkStats.Bucket()
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
+                while (stats.hasNextBucket() && stats.getNextBucket(bucket)) {
                     if (bucket.tag != NetworkStats.Bucket.TAG_NONE) continue
                     val target = if (bucket.uid == UID_ALL_TOTALS) allDays else uidDays
                     walkOverlap(bucket.startTimeStamp, bucket.endTimeStamp, resetHour, resetMinute, todayEpochDay)

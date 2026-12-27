@@ -1,6 +1,5 @@
 package com.godbeast.datamonitor.data.history
 
-import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
@@ -70,57 +69,7 @@ internal object ArchiveImporter {
                         "app_hour" in sources -> "imported.app_hour"
                         else -> null
                     }
-                    if (importedHoursSource != null) {
-                        // Join by the primary key and decode one matching pair at a time.
-                        writable.rawQuery(
-                            """SELECT i.day, i.uid, i.hours, local.hours
-                               FROM $importedHoursSource AS i
-                               LEFT JOIN live.tier_hour AS local ON local.day = i.day AND local.uid = i.uid
-                               ORDER BY i.day, i.uid""",
-                            null,
-                        ).use { cur ->
-                            val cv = ContentValues(3)
-                            while (cur.moveToNext()) {
-                                val d = cur.getLong(0)
-                                val u = cur.getInt(1)
-                                val importedBlob = cur.getBlob(2) ?: continue
-                                val importedMap = HourBlob.decode(importedBlob)
-                                if (importedMap.isEmpty()) continue
-                                val targetMap = if (cur.isNull(3)) null else HourBlob.decode(cur.getBlob(3))
-                                val mergedBlob = if (targetMap == null) {
-                                    importedBlob
-                                } else {
-                                    var changed = false
-                                    importedMap.forEach { (h, impVals) ->
-                                        val curVals = targetMap[h]
-                                        if (curVals == null) {
-                                            targetMap[h] = impVals
-                                            changed = true
-                                        } else {
-                                            for (k in 0..3) {
-                                                if (impVals[k] > curVals[k]) {
-                                                    curVals[k] = impVals[k]
-                                                    changed = true
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (!changed) continue
-                                    HourBlob.encode(targetMap)
-                                }
-                                cv.clear()
-                                cv.put("day", d)
-                                cv.put("uid", u)
-                                cv.put("hours", mergedBlob)
-                                writable.insertWithOnConflict(
-                                    "live.tier_hour",
-                                    null,
-                                    cv,
-                                    SQLiteDatabase.CONFLICT_REPLACE,
-                                )
-                            }
-                        }
-                    }
+                    if (importedHoursSource != null) mergeHours(writable, importedHoursSource)
 
                     if ("hour_coverage" in sources) {
                         writable.execSQL(
@@ -237,6 +186,55 @@ internal object ArchiveImporter {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to merge imported archive", e)
             false
+        }
+    }
+
+    private fun mergeHours(writable: SQLiteDatabase, importedHoursSource: String) {
+        writable.compileStatement(
+            "INSERT OR REPLACE INTO live.tier_hour (day, uid, hours) VALUES (?, ?, ?)"
+        ).use { insert ->
+            // Join by the primary key and decode one matching pair at a time.
+            writable.rawQuery(
+                """SELECT i.day, i.uid, i.hours, local.hours
+                   FROM $importedHoursSource AS i
+                   LEFT JOIN live.tier_hour AS local ON local.day = i.day AND local.uid = i.uid
+                   ORDER BY i.day, i.uid""",
+                null,
+            ).use { cur ->
+                while (cur.moveToNext()) {
+                    val day = cur.getLong(0)
+                    val uid = cur.getLong(1)
+                    val importedBlob = cur.getBlob(2) ?: continue
+                    val importedMap = HourBlob.decode(importedBlob)
+                    if (importedMap.isEmpty()) continue
+                    val targetMap = if (cur.isNull(3)) null else HourBlob.decode(cur.getBlob(3))
+                    val mergedBlob = if (targetMap == null) {
+                        importedBlob
+                    } else {
+                        var changed = false
+                        importedMap.forEach { (h, impVals) ->
+                            val curVals = targetMap[h]
+                            if (curVals == null) {
+                                targetMap[h] = impVals
+                                changed = true
+                            } else {
+                                for (k in 0..3) {
+                                    if (impVals[k] > curVals[k]) {
+                                        curVals[k] = impVals[k]
+                                        changed = true
+                                    }
+                                }
+                            }
+                        }
+                        if (!changed) continue
+                        HourBlob.encode(targetMap)
+                    }
+                    insert.bindLong(1, day)
+                    insert.bindLong(2, uid)
+                    insert.bindBlob(3, mergedBlob)
+                    insert.executeInsert()
+                }
+            }
         }
     }
 }

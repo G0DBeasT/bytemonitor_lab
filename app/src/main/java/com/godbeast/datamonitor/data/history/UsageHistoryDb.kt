@@ -3,7 +3,9 @@ package com.godbeast.datamonitor.data.history
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteStatement
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.compose.runtime.Immutable
 import com.godbeast.datamonitor.data.history.db.AppDayRow
 import com.godbeast.datamonitor.data.history.db.AppHourRow
 import com.godbeast.datamonitor.data.history.db.AppIdentity
@@ -16,6 +18,7 @@ import com.godbeast.datamonitor.data.history.db.inTransaction
 import com.godbeast.datamonitor.data.history.db.queryList
 import com.godbeast.datamonitor.data.history.db.upsertBatch
 
+@Immutable
 data class ArchiveCoverageSummary(
     val dailyFirstDay: Long?,
     val dailyLastDay: Long?,
@@ -326,14 +329,15 @@ class UsageHistoryDb private constructor(context: Context) :
         }
     }
 
-    internal fun totals(fromDay: Long, toDay: Long): DayUsage? {
+    /** Count distinguishes missing days from explicitly recorded zeroes. */
+    internal fun totalsWithCoverage(fromDay: Long, toDay: Long): Pair<DayUsage, Long>? {
         readableDatabase.rawQuery(
-            """SELECT SUM(cellular_rx), SUM(cellular_tx), SUM(wifi_rx), SUM(wifi_tx)
+            """SELECT SUM(cellular_rx), SUM(cellular_tx), SUM(wifi_rx), SUM(wifi_tx), COUNT(*)
                FROM $TABLE_TOTALS WHERE day BETWEEN ? AND ?""",
             arrayOf(fromDay.toString(), toDay.toString()),
         ).use { c ->
             if (!c.moveToFirst() || c.isNull(0)) return null
-            return DayUsage(fromDay, c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3))
+            return DayUsage(fromDay, c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3)) to c.getLong(4)
         }
     }
 
@@ -510,6 +514,12 @@ class UsageHistoryDb private constructor(context: Context) :
             if (v[0] > 0L || v[1] > 0L || v[2] > 0L || v[3] > 0L) return true
         }
         return false
+    }
+
+    internal fun daysWithHourlyTraffic(first: Long, last: Long): Set<Long> = buildSet {
+        forEachAppHour(first, last) { day, _, blob ->
+            if (day !in this && blobHasNonZeroTraffic(blob)) add(day)
+        }
     }
 
     fun deleteTotalsBefore(day: Long): Int =
@@ -699,8 +709,8 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun upsertAppDays(rows: List<AppDayRow>) {
-        writableDatabase.upsertBatch(TABLE_TIER_DAY, rows) { r ->
-            tierValues("day", r.day, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
+        writableDatabase.upsertTier(TABLE_TIER_DAY, "day", rows) { r ->
+            bindTier(r.day, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
         }
     }
 
@@ -723,8 +733,8 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun upsertAppWeeks(rows: List<AppWeekRow>) {
-        writableDatabase.upsertBatch(TABLE_TIER_WEEK, rows) { r ->
-            tierValues("week_start", r.weekStart, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
+        writableDatabase.upsertTier(TABLE_TIER_WEEK, "week_start", rows) { r ->
+            bindTier(r.weekStart, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
         }
     }
 
@@ -749,8 +759,8 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun upsertAppMonths(rows: List<AppMonthRow>) {
-        writableDatabase.upsertBatch(TABLE_TIER_MONTH, rows) { r ->
-            tierValues("month", r.month, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
+        writableDatabase.upsertTier(TABLE_TIER_MONTH, "month", rows) { r ->
+            bindTier(r.month, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
         }
     }
 
@@ -765,8 +775,8 @@ class UsageHistoryDb private constructor(context: Context) :
     }
 
     fun upsertAppYears(rows: List<AppYearRow>) {
-        writableDatabase.upsertBatch(TABLE_TIER_YEAR, rows) { r ->
-            tierValues("year", r.year, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
+        writableDatabase.upsertTier(TABLE_TIER_YEAR, "year", rows) { r ->
+            bindTier(r.year, r.uid, r.cellularRx, r.cellularTx, r.wifiRx, r.wifiTx)
         }
     }
 
@@ -893,21 +903,32 @@ class UsageHistoryDb private constructor(context: Context) :
         put("wifi_tx", row.wifiTx)
     }
 
-    private fun tierValues(
-        keyColumn: String,
-        keyValue: Long,
-        uid: Int,
-        cellRx: Long,
-        cellTx: Long,
-        wifiRx: Long,
-        wifiTx: Long,
-    ) = ContentValues(6).apply {
-        put(keyColumn, keyValue)
-        put("uid", uid)
-        put("cell_rx", cellRx)
-        put("cell_tx", cellTx)
-        put("wifi_rx", wifiRx)
-        put("wifi_tx", wifiTx)
+    // Each batch shares a single statement. Every parameter is rebound for each row.
+    private inline fun <T> SQLiteDatabase.upsertTier(
+        table: String, key: String, rows: List<T>, bind: SQLiteStatement.(T) -> Unit,
+    ) {
+        if (rows.isEmpty()) return
+        inTransaction {
+            compileStatement(
+                "INSERT OR REPLACE INTO $table ($key, uid, cell_rx, cell_tx, wifi_rx, wifi_tx) VALUES (?, ?, ?, ?, ?, ?)"
+            ).use { insert ->
+                for (row in rows) {
+                    insert.bind(row)
+                    insert.executeInsert()
+                }
+            }
+        }
+    }
+
+    private fun SQLiteStatement.bindTier(
+        key: Long, uid: Int, cellRx: Long, cellTx: Long, wifiRx: Long, wifiTx: Long,
+    ) {
+        bindLong(1, key)
+        bindLong(2, uid.toLong())
+        bindLong(3, cellRx)
+        bindLong(4, cellTx)
+        bindLong(5, wifiRx)
+        bindLong(6, wifiTx)
     }
 
     companion object {

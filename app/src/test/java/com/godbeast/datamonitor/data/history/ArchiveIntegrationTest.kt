@@ -74,6 +74,42 @@ class ArchiveIntegrationTest {
         assertEquals(listOf(AppUsageSlice(7, 3, 4, 4, 5)), result)
     }
 
+    @Test fun restoringDailyRowsPreservesLargeCountersAndRanksOnlyTheRequestedDays() = runBlocking {
+        val file = File(context.cacheDir, "daily.bmarchive")
+        val large = 1L shl 34
+        val rows = listOf(
+            AppDayRow(day, 11, large, 4, 0, 9),
+            AppDayRow(day, 12, 0, 0, large, 0),
+            AppDayRow(day + 1, 11, 8, 0, 7, 0),
+        )
+        db.upsertAppDays(rows)
+        db.upsert(DayUsage(day, large, 4, large, 9))
+        assertTrue(ArchiveBackup.exportArchive(context, Uri.fromFile(file)))
+        db.upsertAppDays(listOf(rows.first().copy(cellularRx = 1, wifiTx = 10)))
+        repeat(2) { assertTrue(ArchiveBackup.importArchive(context, Uri.fromFile(file))) }
+        assertEquals(listOf(rows.first().copy(wifiTx = 10), rows.last()),
+            db.readAppDaysForUids(day, day + 1, listOf(11)))
+        assertEquals(listOf(AppUsageSlice(11, large, 4, 0, 10)), apps(1, 1))
+        assertEquals(listOf(AppUsageSlice(11, large + 8, 4, 7, 10)), apps(2, 1))
+    }
+
+    @Test fun captureAndRescueRetainExistingCountersWithDifferentMergeRules() {
+        val before = longArrayOf(4, 0, 1, 2)
+        val existing = mapOf(7 to AppHourRow(7, HourBlob.encode(mapOf(1 to before))))
+        val samples = mapOf(7 to mapOf(1 to longArrayOf(1, 2, 3, 4), 2 to before))
+        val captured = ArchiveHourMerger.capture(existing, samples, setOf(1))
+        val merged = HourBlob.decode(captured.single().hours)
+        assertEquals(setOf(1), merged.keys)
+        assertArrayEquals(longArrayOf(4, 2, 3, 4), merged[1])
+        val rescued = ArchiveHourMerger.rescue(existing, samples)
+        val restored = HourBlob.decode(rescued.single().hours)
+        assertArrayEquals(before, restored[1])
+        assertArrayEquals(before, restored[2])
+        db.recordDayHours(day, rescued, 6)
+        db.recordDayHours(day + 1, emptyList(), 6)
+        assertEquals(setOf(day), db.daysWithHourlyTraffic(day, day + 1))
+    }
+
     @Test fun retentionMovesClosedHoursToOlderTiersOnce() = runBlocking {
         val old = first.minusYears(6)
         val key = old.toEpochDay()
