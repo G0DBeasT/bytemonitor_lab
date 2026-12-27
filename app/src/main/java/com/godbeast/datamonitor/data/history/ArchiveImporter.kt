@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import com.godbeast.datamonitor.data.history.ArchiveBackup.TAG
 import com.godbeast.datamonitor.data.history.db.inTransaction
+import com.godbeast.datamonitor.data.history.db.queryList
 import java.io.File
 import java.io.FileOutputStream
 
@@ -24,6 +25,17 @@ internal object ArchiveImporter {
                 return false
             }
 
+            mergeValidated(context, tempFile)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read imported archive", e)
+            false
+        } finally {
+            SQLiteDatabase.deleteDatabase(tempFile)
+        }
+    }
+
+    fun mergeValidated(context: Context, tempFile: File): Boolean {
+        return try {
             val historyDb = UsageHistoryDb.get(context)
             // Android turns off WAL for a connection pool that executes ATTACH.
             // Keep the app pool open and attach both files to a short-lived connection.
@@ -48,12 +60,15 @@ internal object ArchiveImporter {
                     )
 
                     // Merge hourly blobs (per-hour HourBlob merge so partial days never lose hours)
-                    val importedHoursSource = runCatching {
-                        writable.rawQuery("SELECT 1 FROM imported.tier_hour LIMIT 1", null).use { "imported.tier_hour" }
-                    }.getOrElse {
-                        runCatching {
-                            writable.rawQuery("SELECT 1 FROM imported.app_hour LIMIT 1", null).use { "imported.app_hour" }
-                        }.getOrNull()
+                    // Missing optional tables are normal for older formats. Failure to import
+                    // a table that does exist must abort the entire transaction.
+                    val sources = writable.queryList(
+                        "SELECT name FROM imported.sqlite_master WHERE type IN ('table', 'view')",
+                    ) { it.getString(0) }.toSet()
+                    val importedHoursSource = when {
+                        "tier_hour" in sources -> "imported.tier_hour"
+                        "app_hour" in sources -> "imported.app_hour"
+                        else -> null
                     }
                     if (importedHoursSource != null) {
                         // Join by the primary key and decode one matching pair at a time.
@@ -107,7 +122,7 @@ internal object ArchiveImporter {
                         }
                     }
 
-                    try {
+                    if ("hour_coverage" in sources) {
                         writable.execSQL(
                             """
                             INSERT INTO live.hour_coverage (day, mask)
@@ -116,14 +131,19 @@ internal object ArchiveImporter {
                             ON CONFLICT(day) DO UPDATE SET mask = (hour_coverage.mask | excluded.mask)
                             """.trimIndent()
                         )
-                    } catch (_: Exception) {}
+                    }
 
-                    // Merge daily per-app rows
-                    try {
+                    // Legacy app_day uses different cellular column names.
+                    val dailySource = when {
+                        "tier_day" in sources -> "SELECT day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx FROM imported.tier_day"
+                        "app_day" in sources -> "SELECT day, uid, cellular_rx, cellular_tx, wifi_rx, wifi_tx FROM imported.app_day"
+                        else -> null
+                    }
+                    if (dailySource != null) {
                         writable.execSQL(
                             """
                             INSERT INTO live.tier_day (day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
-                            SELECT day, uid, cellular_rx, cellular_tx, wifi_rx, wifi_tx FROM imported.app_day
+                            $dailySource
                             WHERE TRUE
                             ON CONFLICT(day, uid) DO UPDATE SET
                                 cell_rx = MAX(tier_day.cell_rx, excluded.cell_rx),
@@ -132,25 +152,10 @@ internal object ArchiveImporter {
                                 wifi_tx = MAX(tier_day.wifi_tx, excluded.wifi_tx)
                             """.trimIndent()
                         )
-                    } catch (_: Exception) {
-                        try {
-                            writable.execSQL(
-                                """
-                                INSERT INTO live.tier_day (day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
-                                SELECT day, uid, cell_rx, cell_tx, wifi_rx, wifi_tx FROM imported.tier_day
-                                WHERE TRUE
-                                ON CONFLICT(day, uid) DO UPDATE SET
-                                    cell_rx = MAX(tier_day.cell_rx, excluded.cell_rx),
-                                    cell_tx = MAX(tier_day.cell_tx, excluded.cell_tx),
-                                    wifi_rx = MAX(tier_day.wifi_rx, excluded.wifi_rx),
-                                    wifi_tx = MAX(tier_day.wifi_tx, excluded.wifi_tx)
-                                """.trimIndent()
-                            )
-                        } catch (_: Exception) {}
                     }
 
                     // Merge multi-year tiers if present in imported db
-                    try {
+                    if ("tier_week" in sources) {
                         writable.execSQL(
                             """
                             INSERT INTO live.tier_week (week_start, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
@@ -163,9 +168,9 @@ internal object ArchiveImporter {
                                 wifi_tx = MAX(tier_week.wifi_tx, excluded.wifi_tx)
                             """.trimIndent()
                         )
-                    } catch (_: Exception) {}
+                    }
 
-                    try {
+                    if ("tier_month" in sources) {
                         writable.execSQL(
                             """
                             INSERT INTO live.tier_month (month, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
@@ -178,9 +183,9 @@ internal object ArchiveImporter {
                                 wifi_tx = MAX(tier_month.wifi_tx, excluded.wifi_tx)
                             """.trimIndent()
                         )
-                    } catch (_: Exception) {}
+                    }
 
-                    try {
+                    if ("tier_year" in sources) {
                         writable.execSQL(
                             """
                             INSERT INTO live.tier_year (year, uid, cell_rx, cell_tx, wifi_rx, wifi_tx)
@@ -193,14 +198,14 @@ internal object ArchiveImporter {
                                 wifi_tx = MAX(tier_year.wifi_tx, excluded.wifi_tx)
                             """.trimIndent()
                         )
-                    } catch (_: Exception) {}
+                    }
 
                     // Merge UID identities
-                    try {
+                    if ("app_uid" in sources) {
                         writable.execSQL(
                             "INSERT OR IGNORE INTO live.app_uid (uid, package, label, last_seen) SELECT uid, package, label, last_seen FROM imported.app_uid"
                         )
-                    } catch (_: Exception) {}
+                    }
 
                     // Recompute oldest horizon_day from merged non-zero data
                     writable.rawQuery(
@@ -232,8 +237,6 @@ internal object ArchiveImporter {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to merge imported archive", e)
             false
-        } finally {
-            SQLiteDatabase.deleteDatabase(tempFile)
         }
     }
 }

@@ -16,7 +16,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -39,6 +38,13 @@ object ArchiveBackup {
 
     private val CANONICAL_MONTHLY_REGEX = Regex("^bytemonitor-(\\d{4}-\\d{2})\\.bmarchive$", RegexOption.IGNORE_CASE)
     private val MONTHLY_KEY_REGEX = Regex("^bytemonitor-(\\d{4}-\\d{2}).*\\.bmarchive.*$", RegexOption.IGNORE_CASE)
+
+    // Restore accepts older naming conventions. Only replace or prune the app's own slots
+    // and the numeric suffixes added by Android when a filename is already taken.
+    private val managedName = Regex(
+        """bytemonitor-(?:latest|\d{4}-\d{2})(?: \(\d+\))?\.bmarchive(?: \(\d+\))?""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val backupMutex = Mutex()
 
@@ -110,8 +116,8 @@ object ArchiveBackup {
     /**
      * Runs automatically every 6 hours (piggybacked on hourly ticks / startup), with automatic retry
      * on the next tick if the previous write failed:
-     * 1. Overwrites the rolling backup in the linked SAF folder or Documents/ByteMonitor/bytemonitor-latest.bmarchive
-     * 2. Updates the current month's checkpoint: bytemonitor-YYYY-MM.bmarchive
+     * 1. Check the previous rolling backup and merge any older history before writing.
+     * 2. Write the monthly checkpoint first so a failed checkpoint leaves the rolling backup intact.
      * 3. Prunes monthly checkpoints older than the most recent [MAX_MONTHLY_SNAPSHOTS] months.
      */
     suspend fun syncAutoBackup(context: Context, force: Boolean = false): Boolean = backupMutex.withLock {
@@ -128,43 +134,35 @@ object ArchiveBackup {
                 val localBounds = db.bounds() ?: return@withContext false
                 val localOldest = db.earliestUsageDay() ?: localBounds.first
 
-                // Data-loss guard: if a linked SAF backup already has OLDER data than our local DB,
-                // merge it into local DB FIRST before writing back so we never overwrite richer history!
                 val linkedTree = getLinkedFolderUri(context)
-                if (linkedTree != null) {
-                    val existingLatest = findSafFile(context, linkedTree, LATEST_FILENAME)
-                    if (existingLatest != null && backupHasOlderData(context, existingLatest, localOldest)) {
-                        ArchiveImporter.merge(context, existingLatest)
+                val entries = managedBackups(context, linkedTree)
+                val today = LocalDate.now()
+                val month = today.format(DateTimeFormatter.ofPattern("yyyy-MM"))
+                val monthlyName = "bytemonitor-$month$ARCHIVE_EXTENSION"
+                val latest = entries.firstOrNull { isLatestBackupName(it.first) }?.second
+                val monthly = entries.firstOrNull { extractMonthlyKey(it.first) == month }?.second
+
+                val backedUp = ArchiveExporter.withPrevious(context, latest, monthly) { rolling, checkpoint ->
+                    // Either slot may be the last good copy after an interrupted backup.
+                    for (previous in listOfNotNull(rolling, checkpoint)) {
+                        if (!preserveOlderHistory(context, previous.file, localOldest)) {
+                            Log.w(TAG, "Cannot safely replace an existing backup")
+                            return@withPrevious false
+                        }
+                    }
+                    ArchiveExporter.withSnapshot(context) { snapshot ->
+                        isHealthySqliteArchive(snapshot) &&
+                            ArchiveExporter.write(context, linkedTree, snapshot, monthlyName, checkpoint) &&
+                            ArchiveExporter.write(context, linkedTree, snapshot, LATEST_FILENAME, rolling)
                     }
                 }
+                if (!backedUp) return@withContext false
 
-                val dailyOk = ArchiveExporter.withSnapshot(context) { dbFile ->
-                    if (!isHealthySqliteArchive(dbFile)) {
-                        Log.w(TAG, "syncAutoBackup aborted: local database failed integrity check")
-                        return@withSnapshot false
-                    }
-
-                    val monthStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
-                    val monthlyName = "bytemonitor-$monthStr$ARCHIVE_EXTENSION"
-
-                    if (linkedTree != null) {
-                        val ok1 = ArchiveExporter.writeOrOverwriteSafFile(context, linkedTree, dbFile, LATEST_FILENAME)
-                        ArchiveExporter.writeOrOverwriteSafFile(context, linkedTree, dbFile, monthlyName)
-                        pruneOldSafMonthlySnapshots(context, linkedTree)
-                        ok1
-                    } else {
-                        val ok1 = ArchiveExporter.writeOrUpdateDocumentsMediaStore(context, dbFile, LATEST_FILENAME)
-                        ArchiveExporter.writeOrUpdateDocumentsMediaStore(context, dbFile, monthlyName)
-                        pruneOldDocumentsSnapshots(context)
-                        ok1
-                    }
-                }
-
-                if (dailyOk) {
-                    db.setMeta(META_LAST_AUTO_BACKUP_DAY, LocalDate.now().toEpochDay())
-                    db.setMeta(META_LAST_AUTO_BACKUP_MS, System.currentTimeMillis())
-                }
-                dailyOk
+                // Prune only after both writes, using the exact document IDs we inspected.
+                pruneOldSnapshots(context, linkedTree, entries, monthly)
+                db.setMeta(META_LAST_AUTO_BACKUP_DAY, today.toEpochDay())
+                db.setMeta(META_LAST_AUTO_BACKUP_MS, System.currentTimeMillis())
+                true
             } catch (e: Exception) {
                 Log.w(TAG, "syncAutoBackup failed", e)
                 false
@@ -311,31 +309,28 @@ object ArchiveBackup {
         return toDelete
     }
 
-    private fun backupHasOlderData(context: Context, backupUri: Uri, localOldestDay: Long): Boolean {
-        val probe = File(context.cacheDir, "probe_backup.db")
-        return try {
-            context.contentResolver.openInputStream(backupUri)?.buffered()?.use { input ->
-                FileOutputStream(probe).buffered().use { out -> input.copyTo(out) }
-            } ?: return false
-            if (!isHealthySqliteArchive(probe)) return false
-            SQLiteDatabase.openDatabase(probe.path, null, SQLiteDatabase.OPEN_READONLY).use { bdb ->
-                bdb.rawQuery(
-                    "SELECT MIN(day) FROM daily_usage WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0",
-                    null,
-                ).use { c ->
-                    c.moveToFirst() && !c.isNull(0) && c.getLong(0) < localOldestDay
-                }
+    /** Inspect and merge the same private copy. An unreadable backup must never count as empty. */
+    private fun preserveOlderHistory(context: Context, previous: File, localOldest: Long): Boolean {
+        if (!isHealthySqliteArchive(previous)) return false
+        val older = SQLiteDatabase.openDatabase(previous.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery(
+                "SELECT MIN(day) FROM daily_usage WHERE (cellular_rx + cellular_tx + wifi_rx + wifi_tx) > 0",
+                null,
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return false
+                !cursor.isNull(0) && cursor.getLong(0) < localOldest
             }
-        } catch (_: Exception) {
-            false
-        } finally {
-            probe.delete()
         }
+        return !older || ArchiveImporter.mergeValidated(context, previous)
     }
 
     // --- SAF (DocumentsContract) helpers: ZERO duplicates, full overwrite ---
 
-    private fun listSafFiles(context: Context, treeUri: Uri): List<Pair<String, Uri>> {
+    private fun listSafFiles(
+        context: Context,
+        treeUri: Uri,
+        requireComplete: Boolean = false,
+    ): List<Pair<String, Uri>> {
         val docId = DocumentsContract.getTreeDocumentId(treeUri)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
         val projection = arrayOf(
@@ -344,6 +339,10 @@ object ArchiveBackup {
         )
         val results = mutableListOf<Pair<String, Uri>>()
         context.contentResolver.query(childrenUri, projection, null, null, null)?.use { c ->
+            if (requireComplete) {
+                check(!c.extras.getBoolean(DocumentsContract.EXTRA_LOADING) &&
+                    c.extras.getString(DocumentsContract.EXTRA_ERROR) == null) { "Incomplete folder listing" }
+            }
             val idCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             val nameCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             while (c.moveToNext()) {
@@ -352,12 +351,9 @@ object ArchiveBackup {
                 val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
                 results += name to childUri
             }
-        }
+        } ?: check(!requireComplete) { "Cannot list the backup folder" }
         return results
     }
-
-    internal fun findSafFile(context: Context, treeUri: Uri, displayName: String): Uri? =
-        listSafFiles(context, treeUri).firstOrNull { it.first.equals(displayName, ignoreCase = true) }?.second
 
     private fun orderedRestoreCandidatesSaf(context: Context, treeUri: Uri): List<Uri> =
         orderRestoreCandidates(
@@ -366,16 +362,28 @@ object ArchiveBackup {
             preferCanonicalFirst = true,
         )
 
-    private fun pruneOldSafMonthlySnapshots(context: Context, treeUri: Uri) {
-        val safEntries = listSafFiles(context, treeUri)
-            .filter { it.first.contains(ARCHIVE_EXTENSION, ignoreCase = true) }
-            .sortedByDescending { isCanonicalBackupName(it.first) }
+    private fun managedBackups(context: Context, tree: Uri?): List<Pair<String, Uri>> {
+        val files = if (tree == null) {
+            findDocumentsMediaStoreUrisByPrefix(context, "bytemonitor-")
+        } else {
+            listSafFiles(context, tree, requireComplete = true)
+                .sortedByDescending { isCanonicalBackupName(it.first) }
+        }
+        return files.filter { managedName.matches(it.first) }
+    }
 
-        selectBackupFilesToDelete(safEntries, MAX_MONTHLY_SNAPSHOTS).forEach { uri ->
-            try {
-                DocumentsContract.deleteDocument(context.contentResolver, uri)
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not remove an expired document backup", e)
+    private fun pruneOldSnapshots(context: Context, tree: Uri?, entries: List<Pair<String, Uri>>, current: Uri?) {
+        val limit = if (current == null) MAX_MONTHLY_SNAPSHOTS - 1 else MAX_MONTHLY_SNAPSHOTS
+        selectBackupFilesToDelete(entries, limit).forEach { uri ->
+            if (uri == current) return@forEach
+            if (tree == null) {
+                deleteMediaStoreBackup(context.contentResolver, uri)
+            } else {
+                try {
+                    DocumentsContract.deleteDocument(context.contentResolver, uri)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not remove an expired document backup", e)
+                }
             }
         }
     }
@@ -393,20 +401,18 @@ object ArchiveBackup {
             "(${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
         val args = arrayOf("$basePrefix%", RELATIVE_DOCUMENTS_DIR, RELATIVE_DOCUMENTS_DIR.trimEnd('/'))
         val results = ArrayList<Pair<String, Uri>>()
-        try {
-            resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
-                ?.use { c ->
-                    val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                    val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                    while (c.moveToNext()) {
-                        val name = c.getString(nameCol) ?: continue
-                        if (name.contains(ARCHIVE_EXTENSION, ignoreCase = true)) {
-                            results.add(name to ContentUris.withAppendedId(collection, c.getLong(idCol)))
-                        }
-                    }
+        val cursor = checkNotNull(
+            resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"),
+        ) { "Cannot list backups in Documents" }
+        cursor.use { c ->
+            val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            while (c.moveToNext()) {
+                val name = c.getString(nameCol) ?: continue
+                if (name.contains(ARCHIVE_EXTENSION, ignoreCase = true)) {
+                    results.add(name to ContentUris.withAppendedId(collection, c.getLong(idCol)))
                 }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not finish listing backups in Documents", e)
+            }
         }
         return results
     }
@@ -425,14 +431,6 @@ object ArchiveBackup {
             resolver.delete(uri, null, null)
         } catch (e: Exception) {
             Log.w(TAG, "Could not remove a MediaStore backup", e)
-        }
-    }
-
-    private fun pruneOldDocumentsSnapshots(context: Context) {
-        val resolver = context.contentResolver
-        val allMatches = findDocumentsMediaStoreUrisByPrefix(context, "bytemonitor-")
-        selectBackupFilesToDelete(allMatches, MAX_MONTHLY_SNAPSHOTS).forEach { uri ->
-            deleteMediaStoreBackup(resolver, uri)
         }
     }
 
