@@ -188,6 +188,19 @@ internal fun SpeedTestActiveView(
             }
         }
 
+        if (uiState.phase == SpeedTestPhase.COMPLETE && uiState.transfer != null) {
+            item(key = "data_used", contentType = "data_used") {
+                TestDataUsed(uiState.transfer)
+                if (uiState.historySaveFailed) {
+                    Text(
+                        text = stringResource(R.string.speed_history_save_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
         // Action Pill ("Stop" while running, "Test again" when finished)
         item(key = "action_button", contentType = "action_button") {
             Spacer(modifier = Modifier.height(6.dp))
@@ -306,7 +319,7 @@ internal fun formatSpeed(valueMBps: Double?): String {
     }
 }
 
-private fun formatMs(value: Double?): String {
+internal fun formatMs(value: Double?): String {
     if (value == null || value.isNaN() || value.isInfinite()) return "-"
     return String.format(Locale.US, "%.1f ms", value.coerceAtLeast(0.0))
 }

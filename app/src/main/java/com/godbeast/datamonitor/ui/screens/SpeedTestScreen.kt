@@ -14,13 +14,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -42,6 +50,12 @@ fun SpeedTestScreen(
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
     val hasStarted by remember(uiState) { derivedStateOf { uiState.value.hasStartedSession } }
 
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    if (showHistory && isPageActive) {
+        val runs by viewModel.recentRuns.collectAsStateWithLifecycle(initialValue = null)
+        SpeedTestHistorySheet(runs, onDelete = viewModel::deleteRun) { showHistory = false }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -59,7 +73,15 @@ fun SpeedTestScreen(
                 text = stringResource(R.string.title_speed_test),
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
             )
+            IconButton(onClick = { showHistory = true }, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Rounded.History,
+                    contentDescription = stringResource(R.string.speed_history_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         AnimatedContent(

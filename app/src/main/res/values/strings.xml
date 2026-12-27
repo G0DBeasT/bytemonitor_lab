@@ -222,6 +222,19 @@
     <string name="speed_test_peak">Peak</string>
     <string name="speed_test_latency">Latency</string>
     <string name="speed_test_jitter">Jitter</string>
+    <string name="speed_data_used">Data used</string>
+    <string name="speed_history_title">Test history</string>
+    <plurals name="speed_history_limit">
+        <item quantity="one">Last %1$d test on this device</item>
+        <item quantity="other">Last %1$d tests on this device</item>
+    </plurals>
+    <string name="speed_history_empty">No completed tests yet</string>
+    <string name="speed_history_empty_network">No %1$s tests in recent history</string>
+    <string name="speed_history_yesterday">Yesterday</string>
+    <string name="speed_history_close">Close test history</string>
+    <string name="speed_history_delete">Delete test</string>
+    <string name="speed_history_delete_failed">Couldn’t delete this test. Try again.</string>
+    <string name="speed_history_save_failed">Test completed, but the result couldn’t be saved.</string>
 
     <!-- Backup & Restore -->
     <string name="settings_backup_restore_title">Backup &amp; Restore</string>

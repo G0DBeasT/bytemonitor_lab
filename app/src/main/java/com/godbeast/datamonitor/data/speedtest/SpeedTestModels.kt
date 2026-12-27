@@ -24,6 +24,13 @@ data class SpeedSample(
     val mbPerSec: Float,
 )
 
+/** Raw test payload bytes across all streams, including the speed sampling warm-up. */
+@Serializable
+@Immutable
+data class SpeedTestTransfer(val downloadBytes: Long, val uploadBytes: Long) {
+    val totalBytes: Long get() = downloadBytes + uploadBytes
+}
+
 @Serializable
 @Immutable
 data class SpeedTestRun(
@@ -35,6 +42,7 @@ data class SpeedTestRun(
     val jitterMs: Double,
     val serverLabel: String = "-",
     val providerLabel: String = "-",
+    val transfer: SpeedTestTransfer? = null, // Older records have no byte counters.
 )
 
 @Serializable
@@ -65,6 +73,8 @@ data class SpeedTestUiState(
     val latencyMs: Double? = null,
     val jitterMs: Double? = null,
     val errorMessage: String? = null,
+    val transfer: SpeedTestTransfer? = null,
+    val historySaveFailed: Boolean = false,
 ) {
     val isRunning: Boolean
         get() = phase == SpeedTestPhase.CONNECTING ||

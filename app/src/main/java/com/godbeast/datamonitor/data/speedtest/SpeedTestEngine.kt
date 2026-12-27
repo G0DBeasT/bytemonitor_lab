@@ -32,7 +32,11 @@ import kotlin.random.Random
  * 2. Download (4 parallel uncached binary streams over 10s, 1.5s TCP slow-start warm-up discard)
  * 3. Upload (3 parallel streaming POST requests over 10s with incompressible random payload)
  */
-class SpeedTestEngine internal constructor(private val baseUrl: String) {
+class SpeedTestEngine internal constructor(
+    private val baseUrl: String,
+    private val downloadDurationMs: Long = DOWNLOAD_DURATION_MS,
+    private val uploadDurationMs: Long = UPLOAD_DURATION_MS,
+) {
     constructor() : this(BASE_URL)
 
     interface Listener {
@@ -56,7 +60,9 @@ class SpeedTestEngine internal constructor(private val baseUrl: String) {
         fun onUploadComplete(finalMBps: Double, peakMBps: Double)
     }
 
-    suspend fun runFullTest(listener: Listener) = withContext(Dispatchers.IO) {
+    suspend fun runFullTest(listener: Listener): SpeedTestTransfer = withContext(Dispatchers.IO) {
+        val downloaded = AtomicLong()
+        val uploaded = AtomicLong()
         // 1. Measure Latency & Jitter
         listener.onPhaseChanged(SpeedTestPhase.LATENCY, 0.03f)
         val (latencyMs, jitterMs) = measureLatencyAndJitter { frac ->
@@ -66,17 +72,20 @@ class SpeedTestEngine internal constructor(private val baseUrl: String) {
 
         // 2. Measure Download Speed (4 parallel streams, 10s)
         listener.onPhaseChanged(SpeedTestPhase.DOWNLOAD, 0.18f)
-        val (finalDownMBps, peakDownMBps) = measureDownload { current, peak, avg, frac ->
+        val (finalDownMBps, peakDownMBps) = measureDownload(downloaded) { current, peak, avg, frac ->
             listener.onDownloadSample(current, peak, avg, frac, 0.18f + frac * 0.42f)
         }
         listener.onDownloadComplete(finalDownMBps, peakDownMBps)
 
         // 3. Measure Upload Speed (3 parallel streams, 10s)
         listener.onPhaseChanged(SpeedTestPhase.UPLOAD, 0.61f)
-        val (finalUpMBps, peakUpMBps) = measureUpload { current, peak, avg, frac ->
+        val (finalUpMBps, peakUpMBps) = measureUpload(uploaded) { current, peak, avg, frac ->
             listener.onUploadSample(current, peak, avg, frac, 0.61f + frac * 0.39f)
         }
         listener.onUploadComplete(finalUpMBps, peakUpMBps)
+
+        // Each phase's coroutineScope has joined all workers, including in-flight reads and writes.
+        SpeedTestTransfer(downloaded.get(), uploaded.get())
     }
 
     private suspend fun measureLatencyAndJitter(
@@ -133,11 +142,11 @@ class SpeedTestEngine internal constructor(private val baseUrl: String) {
     }
 
     private suspend fun measureDownload(
+        totalBytes: AtomicLong,
         onSample: (currentMBps: Double, peakMBps: Double, averageMBps: Double, phaseFraction: Float) -> Unit,
     ): Pair<Double, Double> = coroutineScope {
-        val totalBytes = AtomicLong(0L)
         val testStartNs = System.nanoTime()
-        val durationMs = DOWNLOAD_DURATION_MS
+        val durationMs = downloadDurationMs
 
         val workerJobs = mutableListOf<Job>()
         repeat(DOWNLOAD_STREAMS) { streamIndex ->
@@ -177,12 +186,12 @@ class SpeedTestEngine internal constructor(private val baseUrl: String) {
     }
 
     private suspend fun measureUpload(
+        totalBytes: AtomicLong,
         onSample: (currentMBps: Double, peakMBps: Double, averageMBps: Double, phaseFraction: Float) -> Unit,
     ): Pair<Double, Double> = coroutineScope {
         val payloadBlock = ByteArray(32 * 1024).also { Random.nextBytes(it) }
-        val totalBytes = AtomicLong(0L)
         val testStartNs = System.nanoTime()
-        val durationMs = UPLOAD_DURATION_MS
+        val durationMs = uploadDurationMs
 
         val workerJobs = mutableListOf<Job>()
         repeat(UPLOAD_STREAMS) { streamIndex ->

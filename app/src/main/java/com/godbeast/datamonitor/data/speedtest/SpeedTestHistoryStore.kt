@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
 import java.io.IOException
 
 /**
@@ -82,16 +85,16 @@ class SpeedTestHistoryStore(private val context: Context) {
     suspend fun recordRun(run: SpeedTestRun) {
         val stored = run.scaleRates(1.0 / STORED_TO_BINARY)
         context.dataStore.edit { prefs ->
+            // A decoding failure aborts the atomic edit instead of silently erasing older tests.
             val currentRuns = prefs[Keys.RECENT_RUNS_JSON]?.let {
-                runCatching { json.decodeFromString<List<SpeedTestRun>>(it) }.getOrDefault(emptyList())
+                json.decodeFromString<List<SpeedTestRun>>(it)
             } ?: emptyList()
 
             val updatedRuns = (listOf(stored) + currentRuns).take(MAX_RECENT_RUNS)
             prefs[Keys.RECENT_RUNS_JSON] = json.encodeToString(updatedRuns)
 
             val currentBestMap = prefs[Keys.BEST_BY_NETWORK_JSON]?.let {
-                runCatching { json.decodeFromString<Map<String, NetworkBestMetrics>>(it) }
-                    .getOrDefault(emptyMap())
+                json.decodeFromString<Map<String, NetworkBestMetrics>>(it)
             }?.toMutableMap() ?: mutableMapOf()
 
             val existing = currentBestMap[run.networkKey]
@@ -125,6 +128,21 @@ class SpeedTestHistoryStore(private val context: Context) {
         }
     }
 
+    suspend fun deleteRun(run: SpeedTestRun) {
+        context.dataStore.edit { prefs ->
+            val raw = prefs[Keys.RECENT_RUNS_JSON] ?: return@edit
+            val records = json.parseToJsonElement(raw).jsonArray
+            // Filtered positions can change during a test, and timestamps can repeat.
+            // Compare in display units, but keep every surviving record in its original units.
+            val index = records.indexOfFirst {
+                json.decodeFromJsonElement<SpeedTestRun>(it).scaleRates(STORED_TO_BINARY) == run
+            }
+            if (index >= 0) {
+                prefs[Keys.RECENT_RUNS_JSON] = JsonArray(records.toMutableList().apply { removeAt(index) }).toString()
+            }
+        }
+    }
+
     suspend fun clearHistory() {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.RECENT_RUNS_JSON)
@@ -133,7 +151,7 @@ class SpeedTestHistoryStore(private val context: Context) {
     }
 
     companion object {
-        private const val MAX_RECENT_RUNS = 20
+        internal const val MAX_RECENT_RUNS = 20
         private const val STORED_TO_BINARY = 1_000_000.0 / SizeFormatter.MB
     }
 }
