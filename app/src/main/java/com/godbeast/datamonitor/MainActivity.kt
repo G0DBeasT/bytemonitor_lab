@@ -34,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.godbeast.datamonitor.di.viewModelFactory
 import com.godbeast.datamonitor.receiver.UsageHistoryScheduler
@@ -313,7 +315,7 @@ class MainActivity : ComponentActivity() {
                     val currentVersionCode = BuildConfig.VERSION_CODE
                     val (showChangelog, setShowChangelog) = remember { mutableStateOf(false) }
 
-                    val checkUpdatesAutomatically by repository.checkUpdatesAutomatically.collectAsState(true)
+                    val checkUpdatesAutomatically by repository.checkUpdatesAutomatically.collectAsState(null)
                     val updateNotificationsEnabled by repository.updateNotificationsEnabled.collectAsState(true)
                     val hasPromptedUpdateNotifications by repository.hasPromptedUpdateNotifications.collectAsState(true)
                     var homeTabRequestToken by remember { mutableIntStateOf(0) }
@@ -346,16 +348,16 @@ class MainActivity : ComponentActivity() {
                     }
 
                     LaunchedEffect(onboardingCompleted, checkUpdatesAutomatically, updateNotificationsEnabled) {
+                        val autoCheck = checkUpdatesAutomatically ?: return@LaunchedEffect
                         if (onboardingCompleted == true) {
                             UpdateCheckScheduler.schedule(
                                 applicationContext,
-                                checkUpdatesAutomatically && updateNotificationsEnabled,
+                                autoCheck && updateNotificationsEnabled,
                             )
                         }
                     }
 
-                    // Keep the notification target pending through cache cleanup and the
-                    // startup decision. Otherwise the navigation effect can consume it first.
+                    // Neither a notification nor an automatic check should read the previous build's cache.
                     var updateStartupReady by remember(onboardingCompleted) { mutableStateOf(false) }
                     LaunchedEffect(onboardingCompleted) {
                         if (onboardingCompleted != true) return@LaunchedEffect
@@ -370,15 +372,16 @@ class MainActivity : ComponentActivity() {
                             repository.setIgnoredUpdateVersion("")
                             repository.updateLastVersionCode(currentVersionCode)
                         }
-                        if (repository.checkUpdatesAutomatically.first() &&
-                            pendingUpdateNavTarget != UpdateNotificationHelper.TARGET_UPDATE_SCREEN
-                        ) {
-                            updateViewModel.checkForUpdates(
-                                forceRefresh = false,
-                                showPopupIfAvailable = true,
-                            )
-                        }
                         updateStartupReady = true
+                    }
+
+                    LaunchedEffect(updateStartupReady, checkUpdatesAutomatically, pendingUpdateIntent) {
+                        if (!updateStartupReady || checkUpdatesAutomatically != true || pendingUpdateIntent != null) {
+                            return@LaunchedEffect
+                        }
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                            updateViewModel.observeAutomaticUpdates()
+                        }
                     }
 
                     LaunchedEffect(updateStartupReady, pendingUpdateIntent) {

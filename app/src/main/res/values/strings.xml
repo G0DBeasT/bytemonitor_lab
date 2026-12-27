@@ -139,7 +139,7 @@
 
     <!-- App Updates -->
     <string name="settings_auto_check_updates">Auto Update Check</string>
-    <string name="settings_auto_check_updates_desc">Look for new versions on startup</string>
+    <string name="settings_auto_check_updates_desc">Check when you open or return to the app</string>
     <string name="settings_check_updates">Check for Updates</string>
     <string name="settings_check_updates_desc">Ensure your app is running the latest version</string>
     <string name="toast_app_up_to_date">No update available</string>

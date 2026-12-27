@@ -18,12 +18,18 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val RESUME_COOLDOWN_MS = 60_000L
+private const val FOREGROUND_INTERVAL_MS = 15 * 60_000L
+private const val RETRY_INTERVAL_MS = 2 * 60_000L
 
 sealed interface UpdatePhase {
     data object Overview : UpdatePhase
@@ -46,6 +52,9 @@ data class UpdateUiState(
 class UpdateViewModel(
     private val appContext: Context,
     private val repository: UserPreferencesRepository,
+    private val fetchRelease: suspend (Boolean) -> AppReleaseInfo? = { forceRefresh ->
+        ReleaseChangelogParser.fetchLatestRelease(appContext, forceRefresh = forceRefresh)
+    },
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(UpdateUiState())
     val uiState = _uiState.asStateFlow()
@@ -79,6 +88,46 @@ class UpdateViewModel(
         }
     }
 
+    // Collected only while resumed. The worker also saves the release before writing
+    // lastUpdateCheckTime, so its result can reach an open app without a notification.
+    internal suspend fun observeAutomaticUpdates() {
+        var resuming = true
+        repository.lastUpdateCheckTime.collectLatest { checkedAt ->
+            val cached = ReleaseChangelogParser.cachedRelease(appContext)
+            if (cached != null) offerCachedUpdate(cached)
+
+            val interval = when {
+                !resuming -> FOREGROUND_INTERVAL_MS
+                cached != null -> RESUME_COOLDOWN_MS
+                else -> 0L
+            }
+            resuming = false
+            val elapsed = System.currentTimeMillis() - checkedAt
+            if (elapsed in 0 until interval) delay(interval - elapsed)
+            // A successful check advances the timestamp and restarts this collector.
+            // A failed connection leaves it unchanged, so retry while still visible.
+            while (true) {
+                checkForUpdates(forceRefresh = true, showPopupIfAvailable = true)
+                delay(RETRY_INTERVAL_MS)
+            }
+        }
+    }
+
+    private suspend fun offerCachedUpdate(release: AppReleaseInfo) {
+        if (!AppUpdateHelper.isNewerVersion(BuildConfig.VERSION_NAME, release.versionClean) ||
+            release.tagName == repository.ignoredUpdateVersion.first()
+        ) return
+        val state = uiState.value
+        if (state.isChecking || state.isUpdateScreenOpen || release.tagName == dismissedPopupTag) return
+        val current = state.latestRelease
+        if (current != null && !AppUpdateHelper.isNewerVersion(current.versionClean, release.versionClean)) return
+        _uiState.value = UpdateUiState(
+            isUpdateAvailable = true,
+            latestRelease = release,
+            showTopUpdatePopup = true,
+        )
+    }
+
     fun checkForUpdates(
         forceRefresh: Boolean = false,
         openScreenIfAvailable: Boolean = false,
@@ -92,7 +141,7 @@ class UpdateViewModel(
         checkJob = viewModelScope.launch {
             _uiState.update { it.copy(isChecking = true) }
             try {
-                val latest = ReleaseChangelogParser.fetchLatestRelease(appContext, forceRefresh = forceRefresh)
+                val latest = fetchRelease(forceRefresh)
                 repository.setLastUpdateCheckTime(System.currentTimeMillis())
                 if (latest == null || !AppUpdateHelper.isNewerVersion(BuildConfig.VERSION_NAME, latest.versionClean)) {
                     UpdateNotificationHelper.cancel(appContext)
@@ -102,6 +151,7 @@ class UpdateViewModel(
                 }
 
                 val showPopup = showPopupIfAvailable && !openScreenIfAvailable &&
+                    repository.checkUpdatesAutomatically.first() &&
                     latest.tagName != repository.ignoredUpdateVersion.first() && latest.tagName != dismissedPopupTag
                 if (openScreenIfAvailable) {
                     dismissedPopupTag = latest.tagName

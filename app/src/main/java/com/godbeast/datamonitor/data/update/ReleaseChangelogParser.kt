@@ -178,6 +178,17 @@ object ReleaseChangelogParser {
         }
     }
 
+    private fun readCache(file: File): AppReleaseInfo? =
+        if (file.isFile) runCatching { json.decodeFromString<AppReleaseInfo>(file.readText()) }.getOrNull()
+        else null
+
+    private fun File.isFresh() = System.currentTimeMillis() - lastModified() in 0 until cacheTtlMillis
+
+    internal suspend fun cachedRelease(context: Context): AppReleaseInfo? = withContext(Dispatchers.IO) {
+        val file = File(context.filesDir, CACHE_FILE)
+        if (file.isFresh()) readCache(file) else null
+    }
+
     suspend fun fetchLatestRelease(
         context: Context,
         repoOwner: String = "G0DBeasT",
@@ -186,10 +197,8 @@ object ReleaseChangelogParser {
     ): AppReleaseInfo? = withContext(Dispatchers.IO) {
         val cacheFile = File(context.filesDir, CACHE_FILE)
         val etagFile = File(context.filesDir, ETAG_FILE)
-        val cached = if (!forceRefresh && cacheFile.isFile) {
-            runCatching { json.decodeFromString<AppReleaseInfo>(cacheFile.readText()) }.getOrNull()
-        } else null
-        if (cached != null && System.currentTimeMillis() - cacheFile.lastModified() in 0 until cacheTtlMillis) {
+        val cached = if (forceRefresh) null else readCache(cacheFile)
+        if (cached != null && cacheFile.isFresh()) {
             return@withContext cached
         }
 
