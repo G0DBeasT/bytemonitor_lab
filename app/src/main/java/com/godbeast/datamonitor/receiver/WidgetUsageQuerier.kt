@@ -83,15 +83,15 @@ internal fun currentMonthDailyTotals(context: Context, today: TodayUsage? = null
     val archivedDays = BooleanArray(daysInMonth)
 
     val startEpoch = LocalDate.of(year, month, 1).toEpochDay()
-    val endEpoch = LocalDate.of(year, month, elapsedDay).toEpochDay()
+    val endEpoch = startEpoch + elapsedDay - 1
 
     try {
         val db = UsageHistoryDb.get(context)
         for (dayUsage in db.read(startEpoch, endEpoch)) {
-            val dom = LocalDate.ofEpochDay(dayUsage.day).dayOfMonth
-            if (dom in 1..daysInMonth) {
-                values[dom - 1] = dayUsage.total
-                archivedDays[dom - 1] = true
+            val index = (dayUsage.day - startEpoch).toInt()
+            if (index in values.indices) {
+                values[index] = dayUsage.total
+                archivedDays[index] = true
             }
         }
     } catch (_: Exception) {

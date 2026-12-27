@@ -28,11 +28,38 @@ import com.godbeast.datamonitor.data.update.ReleaseChangelogParser
 import com.godbeast.datamonitor.data.update.UpdateCheckScheduler
 import com.godbeast.datamonitor.data.update.UpdateNotificationHelper
 import com.godbeast.datamonitor.utils.NotificationCleanup
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
+
+/** Bound the broadcast lifetime even when a platform call blocks an I/O worker. */
+internal fun BroadcastReceiver.runReceiverWork(tag: String, operation: String, block: suspend () -> Unit) {
+    val pending = goAsync()
+    val scope = BaseUsageWidgetProvider.widgetScope
+    val work = scope.launch {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(tag, "Error in $operation", error)
+        }
+    }
+    // Start the deadline immediately. A timeout releases the broadcast while the
+    // supervised work can finish scheduling jobs or rendering a shared batch.
+    scope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            withTimeoutOrNull(8_000L) { work.join() }
+        } finally {
+            pending?.finish()
+        }
+    }
+}
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -40,27 +67,20 @@ class BootReceiver : BroadcastReceiver() {
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
 
-        val pendingResult = goAsync()
         val appContext = context.applicationContext
-        BaseUsageWidgetProvider.widgetScope.launch {
-            try {
-                NotificationCleanup.removeLegacyNotifications(appContext)
-                UsageHistoryScheduler.schedule(appContext)
-                UsageHistoryScheduler.bootstrap(appContext, forceCatchUp = true)
-                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-                    UpdateNotificationHelper.cancel(appContext)
-                    ReleaseChangelogParser.clearCache(appContext)
-                    ApkDownloader.clearCache(appContext)
-                }
-                val repo = UserPreferencesRepository(appContext)
-                val autoCheck = runCatching { repo.checkUpdatesAutomatically.first() }.getOrDefault(true)
-                val notifEnabled = runCatching { repo.updateNotificationsEnabled.first() }.getOrDefault(true)
-                UpdateCheckScheduler.schedule(appContext, enabled = autoCheck && notifEnabled)
-            } catch (error: Exception) {
-                Log.e("BootReceiver", "Could not schedule background work", error)
-            } finally {
-                pendingResult.finish()
+        runReceiverWork("BootReceiver", "schedule background work") {
+            NotificationCleanup.removeLegacyNotifications(appContext)
+            UsageHistoryScheduler.schedule(appContext)
+            UsageHistoryScheduler.bootstrap(appContext, forceCatchUp = true)
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                UpdateNotificationHelper.cancel(appContext)
+                ReleaseChangelogParser.clearCache(appContext)
+                ApkDownloader.clearCache(appContext)
             }
+            val repo = UserPreferencesRepository(appContext)
+            val autoCheck = runCatching { repo.checkUpdatesAutomatically.first() }.getOrDefault(true)
+            val notifEnabled = runCatching { repo.updateNotificationsEnabled.first() }.getOrDefault(true)
+            UpdateCheckScheduler.schedule(appContext, enabled = autoCheck && notifEnabled)
         }
     }
 }

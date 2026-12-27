@@ -6,8 +6,10 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.util.Log
 import android.util.LruCache
+import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
 import com.godbeast.datamonitor.ui.theme.WidgetThemeResolver
+import com.godbeast.datamonitor.utils.WidgetBitmaps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -34,7 +36,13 @@ internal class WidgetBatch(
     private val images = LruCache<Pair<Int, WidgetBitmapSpec>, Bitmap>(4)
 
     fun image(layout: Int, spec: WidgetBitmapSpec, draw: () -> Bitmap): Bitmap {
-        val key = layout to spec
+        // A dial only uses the shorter side and density, even when its host rotates.
+        val key = if (layout == R.layout.widget_circular) {
+            val size = WidgetBitmaps.dialSizePx(spec.widthPx, spec.heightPx)
+            layout to WidgetBitmapSpec(size, size, spec.effectiveDensity)
+        } else {
+            layout to spec
+        }
         return images.get(key) ?: draw().also { images.put(key, it) }
     }
 }

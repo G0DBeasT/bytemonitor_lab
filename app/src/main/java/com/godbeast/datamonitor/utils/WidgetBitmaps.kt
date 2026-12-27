@@ -27,9 +27,12 @@ object WidgetBitmaps {
         23 to "23:00",
     )
 
+    private val hourlyLabels = HOURLY_AXIS_LABELS.entries.sortedBy { it.key }
+
     fun heatmapLevels(values: LongArray, elapsedCount: Int): IntArray {
         val safeElapsed = elapsedCount.coerceIn(0, values.size)
-        val maxVal = values.take(safeElapsed).maxOrNull()?.coerceAtLeast(1L) ?: 1L
+        var maxVal = 1L
+        for (i in 0 until safeElapsed) maxVal = maxOf(maxVal, values[i])
 
         return IntArray(values.size) { i ->
             when {
@@ -112,9 +115,7 @@ object WidgetBitmaps {
         density: Float,
         measureText: (text: String, textSize: Float) -> Float,
     ): HourlyLabelLayout {
-        val sortedLabels = HOURLY_AXIS_LABELS.entries
-            .filter { it.key < count }
-            .sortedBy { it.key }
+        val sortedLabels = if (count >= 24) hourlyLabels else hourlyLabels.takeWhile { it.key < count }
 
         val minDrawX = innerLeft + padX
         val maxRightX = innerLeft + innerW - padX
@@ -140,8 +141,8 @@ object WidgetBitmaps {
         var placed = computeLabelPositions(textSize)
         var attempts = 0
         while (attempts < 10 && textSize > minTextSize) {
-            val hasOverlap = placed.zipWithNext().any { (prev, curr) ->
-                prev.right + minLabelGap > curr.left
+            val hasOverlap = (1 until placed.size).any { i ->
+                placed[i - 1].right + minLabelGap > placed[i].left
             }
             if (!hasOverlap) break
             textSize = (textSize * 0.90f).coerceAtLeast(minTextSize)
@@ -391,6 +392,8 @@ object WidgetBitmaps {
         return String.format(Locale.ENGLISH, format, value) to unit
     }
 
+    internal fun dialSizePx(widthPx: Int, heightPx: Int): Int = min(widthPx, heightPx).coerceIn(140, 640)
+
     /**
      * Material 3 single-boundary circular usage widget renderer.
      *
@@ -412,7 +415,7 @@ object WidgetBitmaps {
         density: Float,
         theme: WidgetThemeColors,
     ): Bitmap {
-        val sizePx = min(widthPx, heightPx).coerceIn(140, 640)
+        val sizePx = dialSizePx(widthPx, heightPx)
         val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -523,14 +526,15 @@ object WidgetBitmaps {
             totalUnitPaint.textSize = totalUnitSize
         }
 
-        val finalTotalWidth = totalValPaint.measureText(totalVal) + unitSpace + totalUnitPaint.measureText(totalUnit)
+        val finalValueWidth = totalValPaint.measureText(totalVal)
+        val finalTotalWidth = finalValueWidth + unitSpace + totalUnitPaint.measureText(totalUnit)
         val totalStartX = cx - finalTotalWidth / 2f
         val totalBaselineY = cy - innerRadius * 0.04f
 
         canvas.drawText(totalVal, totalStartX, totalBaselineY, totalValPaint)
         canvas.drawText(
             totalUnit,
-            totalStartX + totalValPaint.measureText(totalVal) + unitSpace,
+            totalStartX + finalValueWidth + unitSpace,
             totalBaselineY,
             totalUnitPaint,
         )

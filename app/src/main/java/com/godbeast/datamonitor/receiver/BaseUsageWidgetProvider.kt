@@ -19,11 +19,10 @@ import com.godbeast.datamonitor.BuildConfig
 import com.godbeast.datamonitor.MainActivity
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /**
@@ -208,6 +207,7 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
 
             appWidgetManager.updateAppWidget(appWidgetId, rootViews)
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             Log.e(logTag, "Error updating widget $appWidgetId", error)
         }
     }
@@ -260,17 +260,7 @@ abstract class BaseUsageWidgetProvider<TData> : AppWidgetProvider() {
     }
 
     private fun runAsync(op: String, block: suspend () -> Unit) {
-        val pendingResult = goAsync()
-        widgetScope.launch {
-            try {
-                // Rendering runs in the supervised widget scope even if the broadcast budget expires.
-                withTimeoutOrNull(8_000L) { block() }
-            } catch (e: Exception) {
-                Log.e(logTag, "Error in $op", e)
-            } finally {
-                pendingResult?.finish()
-            }
-        }
+        runReceiverWork(logTag, op, block)
     }
 
     companion object {

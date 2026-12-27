@@ -6,13 +6,17 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.util.SizeF
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.godbeast.datamonitor.R
 import com.godbeast.datamonitor.ui.theme.WidgetThemeColors
+import com.godbeast.datamonitor.ui.theme.WidgetThemeResolver
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,6 +26,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class WidgetRefreshTest {
+    @Test fun onlyEquivalentDialImagesAreSharedWithinOneRedraw() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val theme = WidgetThemeResolver.resolve(context)
+        val batch = WidgetBatch(context, theme, includeToday = false)
+        val portrait = WidgetBitmapSpec(180, 240, 2f)
+        val landscape = WidgetBitmapSpec(240, 180, 2f)
+        fun render(spec: WidgetBitmapSpec, layout: Int = R.layout.widget_circular) =
+            batch.image(layout, spec) { createBitmap(1, 1) }
+
+        val dial = render(portrait)
+        assertSame(dial, render(landscape))
+        assertNotSame(dial, render(landscape.copy(effectiveDensity = 1f)))
+        assertNotSame(dial, render(landscape.copy(heightPx = 190)))
+        assertNotSame(render(portrait, R.layout.widget_daily), render(landscape, R.layout.widget_daily))
+        val nextBatch = WidgetBatch(context, theme, includeToday = false)
+        assertNotSame(dial, nextBatch.image(R.layout.widget_circular, portrait) { createBitmap(1, 1) })
+    }
+
     @Test fun duplicateRequestsShareOneRenderAndKeepForceAndResize() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = AppWidgetManager.getInstance(context)

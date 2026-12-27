@@ -43,8 +43,8 @@ internal class WidgetHourTotals {
 
 internal fun readTodayUsage(context: Context): TodayUsage {
     val hourly = LongArray(24)
-    val rxHours = LongArray(24)
-    val txHours = LongArray(24)
+    var hourlyDown = 0L
+    var hourlyUp = 0L
     val nowMs = System.currentTimeMillis()
     val today = UsageArchive.usageDayOf(nowMs, 0, 0)
     val hourStarts = List(24) { h -> UsageArchive.hourStart(today, h, 0, 0) }
@@ -91,18 +91,18 @@ internal fun readTodayUsage(context: Context): TodayUsage {
         val slot = saved[hour]
         if (slot != null) {
             hourly[hour] = slot.sum()
-            rxHours[hour] = slot[0] + slot[2]
-            txHours[hour] = slot[1] + slot[3]
+            hourlyDown += slot[0] + slot[2]
+            hourlyUp += slot[1] + slot[3]
         } else {
             hourly[hour] = live.combined[hour]
-            rxHours[hour] = live.rx[hour]
-            txHours[hour] = live.tx[hour]
+            hourlyDown += live.rx[hour]
+            hourlyUp += live.tx[hour]
         }
     }
     val split = if (complete && deviceDown + deviceUp > 0L) {
         UsageSplit(deviceDown, deviceUp)
     } else {
-        UsageSplit(rxHours.sum(), txHours.sum())
+        UsageSplit(hourlyDown, hourlyUp)
     }
     return TodayUsage(hourly, split, nowMs)
 }
